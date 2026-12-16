@@ -16,7 +16,6 @@ k8s/
 ├── base/
 │   ├── kustomization.yaml
 │   ├── namespace.yaml
-│   ├── secrets.yaml          # template — don't commit real values
 │   ├── postgres.yaml
 │   ├── redis.yaml
 │   ├── auth-service.yaml

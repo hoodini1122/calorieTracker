@@ -17,6 +17,12 @@ describe('oauthRedirect', () => {
     )
   })
 
+  it('includes the app base path in the Google callback for a subpath deployment', () => {
+    expect(
+      getGoogleRedirectUri('https://wizardlydev.app', '/nutritrack/'),
+    ).toBe('https://wizardlydev.app/nutritrack/auth/callback')
+  })
+
   it('uses the origin alone for Authorized JavaScript origins', () => {
     expect(getGoogleJavascriptOrigin('https://front-end-production-4a95.up.railway.app/')).toBe(
       'https://front-end-production-4a95.up.railway.app',
