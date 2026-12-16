@@ -1,0 +1,58 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Secret resources are created out-of-band; do not put credentials in Git.
+resources:
+  - ../../base
+  - strip-prefix.yaml
+  - cloudflared.yaml
+
+patches:
+  - target:
+      group: networking.k8s.io
+      version: v1
+      kind: Ingress
+      name: nutritrack-ingress
+    patch: |-
+      - op: replace
+        path: /spec/ingressClassName
+        value: traefik
+      - op: remove
+        path: /spec/tls
+      - op: remove
+        path: /metadata/annotations/nginx.ingress.kubernetes.io~1proxy-body-size
+      - op: remove
+        path: /metadata/annotations/cert-manager.io~1cluster-issuer
+      - op: add
+        path: /metadata/annotations/traefik.ingress.kubernetes.io~1router.entrypoints
+        value: web
+      - op: add
+        path: /metadata/annotations/traefik.ingress.kubernetes.io~1router.middlewares
+        value: nutritrack-strip-nutritrack-prefix@kubernetescrd
+      - op: replace
+        path: /spec/rules/0/host
+        value: wizardlydev.app
+      - op: replace
+        path: /spec/rules/0/http/paths
+        value:
+          - path: /nutritrack/api
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway
+                port:
+                  number: 8080
+          - path: /nutritrack
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80
+  - path: gateway-cors-patch.yaml
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent

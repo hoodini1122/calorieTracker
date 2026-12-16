@@ -121,11 +121,7 @@ images:
 
 ## 6. Configure Secrets
 
-Edit `k8s/base/secrets.yaml` with real values, **or** use Rancher's UI:
-
-1. Rancher → your cluster → **Storage** → **Secrets**
-2. Create `db-credentials` and `app-secrets` in the `nutritrack` namespace
-3. Delete `k8s/base/secrets.yaml` from git (don't commit real secrets)
+The Kustomize base intentionally contains no credential manifest. Before deploying, create `db-credentials` and `app-secrets` in the `nutritrack` namespace through Rancher's Secret UI or an external secret manager. Required keys are listed in `docs/home-server-cloudflare.md`. Do not put real values in Git.
 
 For production, consider **Sealed Secrets** or **External Secrets Operator**.
 
