@@ -23,14 +23,12 @@ spec:
             - tunnel
             - --no-autoupdate
             - run
-            - --token
-            - $(TUNNEL_TOKEN)
-          env:
-            - name: TUNNEL_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: cloudflare-tunnel
-                  key: TUNNEL_TOKEN
+            - --token-file
+            - /etc/cloudflared/TUNNEL_TOKEN
+          volumeMounts:
+            - name: tunnel-token
+              mountPath: /etc/cloudflared
+              readOnly: true
           resources:
             requests:
               cpu: 50m
@@ -38,3 +36,10 @@ spec:
             limits:
               cpu: 250m
               memory: 128Mi
+      volumes:
+        - name: tunnel-token
+          secret:
+            secretName: cloudflare-tunnel
+            items:
+              - key: TUNNEL_TOKEN
+                path: TUNNEL_TOKEN
