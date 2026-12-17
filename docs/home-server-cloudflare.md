@@ -16,17 +16,20 @@ This overlay routes the NutriTrack SPA and API at `https://wizardlydev.app/nutri
 In Cloudflare Zero Trust, create a remotely managed tunnel and copy its tunnel token. Add a public hostname route:
 
 - Hostname: `wizardlydev.app`
+- Path: `^/nutritrack(/.*)?$` (restricts the tunnel to this app path; keep this filter)
 - Service: `http://traefik.kube-system.svc.cluster.local:80`
 
 The tunnel preserves the request path; the K3s Ingress handles `/nutritrack` and strips that prefix before forwarding. Do not configure Cloudflare to point directly to your home IP, and do not open router ports for this tunnel.
 
-Create the token Secret in the cluster without putting the token in Git. For example, enter it at the prompt:
+Create the token Secret locally. In Bash, run the `read` line by itself—not as part of a pasted multi-line block. Press Enter, paste the newly rotated token at its hidden prompt, and press Enter again. Do not send the token in chat.
 
 ```bash
 kubectl create namespace nutritrack --dry-run=client -o yaml | kubectl apply -f -
-read -rsp 'Cloudflare tunnel token: ' TUNNEL_TOKEN; echo
+read -r -s -p 'New Cloudflare Tunnel token: ' TUNNEL_TOKEN
+printf '\n'
+printf '%s' "$TUNNEL_TOKEN" | \
 kubectl -n nutritrack create secret generic cloudflare-tunnel \
-  --from-literal=TUNNEL_TOKEN="$TUNNEL_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
+  --from-file=TUNNEL_TOKEN=/dev/stdin --dry-run=client -o yaml | kubectl apply -f -
 unset TUNNEL_TOKEN
 ```
 
@@ -34,14 +37,52 @@ The token is passed to the `kubectl` process during Secret creation; use a trust
 
 ### 2. Create the app Secrets
 
-Create these Kubernetes Secrets out-of-band in `nutritrack` (Rancher UI or your secret manager works):
+- `google-client-id` / `google-client-secret` are required for this home-server production overlay: it sets the auth service to `AUTH_MODE=prod`. The Google OAuth Web client must allow origin `https://wizardlydev.app` and redirect URI `https://wizardlydev.app/nutritrack/auth/callback`.
+- `fdc-api-key`: use your USDA FoodData Central API key (the public `DEMO_KEY` is only suitable for a temporary smoke test and is rate-limited).
 
-- `db-credentials`: `username`, `password`
-- `app-secrets`: `internal-api-key`, `google-client-id`, `google-client-secret`, `fdc-api-key`
+Create protected temporary env files outside the repo. Replace each angle-bracket value with your own value; never commit these files:
 
-Use a unique, strong database password and internal API key. The frontend build also needs the public Google OAuth client ID as a build argument. There is intentionally no in-repository Secret template; create these credentials out-of-band and never commit them.
+```bash
+umask 077
+mkdir -p "$HOME/.config/nutritrack"
+nano "$HOME/.config/nutritrack/db-credentials.env"
+```
 
-### 3. Set up Google OAuth if you want Google sign-in
+Put exactly these two keys in `db-credentials.env` (keep the username `nutritrack`, because the Postgres readiness probe checks that username):
+
+```text
+username=nutritrack
+password=<strong unique database password>
+```
+
+Generate a strong internal API key with `openssl rand -hex 32`, then create the second file:
+
+```bash
+nano "$HOME/.config/nutritrack/app-secrets.env"
+```
+
+Put these keys in it:
+
+```text
+internal-api-key=<64-character hex key from openssl rand -hex 32>
+google-client-id=<Google OAuth Web client ID>
+google-client-secret=<Google OAuth Web client secret>
+fdc-api-key=<USDA FoodData Central API key>
+```
+
+Create the Kubernetes Secrets without printing their values:
+
+```bash
+kubectl -n nutritrack create secret generic db-credentials \
+  --from-env-file="$HOME/.config/nutritrack/db-credentials.env" --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n nutritrack create secret generic app-secrets \
+  --from-env-file="$HOME/.config/nutritrack/app-secrets.env" --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n nutritrack get secrets db-credentials app-secrets
+```
+
+Keep the env files in a password manager or another protected location for future recovery; do not paste secret values into chat. The frontend build also needs the public Google OAuth client ID as a build argument.
+
+### 3. Configure Google OAuth (required for production mode)
 
 On the Google OAuth Web client, add this Authorized JavaScript origin:
 
@@ -51,7 +92,7 @@ Add this exact Authorized redirect URI:
 
 `https://wizardlydev.app/nutritrack/auth/callback`
 
-Use the same client ID in the `app-secrets` Secret and frontend build. If you do not use Google sign-in, that provider can remain unconfigured.
+Use the same client ID in the `app-secrets` Secret and frontend build.
 
 ### 4. Build and import the app images
 
