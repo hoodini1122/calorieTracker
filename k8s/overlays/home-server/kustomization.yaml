@@ -50,6 +50,7 @@ patches:
                 port:
                   number: 80
   - path: gateway-cors-patch.yaml
+  - path: auth-prod-patch.yaml
   - target:
       kind: Deployment
     patch: |-

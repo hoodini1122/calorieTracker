@@ -49,9 +49,6 @@ spec:
           volumeMounts:
             - name: pgdata
               mountPath: /var/lib/postgresql/data
-            - name: init-scripts
-              mountPath: /docker-entrypoint-initdb.d
-              readOnly: true
           resources:
             requests:
               cpu: 250m
@@ -73,9 +70,6 @@ spec:
         - name: pgdata
           persistentVolumeClaim:
             claimName: postgres-pvc
-        - name: init-scripts
-          configMap:
-            name: postgres-init-scripts
 ---
 apiVersion: v1
 kind: Service
