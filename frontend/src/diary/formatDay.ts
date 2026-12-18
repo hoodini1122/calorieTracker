@@ -123,9 +123,10 @@ export function shiftAnalyticsRangeEnd(rangeEnd: string, direction: -1 | 1, toda
   return next
 }
 
-export function formatAnalyticsRangeLabel(from: string, to: string): string {
-  const start = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(parseLocalDate(from))
-  const end = new Intl.DateTimeFormat(undefined, {
+/** The label for an analytics range. The locale defaults to the user's (undefined); tests pass one explicitly. */
+export function formatAnalyticsRangeLabel(from: string, to: string, locale?: string): string {
+  const start = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(parseLocalDate(from))
+  const end = new Intl.DateTimeFormat(locale, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
