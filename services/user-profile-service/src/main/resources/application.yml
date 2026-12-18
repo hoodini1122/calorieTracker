@@ -38,3 +38,14 @@ nutritrack:
   user:
     # Fails closed when empty: the upsert endpoint then refuses every caller. Dev compose sets it.
     internal-api-key: ${INTERNAL_API_KEY:}
+    account-deletion:
+      enabled: ${ACCOUNT_DELETION_WORKER_ENABLED:true}
+      access-token-ttl: ${ACCESS_TOKEN_TTL:15m}
+      sweep-grace: ${ACCOUNT_DELETION_SWEEP_GRACE:5m}
+      initial-backoff: ${ACCOUNT_DELETION_INITIAL_BACKOFF:1m}
+      max-backoff: ${ACCOUNT_DELETION_MAX_BACKOFF:1h}
+      pending-alert-after: ${ACCOUNT_DELETION_ALERT_AFTER:24h}
+      auth-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+      diary-url: ${DIARY_SERVICE_URL:http://localhost:8084}
+      food-url: ${FOOD_SERVICE_URL:http://localhost:8083}
+      health-url: ${HEALTH_SERVICE_URL:http://localhost:8087}

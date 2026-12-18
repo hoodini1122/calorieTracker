@@ -30,6 +30,11 @@ public class UserService {
         .findByGoogleSub(googleSub)
         .map(
             existing -> {
+              // A locked account cannot sign in again until its deletion completes; after that the row is gone and
+              // the same Google account gets a new, empty user.
+              if (existing.getDeletionRequestedAt() != null) {
+                throw new com.nutritrack.user.web.AccountDeletionPendingHandler.AccountDeletionPending();
+              }
               existing.setEmail(email);
               if (displayName != null && !displayName.isBlank()) {
                 existing.setDisplayName(displayName);
