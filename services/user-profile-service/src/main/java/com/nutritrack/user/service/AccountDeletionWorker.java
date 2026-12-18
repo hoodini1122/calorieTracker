@@ -5,8 +5,6 @@ import com.nutritrack.user.config.UserProperties;
 import com.nutritrack.user.domain.AccountDeletion;
 import com.nutritrack.user.domain.AccountDeletionRepository;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,9 +28,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class AccountDeletionWorker {
 
-  /** Arbitrary, fixed key for this service's advisory lock. */
-  static final long LOCK_KEY = 7_412_889_001L;
-
   private static final Logger log = LoggerFactory.getLogger(AccountDeletionWorker.class);
   private static final List<InternalDeleteClient.Step> DATA_STEPS =
       List.of(
@@ -47,6 +42,7 @@ public class AccountDeletionWorker {
   }
 
   private final DataSource dataSource;
+  private final AccountDeletionLock lock;
   private final AccountDeletionRepository jobs;
   private final InternalDeleteClient client;
   private final AccountDeletionProperties properties;
@@ -56,6 +52,7 @@ public class AccountDeletionWorker {
 
   public AccountDeletionWorker(
       DataSource dataSource,
+      AccountDeletionLock lock,
       AccountDeletionRepository jobs,
       InternalDeleteClient client,
       AccountDeletionProperties properties,
@@ -63,6 +60,7 @@ public class AccountDeletionWorker {
       JdbcClient jdbc,
       TransactionTemplate tx) {
     this.dataSource = dataSource;
+    this.lock = lock;
     this.jobs = jobs;
     this.client = client;
     this.properties = properties;
@@ -87,8 +85,13 @@ public class AccountDeletionWorker {
 
   /** One pass over the due jobs. Callable directly, so tests drive time explicitly. */
   public Outcome runOnce(Instant now) {
-    try (Connection lock = dataSource.getConnection()) {
-      if (!tryLock(lock)) {
+    Connection session = openSession();
+    // A session is returned to the pool only when its lock was released and confirmed. Anything else is aborted, so
+    // the server ends the session and drops the lock, and the pool never hands out a connection still holding it.
+    boolean clean = false;
+    try {
+      if (!lock.tryAcquire(session)) {
+        clean = true; // this session never acquired the lock, so there is nothing to release
         return Outcome.SKIPPED_LOCKED;
       }
       try {
@@ -96,30 +99,51 @@ public class AccountDeletionWorker {
           process(due.getUserId(), now);
         }
       } finally {
-        unlock(lock);
+        clean = releaseLock(session);
       }
       return Outcome.RAN;
+    } catch (SQLException ex) {
+      throw new IllegalStateException("account deletion lock unavailable", ex);
+    } finally {
+      closeSession(session, clean);
+    }
+  }
+
+  private Connection openSession() {
+    try {
+      return dataSource.getConnection();
     } catch (SQLException ex) {
       throw new IllegalStateException("account deletion lock unavailable", ex);
     }
   }
 
-  private static boolean tryLock(Connection connection) throws SQLException {
-    try (PreparedStatement statement =
-            connection.prepareStatement("select pg_try_advisory_lock(?)")) {
-      statement.setLong(1, LOCK_KEY);
-      try (ResultSet rs = statement.executeQuery()) {
-        rs.next();
-        return rs.getBoolean(1);
+  /** True only when the unlock was confirmed. A false result or an exception logs at WARN and returns false. */
+  private boolean releaseLock(Connection session) {
+    try {
+      if (lock.release(session)) {
+        return true;
       }
+      log.warn(
+          "account deletion lock key {} was not held by this session; aborting its connection",
+          AccountDeletionLock.KEY);
+      return false;
+    } catch (SQLException ex) {
+      log.warn(
+          "failed to release account deletion lock key {} ({}); aborting its connection",
+          AccountDeletionLock.KEY,
+          ex.getClass().getSimpleName());
+      return false;
     }
   }
 
-  private static void unlock(Connection connection) throws SQLException {
-    try (PreparedStatement statement =
-            connection.prepareStatement("select pg_advisory_unlock(?)")) {
-      statement.setLong(1, LOCK_KEY);
-      statement.executeQuery().close();
+  private void closeSession(Connection session, boolean clean) {
+    if (!clean) {
+      lock.abort(session);
+    }
+    try {
+      session.close();
+    } catch (SQLException ex) {
+      log.warn("account deletion session close failed ({})", ex.getClass().getSimpleName());
     }
   }
 
