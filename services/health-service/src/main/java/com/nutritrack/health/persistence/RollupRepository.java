@@ -78,6 +78,7 @@ public class RollupRepository {
             NULL::numeric AS value_max,
             1 AS value_count
           FROM device_totals
+          WHERE value_sum IS NOT NULL
           UNION ALL
           SELECT local_date, value_sum, value_min, value_max, value_count
           FROM winning_origins
@@ -162,6 +163,7 @@ public class RollupRepository {
             NULL::numeric AS value_max,
             1 AS value_count
           FROM device_totals
+          WHERE value_sum IS NOT NULL
           UNION ALL
           SELECT local_date, value_sum, value_min, value_max, value_count
           FROM winning_origins

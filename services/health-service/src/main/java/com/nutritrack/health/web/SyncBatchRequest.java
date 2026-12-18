@@ -57,6 +57,7 @@ public record SyncBatchRequest(
 
   public record StageItem(@NotNull Instant start, @NotNull Instant end, @NotNull Short stage) {}
 
+  /** A daily total. A null value means "no data for this day": a device row that wins over raw records. */
   public record DailyTotalItem(
-      @NotNull LocalDate date, @NotNull @DecimalMin("0") BigDecimal value) {}
+      @NotNull LocalDate date, @DecimalMin("0") BigDecimal value) {}
 }
