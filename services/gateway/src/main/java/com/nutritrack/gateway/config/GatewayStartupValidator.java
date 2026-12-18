@@ -23,6 +23,7 @@ public class GatewayStartupValidator {
           "user-profile-service", "USER_SERVICE_URL",
           "food-catalog-service", "FOOD_SERVICE_URL",
           "diary-service", "DIARY_SERVICE_URL",
+          "health-service", "HEALTH_SERVICE_URL",
           "nevo-service", "NEVO_SERVICE_URL");
 
   private final RouteDefinitionLocator routeDefinitionLocator;
@@ -147,6 +148,7 @@ public class GatewayStartupValidator {
       case "user-profile-service" -> "user-profile-service";
       case "food-catalog-service" -> "food-catalog-service";
       case "diary-service" -> "diary-service";
+      case "health-service" -> "health-service";
       case "nevo-service" -> "nevo-service";
       default -> routeId;
     };

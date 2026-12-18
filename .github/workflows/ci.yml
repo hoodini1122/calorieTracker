@@ -28,6 +28,9 @@ jobs:
           - name: diary-service
             path: services/diary-service
             type: maven
+          - name: health-service
+            path: services/health-service
+            type: maven
           - name: gateway
             path: services/gateway
             type: maven

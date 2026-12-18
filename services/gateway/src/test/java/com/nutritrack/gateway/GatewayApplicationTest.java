@@ -5,7 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cloud.gateway.route.Route;
 import org.springframework.cloud.gateway.route.RouteDefinitionLocator;
+import org.springframework.cloud.gateway.route.RouteLocator;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.test.context.TestPropertySource;
 
 @SpringBootTest
@@ -16,11 +20,14 @@ import org.springframework.test.context.TestPropertySource;
       "USER_SERVICE_URL=http://127.0.0.1:8082",
       "FOOD_SERVICE_URL=http://127.0.0.1:8083",
       "DIARY_SERVICE_URL=http://127.0.0.1:8084",
-      "NEVO_SERVICE_URL=http://127.0.0.1:8085"
+      "NEVO_SERVICE_URL=http://127.0.0.1:8085",
+      "HEALTH_SERVICE_URL=http://127.0.0.1:8087"
     })
 class GatewayApplicationTest {
 
   @Autowired private RouteDefinitionLocator routeDefinitionLocator;
+
+  @Autowired private RouteLocator routeLocator;
 
   @Test
   void loadsAuthAndUserRoutes() {
@@ -38,6 +45,25 @@ class GatewayApplicationTest {
             "diary-service",
             "diary-api-docs",
             "nevo-service",
-            "nevo-api-docs");
+            "nevo-api-docs",
+            "health-service",
+            "health-api-docs");
+  }
+
+  @Test
+  void resolvesApiHealthPathToHealthServiceRoute() {
+    MockServerWebExchange exchange =
+        MockServerWebExchange.from(MockServerHttpRequest.get("/api/health/x").build());
+
+    Route matched =
+        routeLocator
+            .getRoutes()
+            .filterWhen(route -> route.getPredicate().apply(exchange))
+            .next()
+            .block();
+
+    assertThat(matched).isNotNull();
+    assertThat(matched.getId()).isEqualTo("health-service");
+    assertThat(matched.getUri().toString()).isEqualTo("http://127.0.0.1:8087");
   }
 }
