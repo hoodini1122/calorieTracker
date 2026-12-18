@@ -9,29 +9,34 @@ import {
   type HcType,
   type HcUpsert,
 } from '../platform/healthConnect'
-import { backfillWindow } from '../platform/healthConnectBackfill'
 import { packRequests } from '../platform/healthSyncBatches'
-import { BUSY, CANCELLED, withTypeLock } from '../platform/healthSyncLock'
-import type { PendingState, PendingStore } from './pendingStore'
+import { BUSY, CANCELLED, withTypeLock, type LockOptions } from '../platform/healthSyncLock'
+import {
+  emptyPending,
+  StorageUnavailable,
+  type BackfillState,
+  type PendingState,
+  type PendingStore,
+} from './pendingStore'
 
 /**
  * The sync orchestrator (plan §4.3, §6.2). It turns the plugin's pages into accepted batches and
- * enforces the client rules from the architect's memo as code, here, in one place:
+ * enforces the client rules as code:
  *
  * R1 One pass, one stamp. totalsReadAt is taken immediately before the pass's first readDailyTotals
- *    (the aggregate() call). It is stored with the batch, and every retry resends that same stamp.
- * R2 The trailing window is sent on every pass: the last 7 local days, one entry per day, null where
- *    there is no data. "No data" is a value, so a day that fell to zero is corrected on the next pass.
- * R3 Caps: at most 1000 items and 20000 samples per batch. Records are packed whole. A batch the
- *    server refuses with 413 is split in half and resent; a record is never dropped.
- * R4 Commit after acceptance. A type's change token is committed only when every page of the pass
- *    was accepted (2xx). 4xx, 5xx and network errors leave it where it was.
- * R5 One serialization point: every token read and commit goes through the facade's withTypeLock,
- *    via backfillWindow and the locked section below. BUSY ends that type for this pass.
- * R6 Availability and permissions gate everything. Only GRANTED types are read. A DENIED type is
- *    reported once and never retried.
- * R7 One failing type does not stop the others. A pass is resumable: owed batches and the uncommitted
- *    cursor are persisted, so the next pass resends the same batches with the same stamp.
+ *    (the aggregate() call), inside the type's lock. Every retry resends the stored stamp.
+ * R2 The trailing 7 local days are sent every pass, one entry per day, null where there is no data.
+ * R3 Caps: at most 1000 items and 20000 samples per batch. A 413 splits the batch in half. A record is
+ *    never dropped: a single record that is still 413 stays owed and the type reports too_large.
+ * R4 Commit after acceptance. A token is committed only when every batch of its pass or backfill was
+ *    accepted (2xx). 4xx, 5xx, network errors, aborts and storage failures commit nothing.
+ * R5 One serialization point: every token read and commit happens inside withTypeLock. busy ends the
+ *    type for this pass.
+ * R6 Availability and permissions gate everything. Only GRANTED types are read. DENIED is reported once.
+ * R7 Durability. Every batch is saved before it is uploaded, with its batchId and payload. Progress is
+ *    saved after each acceptance. A restart resumes from the saved state and replays the same bytes.
+ *    If durable storage is unavailable, the type fails with reason "storage" and nothing is committed.
+ * R8 Failure of one type does not stop the others, and a pass reports every type's outcome.
  */
 
 export const TOTALS_WINDOW_DAYS = 7
@@ -39,6 +44,7 @@ export const BACKFILL_MAX_DAYS = 30
 export const MIN_PASS_INTERVAL_MS = 15 * 60 * 1000
 export const MAX_ITEMS_PER_BATCH = 1000
 export const MAX_SAMPLES_PER_BATCH = 20_000
+export const MAX_BACKFILL_PAGES = 500
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Types whose daily totals the server accepts (dailyTotals is rejected for the rest). */
@@ -71,7 +77,12 @@ export type TypeOutcome =
   | { status: 'denied' }
   | { status: 'busy' }
   | { status: 'cancelled' }
-  | { status: 'failed'; reason: 'network' | 'server' | 'rejected' | 'too_large' | 'backfill' | 'error'; httpStatus?: number; message?: string }
+  | {
+      status: 'failed'
+      reason: 'network' | 'server' | 'rejected' | 'too_large' | 'storage' | 'backfill' | 'error'
+      httpStatus?: number
+      message?: string
+    }
 
 export interface PassResult {
   availability: HcAvailability
@@ -133,11 +144,7 @@ export function backfillFromMs(nowMs: number, lastSuccessMs: number | null): num
 // ---- batches -------------------------------------------------------------------------------------
 
 /** Splits one page's changes into batches that respect the item and sample caps (R3). */
-export function batchesForChanges(
-  upserts: HcUpsert[],
-  deletions: string[],
-  newId: () => string,
-): SyncBatch[] {
+export function batchesForChanges(upserts: HcUpsert[], deletions: string[], newId: () => string): SyncBatch[] {
   const batches: SyncBatch[] = []
   for (const request of packRequests(upserts, MAX_SAMPLES_PER_BATCH, MAX_ITEMS_PER_BATCH)) {
     batches.push({ batchId: newId(), upserts: request, deletions: [] })
@@ -190,37 +197,30 @@ async function send(type: HcType, batch: SyncBatch, deps: SyncDeps): Promise<Out
   return { kind: 'failed', httpStatus }
 }
 
-/** Sends a batch, splitting on 413 until it fits. Never drops a record: an unsplittable 413 fails. */
-async function sendSplitting(type: HcType, batch: SyncBatch, deps: SyncDeps): Promise<Outcome> {
-  const outcome = await send(type, batch, deps)
-  if (outcome.kind !== 'too_large') return outcome
-  const halves = splitBatch(batch, deps.newId)
-  if (!halves) return { kind: 'failed', httpStatus: 413 }
-  for (const half of halves) {
-    const result = await sendSplitting(type, half, deps)
-    if (result.kind !== 'accepted') return result
-  }
-  return { kind: 'accepted' }
-}
-
 /**
- * Sends the owed batches in order, persisting after each acceptance. A 413 replaces the batch with its
- * halves in the persisted state before retrying, so a restart resends exactly what is still owed.
+ * Sends a list of owed batches in order, saving before each send and after each acceptance (R7). A 413
+ * replaces the batch with its halves in the saved state before retrying. Returns the first failure.
  */
-async function flush(type: HcType, state: PendingState, deps: SyncDeps): Promise<{ ok: true } | { ok: false; outcome: Outcome }> {
-  while (state.batches.length > 0) {
-    const batch = state.batches[0]!
+async function flushOwed(
+  type: HcType,
+  owed: SyncBatch[],
+  save: () => Promise<void>,
+  deps: SyncDeps,
+): Promise<{ ok: true } | { ok: false; outcome: Outcome }> {
+  while (owed.length > 0) {
+    const batch = owed[0]!
+    await save() // the batch is durable before it is uploaded
     const outcome = await send(type, batch, deps)
     if (outcome.kind === 'accepted') {
-      state.batches.shift()
-      deps.store.save(type, state)
+      owed.shift()
+      await save()
       continue
     }
     if (outcome.kind === 'too_large') {
       const halves = splitBatch(batch, deps.newId)
       if (!halves) return { ok: false, outcome }
-      state.batches.splice(0, 1, ...halves)
-      deps.store.save(type, state)
+      owed.splice(0, 1, ...halves)
+      await save()
       continue
     }
     return { ok: false, outcome }
@@ -229,8 +229,6 @@ async function flush(type: HcType, state: PendingState, deps: SyncDeps): Promise
 }
 
 // ---- one type ------------------------------------------------------------------------------------
-
-type Section = { kind: 'done'; outcome: TypeOutcome } | { kind: 'backfill' }
 
 function toFailure(outcome: Outcome): TypeOutcome {
   switch (outcome.kind) {
@@ -247,17 +245,17 @@ function toFailure(outcome: Outcome): TypeOutcome {
   }
 }
 
-/** The locked section: owed batches, the stamped totals batch, and the pages, committed at the end. */
+type Section = { kind: 'done'; outcome: TypeOutcome } | { kind: 'backfill' }
+
+/** The incremental locked section: owed batches, then the stamped totals, then pages; commit at the end. */
 async function incremental(type: HcType, deps: SyncDeps): Promise<Section> {
-  const state: PendingState = deps.store.load(type) ?? { batches: [], cursor: null, passOpen: false }
+  const state: PendingState = (await deps.store.load(type)) ?? emptyPending()
+  const save = () => deps.store.save(type, state)
   let synced = { batches: 0, records: 0, deletions: 0, dailyTotalDays: 0 }
 
   // R7: owed batches first, with their original stamps.
-  let flushed = await flush(type, state, deps)
-  if (!flushed.ok) {
-    deps.store.save(type, state)
-    return { kind: 'done', outcome: toFailure(flushed.outcome) }
-  }
+  let flushed = await flushOwed(type, state.batches, save, deps)
+  if (!flushed.ok) return { kind: 'done', outcome: toFailure(flushed.outcome) }
 
   if (!state.passOpen) {
     state.passOpen = true
@@ -271,29 +269,25 @@ async function incremental(type: HcType, deps: SyncDeps): Promise<Section> {
       state.batches.push({ batchId: deps.newId(), upserts: [], deletions: [], dailyTotals: totals, totalsReadAt })
       synced = { ...synced, dailyTotalDays: totals.length }
     }
-    deps.store.save(type, state)
-    flushed = await flush(type, state, deps)
-    if (!flushed.ok) {
-      deps.store.save(type, state)
-      return { kind: 'done', outcome: toFailure(flushed.outcome) }
-    }
+    await save()
+    flushed = await flushOwed(type, state.batches, save, deps)
+    if (!flushed.ok) return { kind: 'done', outcome: toFailure(flushed.outcome) }
   }
 
   for (;;) {
     if (deps.signal?.aborted) {
-      deps.store.save(type, state)
+      await save()
       return { kind: 'done', outcome: { status: 'cancelled' } }
     }
     const page = await deps.readChanges(type, state.cursor ?? undefined)
     if (page.backfillRequired) {
-      // No usable cursor (first sync, or expired). Drop the open pass; backfill takes over.
-      deps.store.save(type, { batches: [], cursor: null, passOpen: false })
+      // No usable cursor (first sync, or expired): drop the open pass; the backfill takes over.
+      await deps.store.save(type, { ...state, batches: [], cursor: null, passOpen: false })
       return { kind: 'backfill' }
     }
-    // R4: the cursor advances in memory and on disk, but the token is committed only at the end.
+    // R4: the cursor advances in durable state, but the token is committed only at the end of the pass.
     state.cursor = page.nextToken
-    const batches = batchesForChanges(page.upserts, page.deletions, deps.newId)
-    for (const b of batches) {
+    for (const b of batchesForChanges(page.upserts, page.deletions, deps.newId)) {
       state.batches.push(b)
       synced = {
         ...synced,
@@ -302,75 +296,121 @@ async function incremental(type: HcType, deps: SyncDeps): Promise<Section> {
         deletions: synced.deletions + b.deletions.length,
       }
     }
-    deps.store.save(type, state)
-    flushed = await flush(type, state, deps)
-    if (!flushed.ok) {
-      deps.store.save(type, state)
-      return { kind: 'done', outcome: toFailure(flushed.outcome) }
-    }
+    await save()
+    flushed = await flushOwed(type, state.batches, save, deps)
+    if (!flushed.ok) return { kind: 'done', outcome: toFailure(flushed.outcome) }
     if (!page.hasMore || page.nextToken === null) break
   }
 
-  // R4: every page of the pass was accepted; now, and only now, commit the token.
+  // R4: every page of the pass was accepted; only now is the token committed.
   if (state.cursor !== null) await deps.commit(type, state.cursor)
-  deps.store.clear(type)
-  deps.store.setLastSuccessAt(type, deps.now())
+  await deps.store.clear(type)
+  await deps.store.setLastSuccessAt(type, deps.now())
   return { kind: 'done', outcome: { status: 'synced', ...synced } }
 }
 
-/** Backfill after tokenExpired or a first sync. The window and token are derived inside the slot. */
-async function backfill(type: HcType, deps: SyncDeps): Promise<TypeOutcome> {
-  let records = 0
-  const result = await backfillWindow({
-    type,
-    prepare: async () => {
-      const nowMs = deps.now()
-      const page = await deps.readChanges(type)
-      if (!page.backfillRequired || page.nextToken === null) {
-        throw new Error('no fresh token for backfill')
-      }
-      return {
-        token: page.nextToken,
-        fromIso: new Date(backfillFromMs(nowMs, deps.store.lastSuccessAt(type))).toISOString(),
-        toIso: new Date(nowMs).toISOString(),
-      }
-    },
-    readRange: deps.readRange,
-    pushPage: async (upserts) => {
-      records += upserts.length
-      for (const request of packRequests(upserts, MAX_SAMPLES_PER_BATCH, MAX_ITEMS_PER_BATCH)) {
-        const outcome = await sendSplitting(type, { batchId: deps.newId(), upserts: request, deletions: [] }, deps)
-        if (outcome.kind !== 'accepted') return false
-      }
-      return true
-    },
-    commit: deps.commit,
-    signal: deps.signal,
-    onQueued: (position) => deps.onStatus?.(type, { state: 'queued', position }),
-    lockTimeoutMs: deps.lockTimeoutMs,
-  })
-  if (result.status === 'committed') {
-    deps.store.setLastSuccessAt(type, deps.now())
-    return { status: 'synced', batches: 0, records, deletions: 0, dailyTotalDays: 0 }
+/**
+ * The backfill, run inside the type's lock. Its progress is durable: the token and window are fixed when
+ * it starts (inside the lock), and each page's batches are owed until accepted. A failure or a restart
+ * resumes at the failed request, and the token is committed only after the last page is accepted.
+ */
+async function backfillStep(type: HcType, deps: SyncDeps): Promise<TypeOutcome> {
+  const stored = await deps.store.load(type)
+  let backfill: BackfillState | null = stored?.backfill ?? null
+  const save = async () => {
+    const current = (await deps.store.load(type)) ?? emptyPending()
+    await deps.store.save(type, { ...current, backfill })
   }
-  if (result.status === 'busy') return { status: 'busy' }
-  if (result.status === 'cancelled') return { status: 'cancelled' }
-  return { status: 'failed', reason: 'backfill', message: result.reason }
+
+  if (!backfill) {
+    const nowMs = deps.now()
+    const last = await deps.store.lastSuccessAt(type)
+    const started = await deps.readChanges(type)
+    if (!started.backfillRequired || started.nextToken === null) {
+      throw new Error('no fresh token for backfill')
+    }
+    backfill = {
+      token: started.nextToken,
+      fromIso: new Date(backfillFromMs(nowMs, last)).toISOString(),
+      toIso: new Date(nowMs).toISOString(),
+      nextPageToken: null,
+      started: false,
+      pagesDone: 0,
+      owed: [],
+    }
+    await save()
+  }
+
+  let records = 0
+  for (;;) {
+    if (backfill.owed.length > 0) {
+      const flushed = await flushOwed(type, backfill.owed, save, deps)
+      if (!flushed.ok) return toFailure(flushed.outcome)
+    }
+    if (backfill.started && backfill.nextPageToken === null) break
+    if (deps.signal?.aborted) {
+      await save()
+      return { status: 'cancelled' }
+    }
+    if (backfill.pagesDone >= MAX_BACKFILL_PAGES) {
+      return { status: 'failed', reason: 'backfill', message: 'page_limit' }
+    }
+    const page = await deps.readRange({
+      type,
+      fromIso: backfill.fromIso,
+      toIso: backfill.toIso,
+      pageToken: backfill.nextPageToken ?? undefined,
+    })
+    backfill.started = true
+    backfill.pagesDone += 1
+    backfill.owed = batchesForChanges(page.records, [], deps.newId)
+    records += page.records.length
+    backfill.nextPageToken = page.nextPageToken
+    await save() // the page's batches are durable before the first upload
+  }
+
+  // Every page is accepted. Commit the token that was fixed when the backfill started.
+  await deps.commit(type, backfill.token)
+  await deps.store.setLastSuccessAt(type, deps.now())
+  const current = (await deps.store.load(type)) ?? emptyPending()
+  await deps.store.save(type, { ...current, backfill: null })
+  return { status: 'synced', batches: 0, records, deletions: 0, dailyTotalDays: 0 }
+}
+
+async function runLocked(
+  type: HcType,
+  lock: LockOptions,
+  task: () => Promise<TypeOutcome>,
+): Promise<TypeOutcome> {
+  const outcome = await withTypeLock(type, task, lock)
+  if (outcome === BUSY) return { status: 'busy' }
+  if (outcome === CANCELLED) return { status: 'cancelled' }
+  return outcome
 }
 
 async function runType(type: HcType, deps: SyncDeps): Promise<TypeOutcome> {
+  const lock: LockOptions = {
+    timeoutMs: deps.lockTimeoutMs,
+    signal: deps.signal,
+    onQueued: (position) => deps.onStatus?.(type, { state: 'queued', position }),
+  }
   try {
     deps.onStatus?.(type, { state: 'running' })
-    const section = await withTypeLock(type, () => incremental(type, deps), {
-      timeoutMs: deps.lockTimeoutMs,
-      signal: deps.signal,
-      onQueued: (position) => deps.onStatus?.(type, { state: 'queued', position }),
-    })
+    // A backfill that was in progress resumes first. Incremental never runs over it: committing a
+    // newer cursor before an older backfill finishes would roll the token back.
+    const pending = await deps.store.load(type)
+    if (pending?.backfill) return await runLocked(type, lock, () => backfillStep(type, deps))
+
+    const section = await withTypeLock(type, () => incremental(type, deps), lock)
     if (section === BUSY) return { status: 'busy' }
     if (section === CANCELLED) return { status: 'cancelled' }
     if (section.kind === 'done') return section.outcome
-    return await backfill(type, deps)
+
+    return await runLocked(type, lock, () => backfillStep(type, deps))
   } catch (error) {
+    if (error instanceof StorageUnavailable) {
+      return { status: 'failed', reason: 'storage', message: error.message }
+    }
     return { status: 'failed', reason: 'error', message: error instanceof Error ? error.message : String(error) }
   }
 }
@@ -378,8 +418,8 @@ async function runType(type: HcType, deps: SyncDeps): Promise<TypeOutcome> {
 // ---- one pass ------------------------------------------------------------------------------------
 
 /**
- * One pass over all types. Availability is checked first; only `available` reads anything (R6). A
- * busy or failed type does not stop the others (R7). Each type runs once per pass; nothing loops.
+ * One pass over all types. Availability is checked first; only `available` reads anything (R6). A busy
+ * or failed type does not stop the others (R8). Each type runs once per pass; nothing loops.
  */
 export async function runHealthSyncPass(deps: SyncDeps): Promise<PassResult> {
   const status = await deps.getStatus()
@@ -405,12 +445,10 @@ let inFlight: Promise<PassResult> | null = null
 
 /**
  * Runs a pass if the last one is older than MIN_PASS_INTERVAL_MS (or `force` is set). A pass already in
- * flight is joined, never duplicated. Returns null when throttled.
+ * flight is joined, never duplicated. The throttle clock starts before the pass, so a throw still counts.
+ * Returns null when throttled.
  */
-export function syncHealthIfDue(
-  deps: SyncDeps,
-  opts: { force?: boolean } = {},
-): Promise<PassResult> | null {
+export function syncHealthIfDue(deps: SyncDeps, opts: { force?: boolean } = {}): Promise<PassResult> | null {
   if (inFlight) return inFlight
   if (!opts.force && deps.now() - lastPassAt < MIN_PASS_INTERVAL_MS) return null
   lastPassAt = deps.now()
