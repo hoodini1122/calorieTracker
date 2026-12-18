@@ -87,10 +87,12 @@ class HealthM3DeviceTotalOrderingTest {
     Instant capturedAfterFastClock = capturedAt(day);
     assertThat(valueSum(day)).isEqualByComparingTo(new BigDecimal("1000"));
 
-    // The device is corrected and re-reads: an honest read after the fast one must win, even though
-    // the bogus future stamp is far later. If the future stamp had been stored as-is, this batch
-    // would be reported stale and the day would stay pinned at 1000.
-    postTotals(day, "800", capturedAfterFastClock.plusSeconds(1))
+    // The device clock is corrected and the device re-reads at real time: that honest read must
+    // win, even though the bogus stamp was far in the future. If the future stamp had been stored
+    // as-is this batch would be reported superseded and the day would stay pinned at 1000 for the
+    // next two hours.
+    Instant honestReadAfterCorrection = Instant.now();
+    postTotals(day, "800", honestReadAfterCorrection)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.supersededDailyTotals.length()").value(0));
     assertThat(valueSum(day)).isEqualByComparingTo(new BigDecimal("800"));
@@ -101,7 +103,7 @@ class HealthM3DeviceTotalOrderingTest {
         .as("captured_at must be clamped to receipt time, not the device's future read time")
         .isBeforeOrEqualTo(Instant.now());
     assertThat(capturedAt(day))
-        .as("correction after the fast-clock batch must replace the capture time")
+        .as("the honest correction replaces the capture time")
         .isAfter(capturedAfterFastClock);
   }
 

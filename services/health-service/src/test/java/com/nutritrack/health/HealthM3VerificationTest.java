@@ -1,7 +1,6 @@
 package com.nutritrack.health;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -31,7 +30,6 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
-import org.postgresql.util.PSQLException;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -944,19 +942,26 @@ class HealthM3VerificationTest {
   }
 
   @Test
-  void abortedPooledConnectionThrowsOnCloseAndStillLeavesThePoolServing() throws Exception {
+  void abortedPooledConnectionIsDroppedAndStillLeavesThePoolServing() throws Exception {
     HikariDataSource hikari = (HikariDataSource) dataSource;
     int totalBefore = hikari.getHikariPoolMXBean().getTotalConnections();
 
     // Same call the failed-unlock path makes on the Hikari proxy connection.
     Connection con = dataSource.getConnection();
     con.abort(Runnable::run);
-    // Documented behaviour of the pool: aborting the physical connection does not make Hikari's
-    // proxy closeable, so returning it throws instead of silently evicting it.
-    assertThatThrownBy(con::close).isInstanceOf(PSQLException.class);
+    // Whether close() on an aborted proxy throws (this Hikari does) or returns quietly is a pool
+    // implementation detail, so it is not asserted. The contract is that the dead connection does
+    // not wedge the pool: the retention lock-release path aborts a connection and must keep
+    // serving afterwards.
+    try {
+      con.close();
+    } catch (Exception poolReportedAbort) {
+      // ignored: only the pool's recovery is contract
+    }
 
     Integer one = jdbcClient.sql("SELECT 1").query(Integer.class).single();
     assertThat(one).isEqualTo(1);
+    assertThat(hikari.getHikariPoolMXBean().getActiveConnections()).isZero();
     assertThat(hikari.getHikariPoolMXBean().getTotalConnections()).isLessThanOrEqualTo(totalBefore);
   }
 
