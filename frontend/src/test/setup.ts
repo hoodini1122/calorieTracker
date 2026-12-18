@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
+import { MemoryLock, setDurableLock } from '../platform/healthDurableLock'
 
 afterEach(() => {
   cleanup()
@@ -44,3 +45,7 @@ class MemoryStorage implements Storage {
 }
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: new MemoryStorage() })
 Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: new MemoryStorage() })
+
+// Unit tests run in one context: the in-context FIFO is what is under test. Cross-context behaviour has
+// its own test (health/healthCrossContext.test.ts) and sets its own lease per simulated context.
+setDurableLock(new MemoryLock())

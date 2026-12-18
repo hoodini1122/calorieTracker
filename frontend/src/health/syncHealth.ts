@@ -10,7 +10,7 @@ import {
   type HcUpsert,
 } from '../platform/healthConnect'
 import { packRequests } from '../platform/healthSyncBatches'
-import { BUSY, CANCELLED, withTypeLock, type LockOptions } from '../platform/healthSyncLock'
+import { assertDurableHeld, BUSY, CANCELLED, LeaseLostError, withTypeLock, type LockOptions } from '../platform/healthSyncLock'
 import {
   emptyPending,
   StorageUnavailable,
@@ -79,7 +79,7 @@ export type TypeOutcome =
   | { status: 'cancelled' }
   | {
       status: 'failed'
-      reason: 'network' | 'server' | 'rejected' | 'too_large' | 'storage' | 'backfill' | 'error'
+      reason: 'network' | 'server' | 'rejected' | 'too_large' | 'storage' | 'lease_lost' | 'backfill' | 'error'
       httpStatus?: number
       message?: string
     }
@@ -245,6 +245,12 @@ function toFailure(outcome: Outcome): TypeOutcome {
   }
 }
 
+/** A commit is allowed only while this context still holds the cross-context lock (fencing). */
+async function commitToken(type: HcType, token: string, deps: SyncDeps): Promise<void> {
+  await assertDurableHeld(type)
+  await deps.commit(type, token)
+}
+
 type Section = { kind: 'done'; outcome: TypeOutcome } | { kind: 'backfill' }
 
 /** The incremental locked section: owed batches, then the stamped totals, then pages; commit at the end. */
@@ -303,7 +309,7 @@ async function incremental(type: HcType, deps: SyncDeps): Promise<Section> {
   }
 
   // R4: every page of the pass was accepted; only now is the token committed.
-  if (state.cursor !== null) await deps.commit(type, state.cursor)
+  if (state.cursor !== null) await commitToken(type, state.cursor, deps)
   await deps.store.clear(type)
   await deps.store.setLastSuccessAt(type, deps.now())
   return { kind: 'done', outcome: { status: 'synced', ...synced } }
@@ -370,7 +376,7 @@ async function backfillStep(type: HcType, deps: SyncDeps): Promise<TypeOutcome> 
   }
 
   // Every page is accepted. Commit the token that was fixed when the backfill started.
-  await deps.commit(type, backfill.token)
+  await commitToken(type, backfill.token, deps)
   await deps.store.setLastSuccessAt(type, deps.now())
   const current = (await deps.store.load(type)) ?? emptyPending()
   await deps.store.save(type, { ...current, backfill: null })
@@ -410,6 +416,9 @@ async function runType(type: HcType, deps: SyncDeps): Promise<TypeOutcome> {
   } catch (error) {
     if (error instanceof StorageUnavailable) {
       return { status: 'failed', reason: 'storage', message: error.message }
+    }
+    if (error instanceof LeaseLostError) {
+      return { status: 'failed', reason: 'lease_lost', message: error.message }
     }
     return { status: 'failed', reason: 'error', message: error instanceof Error ? error.message : String(error) }
   }
