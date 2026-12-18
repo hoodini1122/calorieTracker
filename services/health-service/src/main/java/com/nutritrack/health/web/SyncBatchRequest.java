@@ -16,11 +16,25 @@ public record SyncBatchRequest(
     @NotBlank String zone,
     List<@NotNull @Valid UpsertItem> upserts,
     List<@NotNull @NotBlank @Size(max = 64) String> deletions,
-    List<@NotNull @Valid DailyTotalItem> dailyTotals) {
+    List<@NotNull @Valid DailyTotalItem> dailyTotals,
+    /**
+     * When the device read its daily totals, stamped once per batch just before its aggregate
+     * pass. Required when {@code dailyTotals} is non-empty; stored as the totals' capture time.
+     */
+    Instant totalsReadAt) {
+
+  public SyncBatchRequest(
+      UUID batchId,
+      String zone,
+      List<UpsertItem> upserts,
+      List<String> deletions,
+      List<DailyTotalItem> dailyTotals) {
+    this(batchId, zone, upserts, deletions, dailyTotals, null);
+  }
 
   public SyncBatchRequest(
       UUID batchId, String zone, List<UpsertItem> upserts, List<String> deletions) {
-    this(batchId, zone, upserts, deletions, null);
+    this(batchId, zone, upserts, deletions, null, null);
   }
 
   public record UpsertItem(

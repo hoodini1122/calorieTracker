@@ -581,10 +581,11 @@ class HealthM3Test {
           ],
           "dailyTotals": [
             { "date": "%s", "value": 4200 }
-          ]
+          ],
+          "totalsReadAt": "%s"
         }
         """
-            .formatted(t2, t1, t2, day);
+            .formatted(t2, t1, t2, day, t2);
 
     String hrBody =
         """
@@ -776,10 +777,11 @@ class HealthM3Test {
           "dailyTotals": [
             { "date": "%s", "value": 9200 },
             { "date": "%s", "value": 6500 }
-          ]
+          ],
+          "totalsReadAt": "%s"
         }
         """
-            .formatted(t2, t1, t2, t2, t1, t2, dayWithRaw, dayOnlyDeviceTotal);
+            .formatted(t2, t1, t2, t2, t1, t2, dayWithRaw, dayOnlyDeviceTotal, t2);
 
     mockMvc
         .perform(

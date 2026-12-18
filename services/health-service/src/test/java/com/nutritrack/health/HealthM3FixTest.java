@@ -9,10 +9,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nutritrack.health.persistence.RollupRepository;
+import com.nutritrack.health.service.RetentionJob;
+import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -31,6 +35,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 /** M3 review-fix coverage: HR rollup scan bounds, offset-aware affected dates, DB and API guards. */
 @SpringBootTest
@@ -205,9 +210,123 @@ class HealthM3FixTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"zone":"UTC","upserts":[],"dailyTotals":[{"date":"2099-01-01","value":1}]}
+                    {"zone":"UTC","upserts":[],"dailyTotals":[{"date":"2099-01-01","value":1}],
+                     "totalsReadAt":"%s"}
+                    """
+                        .formatted(Instant.now())))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void olderCaptureCannotOverwriteNewerTotal() throws Exception {
+    LocalDate d = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+    postTotals(d, "9000", Instant.now().minus(10, ChronoUnit.MINUTES));
+
+    MvcResult late = postTotals(d, "4000", Instant.now().minus(60, ChronoUnit.MINUTES));
+
+    assertThat(storedTotal(d)).isEqualByComparingTo("9000");
+    assertThat(late.getResponse().getContentAsString()).contains("\"staleDailyTotals\":[\"" + d + "\"]");
+  }
+
+  @Test
+  void newerCaptureWithLowerTotalLowersStoredValue() throws Exception {
+    LocalDate d = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+    postTotals(d, "9000", Instant.now().minus(60, ChronoUnit.MINUTES));
+
+    MvcResult corrected = postTotals(d, "6000", Instant.now().minus(10, ChronoUnit.MINUTES));
+
+    assertThat(storedTotal(d)).isEqualByComparingTo("6000");
+    assertThat(corrected.getResponse().getContentAsString()).contains("\"staleDailyTotals\":[]");
+  }
+
+  @Test
+  void identicalReplayLeavesStoredValueUnchanged() throws Exception {
+    LocalDate d = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+    Instant readAt = Instant.now().minus(30, ChronoUnit.MINUTES);
+    postTotals(d, "9000", readAt);
+
+    MvcResult replay = postTotals(d, "9000", readAt);
+
+    assertThat(storedTotal(d)).isEqualByComparingTo("9000");
+    assertThat(replay.getResponse().getContentAsString()).contains("\"staleDailyTotals\":[]");
+  }
+
+  @Test
+  void dailyTotalsWithoutTotalsReadAtAreRejected() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/health/sync/STEPS")
+                .header("Authorization", "Bearer token-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"zone":"UTC","upserts":[],"dailyTotals":[{"date":"2026-01-02","value":1}]}
                     """))
         .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void totalsReadAtInTheFutureWithinSkewIsClampedToReceiptTime() throws Exception {
+    LocalDate d = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+    Instant future = Instant.now().plus(1, ChronoUnit.HOURS);
+
+    postTotals(d, "5000", future);
+
+    Instant captured =
+        jdbcClient
+            .sql(
+                "SELECT captured_at FROM hc_device_daily_total"
+                    + " WHERE user_id = :u AND metric = 'STEPS' AND local_date = :d")
+            .param("u", USER_A)
+            .param("d", d)
+            .query(Timestamp.class)
+            .single()
+            .toInstant();
+    assertThat(captured).isBefore(future);
+  }
+
+  @Test
+  void totalsReadAtBeyondMaxFutureSkewIsRejected() throws Exception {
+    LocalDate d = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+    mockMvc
+        .perform(
+            post("/api/health/sync/STEPS")
+                .header("Authorization", "Bearer token-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"zone":"UTC","upserts":[],"dailyTotals":[{"date":"%s","value":5000}],
+                     "totalsReadAt":"%s"}
+                    """
+                        .formatted(d, Instant.now().plus(25, ChronoUnit.HOURS))))
+        .andExpect(status().isBadRequest());
+  }
+
+  private MvcResult postTotals(LocalDate d, String value, Instant readAt) throws Exception {
+    return mockMvc
+        .perform(
+            post("/api/health/sync/STEPS")
+                .header("Authorization", "Bearer token-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"zone":"UTC","upserts":[],"dailyTotals":[{"date":"%s","value":%s}],
+                     "totalsReadAt":"%s"}
+                    """
+                        .formatted(d, value, readAt)))
+        .andExpect(status().isOk())
+        .andReturn();
+  }
+
+  private BigDecimal storedTotal(LocalDate d) {
+    return jdbcClient
+        .sql(
+            "SELECT value_sum FROM hc_device_daily_total"
+                + " WHERE user_id = :u AND metric = 'STEPS' AND local_date = :d")
+        .param("u", USER_A)
+        .param("d", d)
+        .query(BigDecimal.class)
+        .single();
   }
 
   @Test
@@ -240,6 +359,48 @@ class HealthM3FixTest {
             .query(Integer.class)
             .single();
     assertThat(count).isEqualTo(1);
+  }
+
+  @Test
+  void retentionEnvelopeDeleteUsesHeartRateEndTimeIndex() {
+    // Many non-HR rows so the planner has a reason to avoid a sequential scan.
+    jdbcClient
+        .sql(
+            """
+            INSERT INTO hc_record (user_id, hc_record_id, record_type, start_time, end_time,
+                                   local_date, data_origin, last_modified, received_at)
+            SELECT :u, 'steps-' || g, 'STEPS', now() - interval '2 years' + g * interval '1 minute',
+                   now() - interval '2 years' + g * interval '1 minute', CURRENT_DATE,
+                   'test', now(), now()
+            FROM generate_series(1, 5000) AS g
+            """)
+        .param("u", USER_A)
+        .update();
+    jdbcClient
+        .sql(
+            """
+            INSERT INTO hc_record (user_id, hc_record_id, record_type, start_time, end_time,
+                                   local_date, data_origin, last_modified, received_at)
+            SELECT :u, 'hr-old-' || g, 'HEART_RATE', now() - interval '2 years' + g * interval '1 minute',
+                   now() - interval '2 years' + g * interval '1 minute', CURRENT_DATE,
+                   'test', now(), now()
+            FROM generate_series(1, 50) AS g
+            """)
+        .param("u", USER_A)
+        .update();
+    jdbcClient.sql("ANALYZE hc_record").update();
+
+    String cutoff = "'" + Instant.now().minus(90, ChronoUnit.DAYS) + "'::timestamptz";
+    String plan =
+        String.join(
+            "\n",
+            jdbcTemplate.queryForList(
+                "EXPLAIN (FORMAT TEXT) "
+                    + withLiterals(
+                        RetentionJob.DELETE_ENVELOPES_CHUNK, List.of(cutoff, "10000")),
+                String.class));
+
+    assertThat(plan).contains("idx_hc_record_hr_end_time");
   }
 
   private void postHeartRate(String body) throws Exception {
