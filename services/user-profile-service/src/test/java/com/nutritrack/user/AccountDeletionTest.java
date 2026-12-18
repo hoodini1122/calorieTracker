@@ -316,6 +316,43 @@ class AccountDeletionTest {
   }
 
   @Test
+  void theInternalStateEndpointReportsActivePendingAndUnknownAndNeedsTheKey() throws Exception {
+    UUID user = signIn("sub-state");
+
+    mockMvc.perform(get("/api/users/internal/accounts/" + user + "/state").header("X-Internal-Api-Key", KEY))
+        .andExpect(status().isOk())
+        .andExpect(resultContains("ACTIVE"));
+    mockMvc.perform(get("/api/users/internal/accounts/" + user + "/state"))
+        .andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/users/internal/accounts/" + user + "/state").header("X-Internal-Api-Key", "wrong"))
+        .andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/users/internal/accounts/00000000-0000-0000-0000-00000000dead/state")
+            .header("X-Internal-Api-Key", KEY))
+        .andExpect(status().isNotFound());
+
+    requestDeletion(user);
+    mockMvc.perform(get("/api/users/internal/accounts/" + user + "/state").header("X-Internal-Api-Key", KEY))
+        .andExpect(status().isOk())
+        .andExpect(resultContains("PENDING"));
+  }
+
+  @Test
+  void signInAfterCompletionCreatesANewUserAndNeverRecreatesTheOld() throws Exception {
+    UUID old = signIn("sub-again");
+    requestDeletion(old);
+    Instant requested = requestedAt(old);
+    worker.runOnce(requested.plusSeconds(60));
+    worker.runOnce(sweepAfter(old).plusSeconds(1));
+    assertThat(appUserRows(old)).isZero();
+
+    UUID fresh = signIn("sub-again");
+
+    assertThat(fresh).as("the same Google account gets a new user id").isNotEqualTo(old);
+    assertThat(appUserRows(old)).as("the old profile is not recreated").isZero();
+    assertThat(appUserRows(fresh)).isEqualTo(1);
+  }
+
+  @Test
   void theSweepIsScheduledAfterTheAccessTokenTtlPlusGrace() throws Exception {
     UUID user = signIn("sub-sweep-time");
     requestDeletion(user);

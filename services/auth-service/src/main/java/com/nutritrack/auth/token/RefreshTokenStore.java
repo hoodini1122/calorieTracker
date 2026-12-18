@@ -16,6 +16,15 @@ public class RefreshTokenStore {
     tokens.put(token, new StoredRefreshToken(userId, email, role, expiresAt));
   }
 
+  /** Looks a token up without removing it. Refresh uses this to check the account before it spends the token. */
+  public Optional<StoredRefreshToken> peek(String token) {
+    StoredRefreshToken stored = tokens.get(token);
+    if (stored == null || stored.expiresAt().isBefore(Instant.now())) {
+      return Optional.empty();
+    }
+    return Optional.of(stored);
+  }
+
   public Optional<StoredRefreshToken> consume(String token) {
     StoredRefreshToken stored = tokens.remove(token);
     if (stored == null) {

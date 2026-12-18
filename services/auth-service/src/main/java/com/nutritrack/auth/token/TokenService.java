@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -55,7 +56,16 @@ public class TokenService {
     return new IssuedTokens(accessToken, refreshToken, accessExpiry, refreshExpiry);
   }
 
-  public IssuedTokens refresh(String refreshToken) {
+  /**
+   * Rotates a refresh token. The guard runs before the token is spent, so a guard that throws (the account is pending,
+   * or the check could not be made) leaves the token in place and issues nothing.
+   */
+  public IssuedTokens refresh(String refreshToken, Consumer<UUID> guard) {
+    RefreshTokenStore.StoredRefreshToken peeked =
+        refreshTokenStore
+            .peek(refreshToken)
+            .orElseThrow(() -> new IllegalArgumentException("Invalid refresh token"));
+    guard.accept(peeked.userId());
     RefreshTokenStore.StoredRefreshToken stored =
         refreshTokenStore
             .consume(refreshToken)
