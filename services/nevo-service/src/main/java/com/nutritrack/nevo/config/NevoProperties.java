@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record NevoProperties(
     @DefaultValue("") String csvPath,
     @DefaultValue("2025/9.0") String version,
-    @DefaultValue("dev-internal-key") String internalApiKey,
+    @DefaultValue("") String internalApiKey,
     @DefaultValue("true") boolean autoImportOnStartup,
     @DefaultValue Match match,
     @DefaultValue Translate translate) {

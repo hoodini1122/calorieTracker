@@ -7,11 +7,15 @@ import static org.mockito.Mockito.when;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpMethod;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -120,36 +124,79 @@ class GatewayInternalRoutingTest {
     assertThat(UPSTREAM_HITS.get()).isZero();
   }
 
-  @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.ValueSource(
-      strings = {
-        "/api/users/%69nternal/upsert",
-        "/api/users/%2569nternal/upsert",
-        "/api/users/%2Finternal/upsert",
-        "/api//internal/upsert",
-        "/api/users/./internal/upsert",
-        "/api/users/x/../internal/upsert",
-        "/api/users/internal;jsessionid=1/upsert",
-        "/api/users/internal./upsert",
-        "/api/users/INTERNAL/upsert?x=1",
-        "/internal/users/00000000-0000-0000-0000-00000000c001/data"
-      })
-  void encodedNormalisedAndCaseVariantsNeverReachAnUpstream(String path) {
+  private static final String FILTER_BODY = "{\"error\":\"Not found\"}";
+
+  private String post(String path, String token) {
+    return client()
+        .method(HttpMethod.POST)
+        .uri(URI.create("http://127.0.0.1:" + port + path))
+        .header("Authorization", "Bearer " + token)
+        .exchange()
+        .returnResult(String.class)
+        .getResponseBody()
+        .blockFirst();
+  }
+
+  /**
+   * Layer: InternalPathBlockFilter. These paths are routed (the /api/users/** route matches), so the global filter
+   * runs and answers with its own body before any upstream request.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"/api/users/%69nternal/upsert", "/api/users/internal./upsert", "/api/users/INTERNAL/upsert?x=1"})
+  void layerFilter_refusesWithTheFiltersBodyAndNeverReachesAnUpstream(String path) {
     UPSTREAM_HITS.set(0);
-    authenticateAs("token-variant");
-    // 404 comes from InternalPathBlockFilter. 400 comes from the request firewall, which refuses encoded slashes,
-    // double encoding, '//', '/./', '/../' and ';' before any route is matched. Both are refusals at the edge.
+    authenticateAs("token-filter");
     var result =
         client()
-            .method(org.springframework.http.HttpMethod.POST)
-            .uri(java.net.URI.create("http://127.0.0.1:" + port + path))
-            .header("Authorization", "Bearer token-variant")
+            .method(HttpMethod.POST)
+            .uri(URI.create("http://127.0.0.1:" + port + path))
+            .header("Authorization", "Bearer token-filter")
             .exchange()
             .returnResult(String.class);
-    int status = result.getStatus().value();
-    System.out.println("VARIANT " + path + " -> " + status + " " + result.getResponseBody().blockFirst());
-    assertThat(status).as("refused at the edge: " + path).isIn(400, 404);
+    assertThat(result.getStatus().value()).as(path).isEqualTo(404);
+    assertThat(result.getResponseBody().blockFirst()).as(path).isEqualTo(FILTER_BODY);
     assertThat(UPSTREAM_HITS.get()).as("upstream hits for " + path).isZero();
+  }
+
+  /**
+   * Layer: request firewall (inferred, not read from source here). The refusal is 400 with no body, and it comes
+   * before authentication: an anonymous request gets 400, not the 401 that auth gives a plain internal path. The
+   * filter never runs for these, so these cases depend on the firewall policy and are not proof of the filter.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"/api/users/%2569nternal/upsert", "/api/users/%2Finternal/upsert", "/api//internal/upsert",
+      "/api/users/./internal/upsert", "/api/users/x/../internal/upsert", "/api/users/internal;jsessionid=1/upsert"})
+  void layerFirewall_refusesBeforeAuthenticationAndNeverReachesAnUpstream(String path) {
+    UPSTREAM_HITS.set(0);
+    var anonymous =
+        client().method(HttpMethod.POST).uri(URI.create("http://127.0.0.1:" + port + path)).exchange()
+            .returnResult(String.class);
+    assertThat(anonymous.getStatus().value()).as("anonymous, before auth: " + path).isEqualTo(400);
+    assertThat(anonymous.getResponseBody().blockFirst()).as("no body: " + path).isNull();
+
+    authenticateAs("token-firewall");
+    assertThat(post(path, "token-firewall")).as("no body: " + path).isNull();
+    assertThat(UPSTREAM_HITS.get()).as("upstream hits for " + path).isZero();
+  }
+
+  /**
+   * Layer: no route. No route matches /internal, so global filters never run and Spring answers 404 itself. This is
+   * 404 only while no catch-all route exists; adding one makes this path reach InternalPathBlockFilter or proxy.
+   */
+  @Test
+  void layerNoRoute_answers404FromSpringNotTheFilter() {
+    UPSTREAM_HITS.set(0);
+    authenticateAs("token-noroute");
+    var result =
+        client()
+            .method(HttpMethod.DELETE)
+            .uri(URI.create("http://127.0.0.1:" + port + "/internal/users/00000000-0000-0000-0000-00000000c001/data"))
+            .header("Authorization", "Bearer token-noroute")
+            .exchange()
+            .returnResult(String.class);
+    assertThat(result.getStatus().value()).isEqualTo(404);
+    assertThat(result.getResponseBody().blockFirst()).isNotEqualTo(FILTER_BODY);
+    assertThat(UPSTREAM_HITS.get()).isZero();
   }
 
   @Test
