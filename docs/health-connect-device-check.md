@@ -28,6 +28,7 @@ Steps:
    npm run cap:sync        # builds the web bundle into the Android project, then cap sync
    npm run android:open    # opens frontend/android in Android Studio
    ```
+   On Windows PowerShell, set the variable first: `$env:CAPACITOR_BUILD="1"; npm run build; npx cap sync android`.
 3. In Android Studio, let Gradle sync finish. Then **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
    The output is `frontend/android/app/build/outputs/apk/debug/app-debug.apk`. The command-line equivalent,
    from `frontend/android`, is `gradlew.bat assembleDebug` on Windows or `./gradlew assembleDebug` elsewhere.

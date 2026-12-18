@@ -59,6 +59,7 @@ describe('erase my health data', () => {
     expect(dialog).toHaveTextContent(/the dashboard stays empty./)
     expect(dialog).toHaveTextContent(/We do not re-import what was deleted/)
     expect(dialog).toHaveTextContent(/days you erased are not sent back/)
+    expect(dialog).toHaveTextContent(/this phone sends only data from the erase point forward/)
   })
 
   it('shows an honest failure and deletes nothing locally on failure', async () => {
