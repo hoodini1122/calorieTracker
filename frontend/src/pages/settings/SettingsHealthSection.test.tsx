@@ -52,13 +52,13 @@ describe('erase my health data', () => {
     expect(await screen.findByText('Your health data was erased from our servers.')).toBeInTheDocument()
   })
 
-  it('the copy says the dashboard stays empty after erasing, and that the last 7 days can reappear', () => {
+  it('the copy says the dashboard stays empty and that deleted days are not re-imported', () => {
     renderSection()
     fireEvent.click(screen.getByRole('button', { name: 'Erase my health data' }))
     const dialog = screen.getByRole('alertdialog', { name: 'Confirm erase' })
-    expect(dialog).toHaveTextContent(/the dashboard stays empty until new Health Connect data arrives/)
-    expect(dialog).toHaveTextContent(/records you deleted are not imported again/)
-    expect(dialog).toHaveTextContent(/last 7 days/)
+    expect(dialog).toHaveTextContent(/the dashboard stays empty./)
+    expect(dialog).toHaveTextContent(/We do not re-import what was deleted/)
+    expect(dialog).toHaveTextContent(/days you erased are not sent back/)
   })
 
   it('shows an honest failure and deletes nothing locally on failure', async () => {

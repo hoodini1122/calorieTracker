@@ -36,9 +36,9 @@ export function progressText(progress: HealthSyncProgress): string | null {
   return 'Syncing…'
 }
 
-/** The erase copy. After erasing, the dashboard stays empty; the one exception is the trailing 7 days. */
+/** The erase copy: the dashboard stays empty, and deleted days are not re-imported. */
 export const ERASE_COPY =
-  'This permanently deletes every health record NutriTrack holds for your account on our servers. It cannot be undone. Your data in Health Connect on this phone is not changed. After erasing, the dashboard stays empty until new Health Connect data arrives, because records you deleted are not imported again. The daily totals for the last 7 days are sent again on the next sync, so those days can reappear.'
+  'This permanently deletes every health record NutriTrack holds for your account on our servers. It cannot be undone. Your data in Health Connect on this phone is not changed. After erasing, the dashboard stays empty. We do not re-import what was deleted: days you erased are not sent back. Data recorded after the erase appears as it arrives. Erased records are not re-imported from this phone. A reinstall, or another device, may bring recent data back, because the server keeps no record of the erase for them.'
 
 export default function SettingsHealthSection() {
   const queryClient = useQueryClient()

@@ -10,6 +10,7 @@ import {
   splitBatch,
   syncHealthIfDue,
   trailingWindow,
+  waitForInFlightPass,
   type BatchBody,
   type SyncDeps,
 } from './syncHealth'
@@ -395,6 +396,8 @@ describe('storage failure (R7)', () => {
       lastSuccessAt: async () => null,
       setLastSuccessAt: async () => {},
       clearLastSuccess: async () => {},
+      erasedAt: async () => null,
+      setErasedAt: async () => {},
     }
     const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page([upsert('a')], 'T1', false)] }, store: broken })
 
@@ -509,5 +512,77 @@ describe('no Web Locks: fail closed', () => {
     } finally {
       Object.defineProperty(navigator, 'locks', { value: saved, configurable: true })
     }
+  })
+})
+
+describe('erase: suppression of erased days and the fence (R9)', () => {
+  // NOW is 2026-12-18 (local), the same convention as the other tests in this file.
+  it('after an erase, the next pass sends no daily totals for dates on or before the erase date', async () => {
+    const h = harness({ permissions: grantOnly('STEPS'), totals: [{ date: '2026-12-18', value: 8000 }] })
+    await h.store.setErasedAt(NOW)
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.STEPS).toMatchObject({ status: 'synced', dailyTotalDays: 0 })
+    expect(h.readDailyTotals).not.toHaveBeenCalled()
+    expect(h.bodies.filter((b) => b.body.dailyTotals)).toHaveLength(0)
+  })
+
+  it('a date after the erase is still sent', async () => {
+    const h = harness({ permissions: grantOnly('STEPS'), totals: [{ date: '2026-12-19', value: 5000 }] })
+    await h.store.setErasedAt(NOW)
+    h.setNow(NOW + DAY)
+
+    await runHealthSyncPass(h.deps)
+
+    const sent = h.bodies.filter((b) => b.body.dailyTotals).map((b) => b.body.dailyTotals)
+    expect(sent).toEqual([[{ date: '2026-12-19', value: 5000 }]])
+  })
+
+  it('the suppression ends on its own once the window has moved past the erase date', async () => {
+    const h = harness({ permissions: grantOnly('STEPS'), totals: [{ date: '2026-12-25', value: 1234 }] })
+    await h.store.setErasedAt(NOW)
+    h.setNow(NOW + 7 * DAY)
+
+    await runHealthSyncPass(h.deps)
+
+    const sent = h.bodies.filter((b) => b.body.dailyTotals).map((b) => b.body.dailyTotals!)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toHaveLength(7)
+    expect(sent[0]![0]!.date).toBe('2026-12-19')
+    expect(sent[0]!.at(-1)).toEqual({ date: '2026-12-25', value: 1234 })
+  })
+
+  it('an erase during a pass aborts it, waits for it to settle, and clears owed state: no commit, nothing written after', async () => {
+    const controller = new AbortController()
+    const h = harness({
+      permissions: grantOnly('STEPS'),
+      totals: [{ date: '2026-12-18', value: 8000 }],
+      pages: { STEPS: [page([upsert('a')], 'T1', false)] },
+    })
+    h.deps.signal = controller.signal
+    const send = h.deps.postBatch
+    let erase: Promise<void> | null = null
+    const erasePass = async () => {
+      controller.abort()
+      await waitForInFlightPass()
+      await h.store.clear('STEPS')
+    }
+    h.deps.postBatch = async (type, body) => {
+      const status = await send(type, body)
+      // The erase starts mid-pass, on the first accepted batch of the pass.
+      if (!erase) erase = erasePass()
+      return status
+    }
+
+    const pass = syncHealthIfDue(h.deps, { force: true })!
+    const result = await pass
+    await erase
+
+    expect(result.types.STEPS).toEqual({ status: 'cancelled' })
+    expect(h.commits).toEqual([])
+    expect(await h.store.load('STEPS')).toBeNull()
+    expect(await h.store.lastSuccessAt('STEPS')).toBeNull()
+    expect(h.readChanges).not.toHaveBeenCalled()
   })
 })

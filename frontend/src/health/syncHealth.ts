@@ -121,6 +121,7 @@ export type SyncStatus =
 
 type Outcome =
   | { kind: 'accepted' }
+  | { kind: 'cancelled' }
   | { kind: 'too_large' }
   | { kind: 'rejected'; httpStatus: number }
   | { kind: 'failed'; httpStatus: number | 0 }
@@ -220,6 +221,8 @@ async function flushOwed(
   deps: SyncDeps,
 ): Promise<{ ok: true } | { ok: false; outcome: Outcome }> {
   while (owed.length > 0) {
+    // An abort stops the flush between batches. Whatever is owed stays saved for the next pass.
+    if (deps.signal?.aborted) return { ok: false, outcome: { kind: 'cancelled' } }
     const batch = owed[0]!
     await save() // the batch is durable before it is uploaded
     const outcome = await send(type, batch, deps)
@@ -244,6 +247,8 @@ async function flushOwed(
 
 function toFailure(outcome: Outcome): TypeOutcome {
   switch (outcome.kind) {
+    case 'cancelled':
+      return { status: 'cancelled' }
     case 'too_large':
       return { status: 'failed', reason: 'too_large', httpStatus: 413 }
     case 'rejected':
@@ -280,12 +285,18 @@ async function incremental(type: HcType, deps: SyncDeps): Promise<Section> {
     state.cursor = null
     if (AGGREGATED_TYPES.has(type)) {
       const nowMs = deps.now()
-      const window = trailingWindow(nowMs)
-      // R1: the stamp is taken immediately before the first aggregate() call of the pass.
-      const totalsReadAt = new Date(nowMs).toISOString()
-      const totals = fillWindow(window.dates, await deps.readDailyTotals(type, window.from, window.to))
-      state.batches.push({ batchId: deps.newId(), upserts: [], deletions: [], dailyTotals: totals, totalsReadAt })
-      synced = { ...synced, dailyTotalDays: totals.length }
+      // After an erase, the days up to and including the erase's local date are not sent, so deleted
+      // data is not re-sent from the trailing window. Newer days are sent as they arrive. The rule ends
+      // on its own as the window moves past the erase date.
+      const erasedMs = await deps.store.erasedAt()
+      const dates = trailingWindow(nowMs).dates.filter((d) => erasedMs === null || d > localDate(erasedMs))
+      if (dates.length > 0) {
+        // R1: the stamp is taken immediately before the first aggregate() call of the pass.
+        const totalsReadAt = new Date(nowMs).toISOString()
+        const totals = fillWindow(dates, await deps.readDailyTotals(type, dates[0]!, dates[dates.length - 1]!))
+        state.batches.push({ batchId: deps.newId(), upserts: [], deletions: [], dailyTotals: totals, totalsReadAt })
+        synced = { ...synced, dailyTotalDays: totals.length }
+      }
     }
     await save()
     flushed = await flushOwed(type, state.batches, save, deps)
@@ -489,6 +500,14 @@ export function syncHealthIfDue(deps: SyncDeps, opts: { force?: boolean } = {}):
 /** True while a pass is running, so a caller can tell a join from a new pass. */
 export function isPassRunning(): boolean {
   return inFlight !== null
+}
+
+/**
+ * Resolves when the in-flight pass, if any, has settled (finished, cancelled or failed). Erase uses it
+ * after aborting a pass, so no owed state is written after the erase clears it.
+ */
+export function waitForInFlightPass(): Promise<void> {
+  return inFlight ? inFlight.then(() => undefined, () => undefined) : Promise.resolve()
 }
 
 /** Test hook: forget the throttle and any in-flight pass. */

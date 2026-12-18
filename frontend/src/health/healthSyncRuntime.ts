@@ -1,7 +1,14 @@
 import * as hc from '../platform/healthConnect'
 import { browserTimeZone, deleteHealthData, postHealthBatch } from '../api/client'
 import { IndexedDbPendingStore } from './pendingStore'
-import { isPassRunning, syncHealthIfDue, type PassResult, type SyncDeps, type SyncStatus } from './syncHealth'
+import {
+  isPassRunning,
+  syncHealthIfDue,
+  waitForInFlightPass,
+  type PassResult,
+  type SyncDeps,
+  type SyncStatus,
+} from './syncHealth'
 
 /**
  * The runtime around the orchestrator: one store for the app's lifetime, progress for the UI, a cancel
@@ -65,6 +72,7 @@ export function productionSyncDeps(signal?: AbortSignal, onStatus?: SyncDeps['on
  * is running joins that pass: the UI shows its progress, and nothing spins. Returns null when throttled.
  */
 export function requestHealthSync(opts: { force?: boolean } = {}): Promise<PassResult> | null {
+  if (erasing) return null
   if (isPassRunning()) {
     return syncHealthIfDue(productionSyncDeps(), opts)
   }
@@ -85,14 +93,28 @@ export async function connectHealthPermissions(): Promise<hc.HcPermissions> {
   return hc.requestPermissions([...hc.HC_TYPES])
 }
 
+/** True while an erase runs: no new pass starts, and the erase owns the owed state. */
+let erasing = false
+
 /**
- * Erases the caller's health data. The server is asked first: if that fails, nothing local is forgotten.
- * On success the owed batches and the last-success times are cleared on this device too.
+ * Erases the caller's health data. The fence comes first: an in-flight pass is aborted and the erase waits
+ * until it has settled, so no owed batch is written after the clear. Then the server is asked; if that
+ * fails, nothing local is forgotten and nothing is recorded. On success the erase time is recorded (the
+ * trailing window then skips dates up to it) and the owed batches and last-success times are cleared.
+ * Nothing here starts a sync or re-imports records.
  */
 export async function eraseHealthData(): Promise<void> {
-  await deleteHealthData()
-  for (const type of hc.HC_TYPES) {
-    await store.clear(type)
-    await store.clearLastSuccess(type)
+  erasing = true
+  try {
+    cancelHealthSync()
+    await waitForInFlightPass()
+    await deleteHealthData()
+    await store.setErasedAt(Date.now())
+    for (const type of hc.HC_TYPES) {
+      await store.clear(type)
+      await store.clearLastSuccess(type)
+    }
+  } finally {
+    erasing = false
   }
 }
