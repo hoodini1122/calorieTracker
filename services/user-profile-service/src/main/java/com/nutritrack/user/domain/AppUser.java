@@ -54,6 +54,18 @@ public class AppUser {
   @Column(name = "created_at", nullable = false)
   private Instant createdAt = Instant.now();
 
+  /** Set when account deletion is requested: sign-in returns 409 and profile access 403 from then on. */
+  @Column(name = "deletion_requested_at")
+  private Instant deletionRequestedAt;
+
+  public Instant getDeletionRequestedAt() {
+    return deletionRequestedAt;
+  }
+
+  public void setDeletionRequestedAt(Instant deletionRequestedAt) {
+    this.deletionRequestedAt = deletionRequestedAt;
+  }
+
   public UUID getId() {
     return id;
   }
