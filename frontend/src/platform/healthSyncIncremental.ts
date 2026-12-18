@@ -1,6 +1,6 @@
 import type { HcChangesPage, HcType, HcUpsert } from './healthConnect'
 import { packRequests } from './healthSyncBatches'
-import { BUSY, withTypeLock } from './healthSyncLock'
+import { BUSY, CANCELLED, withTypeLock } from './healthSyncLock'
 
 /**
  * Incremental sync for one type: pages of changes from the committed cursor, serialized with backfill
@@ -33,13 +33,20 @@ export interface IncrementalOptions {
   pushRequest: (records: HcUpsert[], deletions: string[]) => Promise<boolean>
   commit: (type: HcType, token: string) => Promise<void>
   signal?: AbortSignal
+  onQueued?: (position: number) => void
   maxPages?: number
   lockTimeoutMs?: number
 }
 
 export async function syncIncremental(opts: IncrementalOptions): Promise<IncrementalResult> {
-  const result = await withTypeLock(opts.type, () => runIncremental(opts), opts.lockTimeoutMs)
-  return result === BUSY ? { status: BUSY } : result
+  const result = await withTypeLock(opts.type, () => runIncremental(opts), {
+    timeoutMs: opts.lockTimeoutMs,
+    signal: opts.signal,
+    onQueued: opts.onQueued,
+  })
+  if (result === BUSY) return { status: BUSY }
+  if (result === CANCELLED) return { status: 'cancelled', pages: 0 }
+  return result
 }
 
 async function runIncremental(opts: IncrementalOptions): Promise<IncrementalResult> {
