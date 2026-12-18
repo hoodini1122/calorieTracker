@@ -97,16 +97,24 @@ class HealthConnectPlugin : Plugin() {
         call.resolve(permissionsResult(granted))
     }
 
+    /**
+     * One page of incremental changes. The cursor is the caller's: pass [fromToken], the committed
+     * token or the previous page's nextToken within the same sync. Null means "from the committed
+     * token". The plugin never commits; the caller commits a nextToken only after its batch is
+     * accepted (2xx).
+     *
+     * With no usable token (first sync, or cleared after expiry) the plugin returns
+     * backfillRequired with a fresh token. That token is returned, not stored: the caller backfills
+     * the window and commits it only when the whole backfill was accepted.
+     */
     @PluginMethod
     fun readChanges(call: PluginCall) {
         val type = typeArgument(call) ?: return
+        val fromToken = call.getString("fromToken")?.takeIf { it.isNotEmpty() }
         ifAvailable(call, fallback = { call.resolve(changesPage(backfillRequired = false)) }) { client ->
-            val token = tokens.tokenForRead(type)
+            val token = fromToken ?: tokens.committed(type)
             if (token == null) {
-                // No token: first sync, or the previous one was cleared. Take one now; the caller
-                // backfills the window and then commits this (older, so safe) token.
                 val fresh = client.getChangesToken(ChangesTokenRequest(recordTypes = setOf(recordClass(type))))
-                tokens.setPending(type, fresh)
                 call.resolve(changesPage(backfillRequired = true, nextToken = fresh))
                 return@ifAvailable
             }
@@ -114,7 +122,6 @@ class HealthConnectPlugin : Plugin() {
             if (response.changesTokenExpired) {
                 tokens.clear(type)
                 val fresh = client.getChangesToken(ChangesTokenRequest(recordTypes = setOf(recordClass(type))))
-                tokens.setPending(type, fresh)
                 call.resolve(changesPage(backfillRequired = true, tokenExpired = true, nextToken = fresh))
                 return@ifAvailable
             }
@@ -124,7 +131,6 @@ class HealthConnectPlugin : Plugin() {
             val deletions = response.changes
                 .filterIsInstance<DeletionChange>()
                 .map { it.recordId }
-            tokens.setPending(type, response.nextChangesToken)
             call.resolve(
                 changesPage(
                     upserts = upserts,
@@ -136,6 +142,11 @@ class HealthConnectPlugin : Plugin() {
         }
     }
 
+    /**
+     * One bounded page of records in a window (backfill). Each call reads exactly one Health Connect
+     * page, capped by [PagingPolicy]; done is true when there is no next page. The window is the
+     * caller's; the plugin never stamps time and never commits.
+     */
     @PluginMethod
     fun readRange(call: PluginCall) {
         val type = typeArgument(call) ?: return
@@ -147,9 +158,15 @@ class HealthConnectPlugin : Plugin() {
         }
         val pageToken = call.getString("pageToken")?.takeIf { it.isNotEmpty() }
         ifAvailable(call, fallback = { call.resolve(rangePage(emptyList(), null)) }) { client ->
-            val response = readPage(client, recordClass(type), TimeRangeFilter.between(from, to), pageToken)
-            val upserts = response.records.mapNotNull { RecordMapper.toUpsert(it) }
-            call.resolve(rangePage(upserts, response.pageToken.takeIf { !it.isNullOrEmpty() }))
+            val response = readPage(
+                client,
+                recordClass(type),
+                TimeRangeFilter.between(from, to),
+                pageToken,
+                PagingPolicy.pageSizeFor(type),
+            )
+            val records = response.records.mapNotNull { RecordMapper.toUpsert(it) }
+            call.resolve(rangePage(records, response.pageToken.takeIf { !it.isNullOrEmpty() }))
         }
     }
 
@@ -295,7 +312,10 @@ class HealthConnectPlugin : Plugin() {
         .put("backfillRequired", backfillRequired)
 
     private fun rangePage(upserts: List<Map<String, Any?>>, nextPageToken: String?): JSObject =
-        JSObject().put("upserts", toJsArray(upserts)).put("nextPageToken", nullable(nextPageToken))
+        JSObject()
+            .put("records", toJsArray(upserts))
+            .put("nextPageToken", nullable(nextPageToken))
+            .put("done", nextPageToken.isNullOrEmpty())
 
     private fun totalsPage(totals: List<Map<String, Any?>>): JSObject =
         JSObject().put("totals", toJsArray(totals))
@@ -322,11 +342,12 @@ class HealthConnectPlugin : Plugin() {
         recordType: KClass<Record>,
         range: TimeRangeFilter,
         pageToken: String?,
+        pageSize: Int,
     ) = client.readRecords(
         ReadRecordsRequest(
             recordType = recordType,
             timeRangeFilter = range,
-            pageSize = 1000,
+            pageSize = pageSize,
             pageToken = pageToken,
         ),
     )

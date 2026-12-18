@@ -17,6 +17,17 @@ vi.mock('@capacitor/core', () => ({
 }))
 
 describe('healthConnect facade', () => {
+  it('pins the availability contract strings the native side must also use', async () => {
+    const { HC_AVAILABILITY } = await import('./healthConnect')
+    expect([...HC_AVAILABILITY]).toEqual([
+      'available',
+      'install_required',
+      'update_required',
+      'unsupported',
+      'not_native',
+    ])
+  })
+
   beforeEach(() => {
     vi.resetModules()
     Object.values(nativeMock).forEach((fn) => fn.mockReset())
@@ -52,8 +63,9 @@ describe('healthConnect facade', () => {
     it('readRange and readDailyTotals resolve empty', async () => {
       const hc = await import('./healthConnect')
       await expect(hc.readRange('HEART_RATE', 'a', 'b')).resolves.toEqual({
-        upserts: [],
+        records: [],
         nextPageToken: null,
+        done: true,
       })
       await expect(hc.readDailyTotals('STEPS', '2026-12-01', '2026-12-07')).resolves.toEqual([])
     })
@@ -107,7 +119,7 @@ describe('healthConnect facade', () => {
       expect(nativeMock.requestHealthPermissions).toHaveBeenCalledWith({ types: ['STEPS', 'HEART_RATE'] })
     })
 
-    it('readChanges asks for the page with the default size of 500', async () => {
+    it('readChanges passes the caller cursor through, and omits it when absent', async () => {
       nativeMock.readChanges.mockResolvedValue({
         upserts: [],
         deletions: [],
@@ -117,8 +129,10 @@ describe('healthConnect facade', () => {
         backfillRequired: false,
       })
       const hc = await import('./healthConnect')
+      await hc.readChanges('SLEEP_SESSION', 'cursor-1')
+      expect(nativeMock.readChanges).toHaveBeenLastCalledWith({ type: 'SLEEP_SESSION', fromToken: 'cursor-1' })
       await hc.readChanges('SLEEP_SESSION')
-      expect(nativeMock.readChanges).toHaveBeenCalledWith({ type: 'SLEEP_SESSION', maxItems: 500 })
+      expect(nativeMock.readChanges).toHaveBeenLastCalledWith({ type: 'SLEEP_SESSION', fromToken: undefined })
     })
   })
 })

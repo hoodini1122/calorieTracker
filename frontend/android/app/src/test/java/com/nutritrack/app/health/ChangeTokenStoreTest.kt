@@ -19,7 +19,6 @@ class ChangeTokenStoreTest {
     @Test
     fun neverCommittedType_returnsNull() {
         assertNull(store.committed(HcType.STEPS))
-        assertNull(store.tokenForRead(HcType.STEPS))
     }
 
     @Test
@@ -31,34 +30,21 @@ class ChangeTokenStoreTest {
     }
 
     @Test
-    fun pendingToken_isNotReturnedAsCommitted() {
-        store.setPending(HcType.HEART_RATE, "paging")
+    fun commit_isPerType() {
+        store.commit(HcType.STEPS, "steps")
+        store.commit(HcType.SLEEP_SESSION, "sleep")
 
-        assertNull(store.committed(HcType.HEART_RATE))
-        assertEquals("paging", store.pending(HcType.HEART_RATE))
-        assertEquals("paging", store.tokenForRead(HcType.HEART_RATE))
-    }
-
-    @Test
-    fun commit_clearsPendingAndKeepsOtherTypesSeparate() {
-        store.setPending(HcType.STEPS, "steps-pending")
-        store.commit(HcType.STEPS, "steps-committed")
-        store.commit(HcType.SLEEP_SESSION, "sleep-committed")
-
-        assertNull(store.pending(HcType.STEPS))
-        assertEquals("steps-committed", store.tokenForRead(HcType.STEPS))
-        assertEquals("sleep-committed", store.committed(HcType.SLEEP_SESSION))
+        assertEquals("steps", store.committed(HcType.STEPS))
+        assertEquals("sleep", store.committed(HcType.SLEEP_SESSION))
         assertNull(store.committed(HcType.HEART_RATE))
     }
 
     @Test
-    fun clear_forgetsBothSlots() {
+    fun clear_forgetsTheCommittedToken() {
         store.commit(HcType.STEPS, "committed")
-        store.setPending(HcType.STEPS, "pending")
 
         store.clear(HcType.STEPS)
 
         assertNull(store.committed(HcType.STEPS))
-        assertNull(store.pending(HcType.STEPS))
     }
 }
