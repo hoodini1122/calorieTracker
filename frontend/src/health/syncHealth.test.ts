@@ -248,7 +248,7 @@ describe('the first aggregate and the stamp (R1, R2)', () => {
     expect(h.readDailyTotals).toHaveBeenCalledTimes(1)
   })
 
-  it('sends the 7-day trailing window every pass, with null for days without data', async () => {
+  it('sends the 30-day trailing window every pass, with null for days without data', async () => {
     const h = harness({ permissions: grantOnly('STEPS'), totals: [{ date: '2026-12-18', value: 8000 }] })
 
     await runHealthSyncPass(h.deps)
@@ -258,15 +258,15 @@ describe('the first aggregate and the stamp (R1, R2)', () => {
     const sent = h.bodies.filter((b) => b.body.dailyTotals).map((b) => b.body.dailyTotals!)
     expect(sent).toHaveLength(2)
     for (const entries of sent) {
-      expect(entries).toHaveLength(7)
+      expect(entries).toHaveLength(30)
       expect(entries.at(-1)).toEqual({ date: '2026-12-18', value: 8000 })
-      expect(entries.slice(0, 6).every((e) => e.value === null)).toBe(true)
+      expect(entries.slice(0, 29).every((e) => e.value === null)).toBe(true)
     }
   })
 
-  it('the window is the last 7 local dates, and fills missing dates with null', () => {
+  it('the window is the last 30 local dates, and fills missing dates with null', () => {
     const window = trailingWindow(NOW)
-    expect(window.dates).toHaveLength(7)
+    expect(window.dates).toHaveLength(30)
     expect(window.to).toBe('2026-12-18')
     expect(fillWindow(window.dates, [{ date: '2026-12-15', value: 0 }]).find((e) => e.date === '2026-12-15')?.value).toBe(0)
     expect(fillWindow(window.dates, []).every((e) => e.value === null)).toBe(true)
@@ -287,6 +287,9 @@ describe('token expiry and backfill (R4, window at grant)', () => {
 
   it('with no prior success the backfill starts 30 days back', () => {
     expect(backfillFromMs(NOW, null)).toBe(NOW - 30 * DAY)
+    expect(backfillFromMs(NOW, null, NOW - 2 * DAY)).toBe(NOW - 2 * DAY)
+    expect(backfillFromMs(NOW, NOW - 10 * DAY, NOW - 2 * DAY)).toBe(NOW - 2 * DAY)
+    expect(backfillFromMs(NOW, NOW - DAY, NOW - 40 * DAY)).toBe(NOW - 2 * DAY)
     expect(backfillFromMs(NOW, NOW - DAY)).toBe(NOW - 2 * DAY)
     expect(backfillFromMs(NOW, NOW - 100 * DAY)).toBe(NOW - 30 * DAY)
   })
@@ -539,18 +542,30 @@ describe('erase: suppression of erased days and the fence (R9)', () => {
     expect(sent).toEqual([[{ date: '2026-12-19', value: 5000 }]])
   })
 
-  it('the suppression ends on its own once the window has moved past the erase date', async () => {
-    const h = harness({ permissions: grantOnly('STEPS'), totals: [{ date: '2026-12-25', value: 1234 }] })
+  it('the erase date stays suppressed while it is inside the 30-day window', async () => {
+    const h = harness({ permissions: grantOnly('STEPS'), totals: [{ date: '2027-01-16', value: 1234 }] })
     await h.store.setErasedAt(NOW)
-    h.setNow(NOW + 7 * DAY)
+    h.setNow(NOW + 29 * DAY)
+
+    await runHealthSyncPass(h.deps)
+
+    const sent = h.bodies.filter((b) => b.body.dailyTotals).map((b) => b.body.dailyTotals!)
+    expect(sent[0]).toHaveLength(29)
+    expect(sent[0]![0]!.date).toBe('2026-12-19')
+  })
+
+  it('the suppression ends on its own once the window has moved past the erase date', async () => {
+    const h = harness({ permissions: grantOnly('STEPS'), totals: [{ date: '2027-01-17', value: 1234 }] })
+    await h.store.setErasedAt(NOW)
+    h.setNow(NOW + 30 * DAY)
 
     await runHealthSyncPass(h.deps)
 
     const sent = h.bodies.filter((b) => b.body.dailyTotals).map((b) => b.body.dailyTotals!)
     expect(sent).toHaveLength(1)
-    expect(sent[0]).toHaveLength(7)
+    expect(sent[0]).toHaveLength(30)
     expect(sent[0]![0]!.date).toBe('2026-12-19')
-    expect(sent[0]!.at(-1)).toEqual({ date: '2026-12-25', value: 1234 })
+    expect(sent[0]!.at(-1)).toEqual({ date: '2027-01-17', value: 1234 })
   })
 
   it('an erase during a pass aborts it, waits for it to settle, and clears owed state: no commit, nothing written after', async () => {
@@ -584,5 +599,55 @@ describe('erase: suppression of erased days and the fence (R9)', () => {
     expect(await h.store.load('STEPS')).toBeNull()
     expect(await h.store.lastSuccessAt('STEPS')).toBeNull()
     expect(h.readChanges).not.toHaveBeenCalled()
+  })
+})
+
+describe('erase floor: a backfill never re-reads what was erased (R9)', () => {
+  const at = (ms: number) => new Date(ms).toISOString()
+  const dated = (id: string, startMs: number): HcUpsert => ({
+    ...upsert(id),
+    start: at(startMs),
+    end: at(startMs + 60_000),
+    lastModified: at(startMs),
+  })
+  const ALL = [dated('pre', NOW - 5 * DAY), dated('post', NOW - DAY)]
+  /** A Health Connect stand-in that honours the window: a record is returned only if it starts inside it. */
+  function windowed(h: Harness): { fromIso: string[] } {
+    const calls = { fromIso: [] as string[] }
+    h.deps.readRange = async ({ fromIso, toIso }) => {
+      calls.fromIso.push(fromIso)
+      return {
+        records: ALL.filter((r) => Date.parse(r.start) >= Date.parse(fromIso) && Date.parse(r.start) <= Date.parse(toIso)),
+        nextPageToken: null,
+        done: true,
+      }
+    }
+    return calls
+  }
+  const sentIds = (h: Harness) => h.bodies.flatMap((b) => b.body.upserts.map((u) => u.id))
+  // The token is unusable: the first read asks for a backfill, and the backfill's fresh token follows.
+  const expiredThenFresh = () => [expiredPage('EXP'), expiredPage('FRESH')]
+
+  it('after an erase, a backfill does not re-send a record dated before the erase, and sends one dated after', async () => {
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: expiredThenFresh() } })
+    const calls = windowed(h)
+    await h.store.setErasedAt(NOW - 2 * DAY)
+
+    await runHealthSyncPass(h.deps)
+
+    expect(calls.fromIso).toEqual([at(NOW - 2 * DAY)])
+    expect(sentIds(h)).toEqual(['post'])
+  })
+
+  it('the floor survives a restart: a new process over the same durable store still does not re-send the erased record', async () => {
+    const backing = new Map<string, string>()
+    const before = harness({ permissions: grantOnly('HEART_RATE'), backing })
+    await before.store.setErasedAt(NOW - 2 * DAY)
+
+    const after = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: expiredThenFresh() }, backing })
+    windowed(after)
+    await runHealthSyncPass(after.deps)
+
+    expect(sentIds(after)).toEqual(['post'])
   })
 })

@@ -26,7 +26,8 @@ import {
  *
  * R1 One pass, one stamp. totalsReadAt is taken immediately before the pass's first readDailyTotals
  *    (the aggregate() call), inside the type's lock. Every retry resends the stored stamp.
- * R2 The trailing 7 local days are sent every pass, one entry per day, null where there is no data.
+ * R2 The trailing 30 local days are sent every pass, one entry per day, null where there is no data.
+ *    A total that was edited or deleted in Health Connect inside this window is corrected by the next pass.
  * R3 Caps: at most 1000 items and 20000 samples per batch. A 413 splits the batch in half. A record is
  *    never dropped: a single record that is still 413 stays owed and the type reports too_large.
  * R4 Commit after acceptance. A token is committed only when every batch of its pass or backfill was
@@ -40,7 +41,7 @@ import {
  * R8 Failure of one type does not stop the others, and a pass reports every type's outcome.
  */
 
-export const TOTALS_WINDOW_DAYS = 7
+export const TOTALS_WINDOW_DAYS = 30
 export const BACKFILL_MAX_DAYS = 30
 export const MIN_PASS_INTERVAL_MS = 15 * 60 * 1000
 export const MAX_ITEMS_PER_BATCH = 1000
@@ -148,10 +149,15 @@ export function fillWindow(dates: string[], totals: HcDailyTotal[]): HcDailyTota
   return dates.map((date) => ({ date, value: byDate.get(date) ?? null }))
 }
 
-/** The backfill start: max(lastSuccess - 24h, now - 30d), or now - 30d with no success yet. */
-export function backfillFromMs(nowMs: number, lastSuccessMs: number | null): number {
+/**
+ * The backfill start: max(erasedAt, lastSuccess - 24h, now - 30d), or now - 30d with no success yet. The
+ * erase floor is what keeps an erase from being undone by a backfill on this phone.
+ */
+export function backfillFromMs(nowMs: number, lastSuccessMs: number | null, erasedMs: number | null = null): number {
   const floor = nowMs - BACKFILL_MAX_DAYS * DAY_MS
-  return lastSuccessMs === null ? floor : Math.max(lastSuccessMs - DAY_MS, floor)
+  const fromSuccess = lastSuccessMs === null ? floor : Math.max(lastSuccessMs - DAY_MS, floor)
+  // After an erase, nothing dated before the erase is read from this phone again, whatever the token says.
+  return erasedMs === null ? fromSuccess : Math.max(fromSuccess, erasedMs)
 }
 
 // ---- batches -------------------------------------------------------------------------------------
@@ -356,13 +362,14 @@ async function backfillStep(type: HcType, deps: SyncDeps): Promise<TypeOutcome> 
   if (!backfill) {
     const nowMs = deps.now()
     const last = await deps.store.lastSuccessAt(type)
+    const erasedMs = await deps.store.erasedAt()
     const started = await deps.readChanges(type)
     if (!started.backfillRequired || started.nextToken === null) {
       throw new Error('no fresh token for backfill')
     }
     backfill = {
       token: started.nextToken,
-      fromIso: new Date(backfillFromMs(nowMs, last)).toISOString(),
+      fromIso: new Date(backfillFromMs(nowMs, last, erasedMs)).toISOString(),
       toIso: new Date(nowMs).toISOString(),
       nextPageToken: null,
       started: false,
