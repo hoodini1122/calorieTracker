@@ -98,11 +98,16 @@ token is valid:
 - The client sends them in the batch (`frontend/src/health/syncHealth.ts`, `batchesForChanges`).
 - The server deletes the matching rows (`services/health-service` `SyncService.java`, lines 246–272).
 
-When the token expires, a resync (backfill) reconciles the window: it removes only records this app uploaded earlier
-that Health Connect no longer reports, each named with the `lastModified` it uploaded, so a record deleted during the gap
-is removed. It never removes a blind range. v1 assumes one device per user; a second device is not supported. Daily totals are the other exception: they are re-sent for a 30-day window, so a total
-edited or deleted inside that window is corrected, but an older total is not. Erase is the user's way to clear
-everything, and it is device-local: a reinstall or a second phone can bring recent data back.
+When the token expires, a resync (backfill) removes records this app uploaded earlier that Health Connect no
+longer reports, for the window it reads (at most the last 30 days). Each removal names the `lastModified` the app uploaded,
+so the server acts only on that version. Removals that do not fit in one batch are kept on the phone and sent on later
+syncs. A kept removal leaves the phone only when the server accepts it, when the same record is uploaded or deleted again,
+or when erase clears them. Nothing is dropped by age, size or restart. A deletion during a gap is detected only for
+records that started within the last 30 days. v1 assumes one device per user; a second device is not supported.
+
+Daily totals are the other exception: they are re-sent for a 30-day window on every sync, so a total edited or deleted
+inside that window is corrected, but an older total is not. Erase is the user's way to clear everything, and it is
+device-local: a reinstall or a second phone can bring recent data back.
 
 ## Runtime requirement: Web Locks
 
