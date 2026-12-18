@@ -1,7 +1,9 @@
 package com.nutritrack.health.service;
 
 import com.nutritrack.health.config.HealthProperties;
+import com.nutritrack.health.domain.HealthMetric;
 import com.nutritrack.health.domain.HealthRecordType;
+import com.nutritrack.health.persistence.DeviceDailyTotalRepository;
 import com.nutritrack.health.persistence.HcRecordRepository;
 import com.nutritrack.health.persistence.HcRecordRepository.ExistingRecord;
 import com.nutritrack.health.persistence.HcRecordRepository.RecordToUpsert;
@@ -13,6 +15,7 @@ import com.nutritrack.health.persistence.HeartRateSampleRepository.SampleRow;
 import com.nutritrack.health.persistence.SyncStateRepository;
 import com.nutritrack.health.persistence.SyncStateRepository.SyncStateRow;
 import com.nutritrack.health.web.SyncBatchRequest;
+import com.nutritrack.health.web.SyncBatchRequest.DailyTotalItem;
 import com.nutritrack.health.web.SyncBatchRequest.SampleItem;
 import com.nutritrack.health.web.SyncBatchRequest.StageItem;
 import com.nutritrack.health.web.SyncBatchRequest.UpsertItem;
@@ -59,6 +62,8 @@ public class SyncService {
   private final HcRecordRepository hcRecordRepository;
   private final HeartRateSampleRepository heartRateSampleRepository;
   private final SyncStateRepository syncStateRepository;
+  private final DeviceDailyTotalRepository deviceDailyTotalRepository;
+  private final RollupService rollupService;
   private final HealthProperties healthProperties;
   private final Clock clock;
 
@@ -66,11 +71,15 @@ public class SyncService {
       HcRecordRepository hcRecordRepository,
       HeartRateSampleRepository heartRateSampleRepository,
       SyncStateRepository syncStateRepository,
+      DeviceDailyTotalRepository deviceDailyTotalRepository,
+      RollupService rollupService,
       HealthProperties healthProperties,
       Clock clock) {
     this.hcRecordRepository = hcRecordRepository;
     this.heartRateSampleRepository = heartRateSampleRepository;
     this.syncStateRepository = syncStateRepository;
+    this.deviceDailyTotalRepository = deviceDailyTotalRepository;
+    this.rollupService = rollupService;
     this.healthProperties = healthProperties;
     this.clock = clock;
   }
@@ -85,9 +94,11 @@ public class SyncService {
     ZoneId fallbackZone = LocalDateAttribution.resolveZone(request.zone());
     List<UpsertItem> upserts = request.upserts() == null ? List.of() : request.upserts();
     List<String> rawDeletions = request.deletions() == null ? List.of() : request.deletions();
+    List<DailyTotalItem> dailyTotals =
+        request.dailyTotals() == null ? List.of() : request.dailyTotals();
 
-    validateBatchShape(type, upserts);
-    validateBatchCaps(upserts, rawDeletions);
+    validateBatchShape(type, upserts, dailyTotals);
+    validateBatchCaps(upserts, rawDeletions, dailyTotals);
 
     List<String> deletions = rawDeletions.stream().distinct().toList();
 
@@ -183,6 +194,24 @@ public class SyncService {
     int skippedStale = intraBatchStale + (validItems.size() - outcomes.size());
 
     if (type == HealthRecordType.HEART_RATE && !outcomes.isEmpty()) {
+      for (UpsertItem item : validItems) {
+        if (outcomeById.containsKey(item.id())) {
+          affectedDates.add(
+              LocalDateAttribution.attribute(
+                  type,
+                  item.end(),
+                  item.end(),
+                  item.startOffsetSec(),
+                  item.endOffsetSec(),
+                  fallbackZone));
+          ExistingRecord prev = existingById.get(item.id());
+          if (prev != null) {
+            affectedDates.add(
+                LocalDateAttribution.attribute(
+                    type, prev.endTime(), prev.endTime(), null, null, fallbackZone));
+          }
+        }
+      }
       replaceHeartRateSamples(userId, validItems, existingById, outcomeById);
     } else if (type == HealthRecordType.SLEEP_SESSION && !outcomes.isEmpty()) {
       replaceSleepStages(validItems, outcomeById);
@@ -202,6 +231,9 @@ public class SyncService {
         affectedDates.add(rec.localDate());
         deletePks.add(rec.id());
         if (rec.recordType() == HealthRecordType.HEART_RATE) {
+          affectedDates.add(
+              LocalDateAttribution.attribute(
+                  type, rec.endTime(), rec.endTime(), null, null, fallbackZone));
           hrRanges.add(new EnvelopeRange(rec.id(), rec.startTime(), rec.endTime()));
         }
       }
@@ -213,7 +245,19 @@ public class SyncService {
       hcRecordRepository.deleteByIds(userId, deletePks);
     }
 
-    if (!validItems.isEmpty() || deleted > 0) {
+    if (!dailyTotals.isEmpty()) {
+      HealthMetric deviceMetric = HealthMetric.deviceTotalMetricFor(type);
+      Map<LocalDate, BigDecimal> totalsByDate = new LinkedHashMap<>();
+      for (DailyTotalItem item : dailyTotals) {
+        totalsByDate.put(item.date(), item.value());
+        affectedDates.add(item.date());
+      }
+      deviceDailyTotalRepository.upsertTotals(userId, deviceMetric, totalsByDate, now);
+    }
+
+    rollupService.recompute(userId, type, affectedDates, now);
+
+    if (!validItems.isEmpty() || deleted > 0 || !dailyTotals.isEmpty()) {
       syncStateRepository.upsertSyncState(userId, type, now);
     }
 
@@ -227,7 +271,12 @@ public class SyncService {
         List.copyOf(affectedDates));
   }
 
-  private void validateBatchShape(HealthRecordType type, List<UpsertItem> upserts) {
+  private void validateBatchShape(
+      HealthRecordType type, List<UpsertItem> upserts, List<DailyTotalItem> dailyTotals) {
+    if (!dailyTotals.isEmpty() && HealthMetric.deviceTotalMetricFor(type) == null) {
+      throw new IllegalArgumentException(
+          "dailyTotals are only supported for STEPS, DISTANCE, ACTIVE_CALORIES, SLEEP_SESSION");
+    }
     for (UpsertItem item : upserts) {
       if (containsNul(item.id()) || containsNul(item.dataOrigin()) || containsNul(item.title())) {
         throw new IllegalArgumentException("NUL character is not allowed");
@@ -245,13 +294,14 @@ public class SyncService {
     return s != null && s.indexOf('\0') >= 0;
   }
 
-  private void validateBatchCaps(List<UpsertItem> upserts, List<String> deletions) {
+  private void validateBatchCaps(
+      List<UpsertItem> upserts, List<String> deletions, List<DailyTotalItem> dailyTotals) {
     for (String id : deletions) {
       if (containsNul(id)) {
         throw new IllegalArgumentException("NUL character is not allowed");
       }
     }
-    int totalItems = upserts.size() + deletions.size();
+    int totalItems = upserts.size() + deletions.size() + dailyTotals.size();
     int maxItems = healthProperties.sync().maxItemsPerBatch();
     if (totalItems > maxItems) {
       throw new BatchTooLargeException(
