@@ -120,13 +120,19 @@ public class SyncService {
     if (!dailyTotals.isEmpty()) {
       Instant readAt = request.totalsReadAt();
       if (readAt == null) {
-        throw new IllegalArgumentException("totalsReadAt is required when dailyTotals are sent");
+        throw new IllegalArgumentException(
+            "totalsReadAt is required in the batch body whenever dailyTotals is not empty. Send the time the device"
+                + " read its daily totals as an ISO-8601 UTC instant, for example \"2026-12-18T19:02:00Z\".");
       }
       if (isOutsidePgTimestamptz(readAt)) {
-        throw new IllegalArgumentException("totalsReadAt out of range");
+        throw new IllegalArgumentException(
+            "totalsReadAt is outside the range PostgreSQL stores (about years -4712 to 294276). Send the device's"
+                + " read time as an ISO-8601 UTC instant, for example \"2026-12-18T19:02:00Z\".");
       }
       if (readAt.isAfter(maxAllowedStart)) {
-        throw new IllegalArgumentException("totalsReadAt exceeds max future skew");
+        throw new IllegalArgumentException(
+            "totalsReadAt is more than 24 hours after the server clock (the limit is PT24H). Check the device clock;"
+                + " totalsReadAt is the device's read time for this batch, not a future date.");
       }
       // Within the skew allowance a future read time is clamped to receipt time.
       capturedAt = readAt.isAfter(now) ? now : readAt;

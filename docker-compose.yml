@@ -1,3 +1,13 @@
+# Shared healthcheck for every Spring Boot service. /actuator/health answers 503 until the app (datasource,
+# Flyway, JWKS wiring) is up, so depends_on below waits for it. wget is present in eclipse-temurin:21-jre;
+# the check fails the same way whether the container is down or the app is not ready.
+x-java-healthcheck: &java-healthcheck
+  test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 90s
+
 services:
   postgres:
     build: ./infra/postgres
@@ -22,10 +32,17 @@ services:
     profiles: ["deps", "full"]
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
 
   auth-service:
     profiles: ["full"]
     build: ./services/auth-service
+    healthcheck: *java-healthcheck
     environment:
       PORT: 8080
       AUTH_MODE: ${AUTH_MODE:-dev}
@@ -38,11 +55,12 @@ services:
       REFRESH_TOKEN_TTL: 14d
     depends_on:
       user-profile-service:
-        condition: service_started
+        condition: service_healthy
 
   user-profile-service:
     profiles: ["full"]
     build: ./services/user-profile-service
+    healthcheck: *java-healthcheck
     environment:
       PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/users
@@ -57,6 +75,7 @@ services:
   food-catalog-service:
     profiles: ["full"]
     build: ./services/food-catalog-service
+    healthcheck: *java-healthcheck
     environment:
       PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/food_catalog
@@ -77,9 +96,9 @@ services:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
       auth-service:
-        condition: service_started
+        condition: service_healthy
       nutrient-enrichment-service:
         condition: service_started
       nevo-service:
@@ -88,6 +107,7 @@ services:
   nutrient-enrichment-service:
     profiles: ["full"]
     build: ./services/nutrient-enrichment-service
+    healthcheck: *java-healthcheck
     environment:
       PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/enrichment
@@ -103,6 +123,7 @@ services:
   nevo-service:
     profiles: ["full"]
     build: ./services/nevo-service
+    healthcheck: *java-healthcheck
     environment:
       PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/nevo
@@ -133,6 +154,7 @@ services:
   diary-service:
     profiles: ["full"]
     build: ./services/diary-service
+    healthcheck: *java-healthcheck
     environment:
       PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/diary
@@ -145,15 +167,16 @@ services:
       postgres:
         condition: service_healthy
       auth-service:
-        condition: service_started
+        condition: service_healthy
       food-catalog-service:
-        condition: service_started
+        condition: service_healthy
       user-profile-service:
-        condition: service_started
+        condition: service_healthy
 
   health-service:
     profiles: ["full"]
     build: ./services/health-service
+    healthcheck: *java-healthcheck
     environment:
       PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/health
@@ -164,11 +187,12 @@ services:
       postgres:
         condition: service_healthy
       auth-service:
-        condition: service_started
+        condition: service_healthy
 
   gateway:
     profiles: ["full"]
     build: ./services/gateway
+    healthcheck: *java-healthcheck
     ports:
       - "8080:8080"
     environment:
@@ -184,13 +208,20 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://localhost,http://localhost:5173,http://localhost,http://localhost:8088,https://static.128.216.108.65.clients.your-server.de}
       SWAGGER_UI_ENABLED: "true"
     depends_on:
-      - auth-service
-      - user-profile-service
-      - food-catalog-service
-      - diary-service
-      - health-service
-      - nevo-service
-      - nutrient-enrichment-service
+      auth-service:
+        condition: service_healthy
+      user-profile-service:
+        condition: service_healthy
+      food-catalog-service:
+        condition: service_healthy
+      diary-service:
+        condition: service_healthy
+      health-service:
+        condition: service_healthy
+      nevo-service:
+        condition: service_started
+      nutrient-enrichment-service:
+        condition: service_started
 
   frontend:
     profiles: ["full"]
@@ -202,8 +233,15 @@ services:
         VITE_AUTH_MODE: ${AUTH_MODE:-dev}
     ports:
       - "80:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
     depends_on:
-      - gateway
+      gateway:
+        condition: service_healthy
 
 volumes:
   pgdata:

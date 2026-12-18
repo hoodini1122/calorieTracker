@@ -11,6 +11,7 @@ import com.nutritrack.health.service.ErasureService;
 import com.nutritrack.health.service.HealthReadService;
 import com.nutritrack.health.service.HealthReadService.DailySeries;
 import com.nutritrack.health.service.HealthReadService.LatestVitalItem;
+import io.swagger.v3.oas.annotations.Operation;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
@@ -40,6 +41,17 @@ public class HealthReadController {
   }
 
   @GetMapping("/daily")
+  @Operation(
+      summary = "Daily metric summaries for a date range (at most 366 days)",
+      description =
+          "Metric names, not record types. Use these names in the metrics parameter (comma separated). "
+              + "Record type to metric and unit: STEPS -> STEPS (steps); DISTANCE -> DISTANCE_M (metres); "
+              + "ACTIVE_CALORIES -> ACTIVE_KCAL (kcal); SLEEP_SESSION -> SLEEP_MIN (minutes; the stage metrics "
+              + "SLEEP_DEEP_MIN, SLEEP_REM_MIN, SLEEP_LIGHT_MIN, SLEEP_AWAKE_MIN are minutes from the sleep stages); "
+              + "HEART_RATE -> HR (bpm); RESTING_HEART_RATE -> RESTING_HR (bpm); HRV_RMSSD -> HRV_RMSSD (ms); "
+              + "OXYGEN_SATURATION -> SPO2 (%); RESPIRATORY_RATE -> RESP_RATE (breaths/min); "
+              + "BODY_TEMPERATURE -> BODY_TEMP (degrees Celsius); BLOOD_PRESSURE -> BP_SYSTOLIC and BP_DIASTOLIC (mmHg). "
+              + "A day with no data is null for that metric, never 0.")
   public DailySeries getDaily(
       @AuthenticationPrincipal Jwt jwt,
       @RequestParam("from") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -60,6 +72,11 @@ public class HealthReadController {
   }
 
   @GetMapping("/sleep/{id}/stages")
+  @Operation(
+      summary = "The stages of one sleep session",
+      description =
+          "Each stage has a start and end instant and a stage code: 1 awake, 4 light, 5 deep, 6 REM "
+              + "(counted in the stage totals); 2 sleeping (unspecified) and 3 out of bed (stored, not counted).")
   public List<SleepStageDetailRow> getSleepStages(
       @AuthenticationPrincipal Jwt jwt, @PathVariable("id") long id) {
     UUID userId = requireUserId(jwt);
