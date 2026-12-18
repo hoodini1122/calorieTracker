@@ -38,6 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class SyncService {
 
   private static final int MAX_OFFSET_SEC = 18 * 3600;
+  private static final Instant PG_TIMESTAMPTZ_MIN = Instant.parse("-4712-01-01T00:00:00Z");
+  private static final Instant PG_TIMESTAMPTZ_MAX = Instant.parse("+294276-12-31T23:59:59Z");
 
   private static final BigDecimal HR_MIN = BigDecimal.valueOf(20);
   private static final BigDecimal HR_MAX = BigDecimal.valueOf(300);
@@ -82,13 +84,14 @@ public class SyncService {
   public SyncBatchResponse ingest(UUID userId, HealthRecordType type, SyncBatchRequest request) {
     ZoneId fallbackZone = LocalDateAttribution.resolveZone(request.zone());
     List<UpsertItem> upserts = request.upserts() == null ? List.of() : request.upserts();
-    List<String> deletions =
-        request.deletions() == null
-            ? List.of()
-            : request.deletions().stream().distinct().toList();
+    List<String> rawDeletions = request.deletions() == null ? List.of() : request.deletions();
 
     validateBatchShape(type, upserts);
-    validateBatchCaps(upserts, deletions);
+    validateBatchCaps(upserts, rawDeletions);
+
+    List<String> deletions = rawDeletions.stream().distinct().toList();
+
+    hcRecordRepository.acquireUserLock(userId);
 
     Instant now = clock.instant();
     Instant maxAllowedStart = now.plus(healthProperties.sync().maxFutureSkew());
@@ -114,10 +117,21 @@ public class SyncService {
       }
     }
 
-    List<UpsertItem> validItems = List.copyOf(dedupedById.values());
-    List<String> validIds = validItems.stream().map(UpsertItem::id).toList();
+    List<String> candidateIds = List.copyOf(dedupedById.keySet());
     Map<String, ExistingRecord> existingById =
-        hcRecordRepository.findExistingByRecordIds(userId, validIds);
+        hcRecordRepository.findExistingByRecordIds(userId, candidateIds);
+
+    List<UpsertItem> validItems = new ArrayList<>(dedupedById.size());
+    for (UpsertItem item : dedupedById.values()) {
+      ExistingRecord existing = existingById.get(item.id());
+      if (existing != null && existing.recordType() != type) {
+        rejected.add(
+            new RejectedItem(
+                item.id(), "record_id belongs to another record_type: " + existing.recordType()));
+        continue;
+      }
+      validItems.add(item);
+    }
 
     List<RecordToUpsert> toUpsert =
         validItems.stream()
@@ -179,27 +193,29 @@ public class SyncService {
     if (!deletions.isEmpty()) {
       Map<String, ExistingRecord> existingDeletions =
           hcRecordRepository.findExistingByRecordIds(userId, deletions);
-      deleted = existingDeletions.size();
-      deletedUnknown = deletions.size() - deleted;
-
-      if (!existingDeletions.isEmpty()) {
-        List<EnvelopeRange> hrRanges = new ArrayList<>();
-        List<Long> deletePks = new ArrayList<>(existingDeletions.size());
-        for (ExistingRecord rec : existingDeletions.values()) {
-          affectedDates.add(rec.localDate());
-          deletePks.add(rec.id());
-          if (rec.recordType() == HealthRecordType.HEART_RATE) {
-            hrRanges.add(new EnvelopeRange(rec.id(), rec.startTime(), rec.endTime()));
-          }
+      List<EnvelopeRange> hrRanges = new ArrayList<>();
+      List<Long> deletePks = new ArrayList<>(existingDeletions.size());
+      for (ExistingRecord rec : existingDeletions.values()) {
+        if (rec.recordType() != type) {
+          continue;
         }
-        if (!hrRanges.isEmpty()) {
-          heartRateSampleRepository.deleteSamplesForEnvelopes(userId, hrRanges);
+        affectedDates.add(rec.localDate());
+        deletePks.add(rec.id());
+        if (rec.recordType() == HealthRecordType.HEART_RATE) {
+          hrRanges.add(new EnvelopeRange(rec.id(), rec.startTime(), rec.endTime()));
         }
-        hcRecordRepository.deleteByIds(userId, deletePks);
       }
+      deleted = deletePks.size();
+      deletedUnknown = deletions.size() - deleted;
+      if (!hrRanges.isEmpty()) {
+        heartRateSampleRepository.deleteSamplesForEnvelopes(userId, hrRanges);
+      }
+      hcRecordRepository.deleteByIds(userId, deletePks);
     }
 
-    syncStateRepository.upsertSyncState(userId, type, now);
+    if (!validItems.isEmpty() || deleted > 0) {
+      syncStateRepository.upsertSyncState(userId, type, now);
+    }
 
     return new SyncBatchResponse(
         inserted,
@@ -213,6 +229,9 @@ public class SyncService {
 
   private void validateBatchShape(HealthRecordType type, List<UpsertItem> upserts) {
     for (UpsertItem item : upserts) {
+      if (containsNul(item.id()) || containsNul(item.dataOrigin()) || containsNul(item.title())) {
+        throw new IllegalArgumentException("NUL character is not allowed");
+      }
       if (item.samples() != null && !item.samples().isEmpty() && type != HealthRecordType.HEART_RATE) {
         throw new IllegalArgumentException("samples are only allowed for HEART_RATE");
       }
@@ -222,7 +241,16 @@ public class SyncService {
     }
   }
 
+  private static boolean containsNul(String s) {
+    return s != null && s.indexOf('\0') >= 0;
+  }
+
   private void validateBatchCaps(List<UpsertItem> upserts, List<String> deletions) {
+    for (String id : deletions) {
+      if (containsNul(id)) {
+        throw new IllegalArgumentException("NUL character is not allowed");
+      }
+    }
     int totalItems = upserts.size() + deletions.size();
     int maxItems = healthProperties.sync().maxItemsPerBatch();
     if (totalItems > maxItems) {
@@ -240,6 +268,11 @@ public class SyncService {
   }
 
   private String validateItem(HealthRecordType type, UpsertItem item, Instant maxAllowedStart) {
+    if (isOutsidePgTimestamptz(item.start())
+        || isOutsidePgTimestamptz(item.end())
+        || isOutsidePgTimestamptz(item.lastModified())) {
+      return "timestamp out of range";
+    }
     if (item.end().isBefore(item.start())) {
       return "end before start";
     }
@@ -260,10 +293,14 @@ public class SyncService {
       case BODY_TEMPERATURE ->
           validateRange(item.value(), TEMP_MIN, TEMP_MAX, "temperature out of range");
       case HRV_RMSSD -> validateRange(item.value(), HRV_MIN, HRV_MAX, "HRV out of range");
-      case HEART_RATE -> validateHeartRateSamples(item.samples());
+      case HEART_RATE -> validateHeartRateSamples(item, maxAllowedStart);
       case SLEEP_SESSION -> validateSleepStages(item.stages());
       case EXERCISE_SESSION -> null;
     };
+  }
+
+  private static boolean isOutsidePgTimestamptz(Instant instant) {
+    return instant.isBefore(PG_TIMESTAMPTZ_MIN) || instant.isAfter(PG_TIMESTAMPTZ_MAX);
   }
 
   private static boolean isInvalidOffset(Integer offsetSec) {
@@ -296,11 +333,21 @@ public class SyncService {
     return validateRange(diastolic, DIASTOLIC_MIN, DIASTOLIC_MAX, "diastolic out of range");
   }
 
-  private static String validateHeartRateSamples(List<SampleItem> samples) {
+  private static String validateHeartRateSamples(UpsertItem item, Instant maxAllowedStart) {
+    List<SampleItem> samples = item.samples();
     if (samples == null) {
       return null;
     }
     for (SampleItem sample : samples) {
+      if (isOutsidePgTimestamptz(sample.t())) {
+        return "timestamp out of range";
+      }
+      if (sample.t().isBefore(item.start()) || sample.t().isAfter(item.end())) {
+        return "sample time outside record window";
+      }
+      if (sample.t().isAfter(maxAllowedStart)) {
+        return "sample time exceeds max future skew";
+      }
       int bpm = sample.bpm();
       if (bpm < 20 || bpm > 300) {
         return "bpm out of range";
@@ -314,6 +361,9 @@ public class SyncService {
       return null;
     }
     for (StageItem stage : stages) {
+      if (isOutsidePgTimestamptz(stage.start()) || isOutsidePgTimestamptz(stage.end())) {
+        return "timestamp out of range";
+      }
       if (stage.end().isBefore(stage.start())) {
         return "sleep stage end before start";
       }
@@ -327,6 +377,7 @@ public class SyncService {
       Map<String, ExistingRecord> existingById,
       Map<String, UpsertOutcome> outcomeById) {
     List<EnvelopeRange> toDelete = new ArrayList<>();
+    List<Long> fallbackDeletePks = new ArrayList<>();
     List<SampleRow> toInsert = new ArrayList<>();
 
     for (UpsertItem item : validItems) {
@@ -341,6 +392,8 @@ public class SyncService {
               prev.startTime().isBefore(item.start()) ? prev.startTime() : item.start();
           Instant maxEnd = prev.endTime().isAfter(item.end()) ? prev.endTime() : item.end();
           toDelete.add(new EnvelopeRange(outcome.id(), minStart, maxEnd));
+        } else {
+          fallbackDeletePks.add(outcome.id());
         }
       }
       if (item.samples() != null) {
@@ -351,6 +404,7 @@ public class SyncService {
     }
 
     heartRateSampleRepository.deleteSamplesForEnvelopes(userId, toDelete);
+    heartRateSampleRepository.deleteAllSamplesForRecords(userId, fallbackDeletePks);
     heartRateSampleRepository.insertSamples(userId, toInsert);
   }
 
