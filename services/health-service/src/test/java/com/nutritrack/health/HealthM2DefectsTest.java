@@ -419,9 +419,9 @@ class HealthM2DefectsTest {
   }
 
   @Test
-  void extremeFutureTimestampReturns400() throws Exception {
+  void extremeFutureTimestampIsRejectedPerItemWhileValidItemsAreStored() throws Exception {
     Instant t = Instant.now().minus(Duration.ofHours(1));
-    String extremeFuture =
+    String batchWithExtremeFuture =
         """
         {
           "zone": "UTC",
@@ -433,19 +433,39 @@ class HealthM2DefectsTest {
               "start": "%s",
               "end": "%s",
               "value": 100
+            },
+            {
+              "id": "ex-valid-steps",
+              "lastModified": "%s",
+              "dataOrigin": "com.example.phone",
+              "start": "%s",
+              "end": "%s",
+              "value": 250
             }
           ]
         }
         """
-            .formatted(t, t.plusSeconds(60));
+            .formatted(t, t.plusSeconds(60), t, t, t.plusSeconds(60));
 
     mockMvc
         .perform(
             post("/api/health/sync/STEPS")
                 .header("Authorization", "Bearer defect-token")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(extremeFuture))
-        .andExpect(status().isBadRequest());
+                .content(batchWithExtremeFuture))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.inserted").value(1))
+        .andExpect(jsonPath("$.rejected.length()").value(1))
+        .andExpect(jsonPath("$.rejected[0].id").value("ex-future-ts"))
+        .andExpect(jsonPath("$.rejected[0].reason").value("timestamp out of range"));
+
+    List<String> storedIds =
+        jdbcClient
+            .sql("SELECT hc_record_id FROM hc_record WHERE user_id = :u ORDER BY hc_record_id")
+            .param("u", DEFECT_USER)
+            .query(String.class)
+            .list();
+    assertThat(storedIds).containsExactly("ex-valid-steps");
   }
 
   @Test
