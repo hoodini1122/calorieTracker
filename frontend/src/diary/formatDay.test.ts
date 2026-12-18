@@ -44,8 +44,8 @@ describe('diary day formatting helpers', () => {
     expect(shiftAnalyticsRangeEnd('2026-07-25', -1, '2026-07-25')).toBe('2026-06-25')
     expect(shiftAnalyticsRangeEnd('2026-06-25', 1, '2026-07-25')).toBe('2026-07-25')
     expect(shiftAnalyticsRangeEnd('2026-07-25', 1, '2026-07-25')).toBe('2026-07-25')
-    expect(formatAnalyticsRangeLabel('2026-06-26', '2026-07-25')).toMatch(/Jun 26/)
-    expect(formatAnalyticsRangeLabel('2026-06-26', '2026-07-25')).toMatch(/Jul 25/)
+    // The label follows the locale; the test pins en-US so it does not depend on the machine's locale.
+    expect(formatAnalyticsRangeLabel('2026-06-26', '2026-07-25', 'en-US')).toBe('Jun 26 – Jul 25, 2026')
   })
 
   it('groups entries by the fixed meal order', () => {
