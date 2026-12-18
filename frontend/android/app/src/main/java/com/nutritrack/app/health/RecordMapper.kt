@@ -55,7 +55,7 @@ object RecordMapper {
 
         is HeartRateRecord -> interval(record.metadata, record.startTime,
             record.startZoneOffset?.totalSeconds, record.endTime, record.endZoneOffset?.totalSeconds,
-            samples = SampleDownsampler.downsample(record.samples).map { sample ->
+            samples = SampleDownsampler.downsample(record.samples) { it.beatsPerMinute }.map { sample ->
                 mapOf("t" to iso(sample.time), "bpm" to sample.beatsPerMinute)
             })
 

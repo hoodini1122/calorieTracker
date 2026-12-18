@@ -11,14 +11,14 @@ class SampleDownsamplerTest {
     @Test
     fun underTheCap_isUnchanged() {
         val input = series(20_000)
-        assertEquals(input, SampleDownsampler.downsample(input))
+        assertEquals(input, SampleDownsampler.downsample(input) { it.toLong() })
     }
 
     @Test
     fun fiftyThousandSamples_becomeAtMostTheCap_keepingFirstAndLastReadings() {
         val input = series(50_000)
 
-        val out = SampleDownsampler.downsample(input)
+        val out = SampleDownsampler.downsample(input) { it.toLong() }
 
         assertTrue(out.size <= SampleDownsampler.MAX_SAMPLES_PER_ENVELOPE)
         assertEquals(input.first(), out.first())
@@ -30,13 +30,13 @@ class SampleDownsamplerTest {
     @Test
     fun isDeterministic_sameInputSameOutput() {
         val input = series(50_000)
-        assertEquals(SampleDownsampler.downsample(input), SampleDownsampler.downsample(input))
+        assertEquals(SampleDownsampler.downsample(input) { it.toLong() }, SampleDownsampler.downsample(input) { it.toLong() })
     }
 
     @Test
     fun theStepCanNeedToGrow_andTheCapStillHolds() {
         // n = 40000: ceil(n / cap) = 2 would keep 20001 readings (the last one is off the step).
-        val out = SampleDownsampler.downsample(series(40_000))
+        val out = SampleDownsampler.downsample(series(40_000)) { it.toLong() }
         assertTrue(out.size <= SampleDownsampler.MAX_SAMPLES_PER_ENVELOPE)
         assertEquals(39_999, out.last())
     }
