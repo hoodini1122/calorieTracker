@@ -1,34 +1,31 @@
 import type { HcRangePage, HcType, HcUpsert } from './healthConnect'
+import { BUSY, withTypeLock } from './healthSyncLock'
 
 /**
- * Backfill protocol for one type and one window (plan §4.3 resume rule). It is the rule the plugin
- * cannot enforce, so it lives here and M5's sync code must call it rather than reimplement it:
+ * Backfill protocol for one type and one window (plan §4.3 resume rule). M5's sync code calls this
+ * rather than reimplementing it:
  *
- * 1. Pages are read one bounded call at a time, from the first page to done.
- * 2. Each page is pushed before the next is read. A rejected push stops the backfill.
- * 3. The change token is committed only after every page of the window was accepted. A cancelled,
- *    rejected or over-long backfill commits nothing, so the next sync backfills again. Pages already
- *    pushed are harmless: the server dedupes by record id.
- * 4. The page count is hard-capped, so a runaway window cannot loop forever.
- * 5. Serialized per record type. While a run for a type is in flight, a second run for that type is
- *    refused with BUSY and does nothing: no read, no push, no commit. Queuing was rejected on purpose.
- *    A queued run would have read its cursor before the in-flight run committed, and would then
- *    commit a token that rolls the committed position back. The caller re-reads the committed token
- *    and tries again. Different types run independently.
+ * 1. Serialized per record type through withTypeLock (see healthSyncLock.ts). Every token read and
+ *    commit happens inside the slot, so a run cannot commit a token behind another run's commit.
+ * 2. readToken is called inside the slot. It returns the fresh token from readChanges with
+ *    backfillRequired. Calling it outside the slot would be the stale-token race.
+ * 3. Pages are read one bounded call at a time, from the first page to done. Each page is pushed
+ *    before the next is read. A rejected push stops the backfill.
+ * 4. The token is committed only after every page of the window was accepted. A cancelled, rejected
+ *    or over-long backfill commits nothing, so the next sync backfills again. Pages already pushed
+ *    are harmless: the server dedupes by record id.
+ * 5. The page count is hard-capped, so a runaway window cannot loop forever.
+ * 6. BUSY: when another run for this type does not free the slot within the lock timeout, the call
+ *    returns BUSY with no side effects. The lock policy is documented in healthSyncLock.ts.
  *
- * Limit: AbortSignal is checked between page reads and between pushes and commits. A native read that
- * is already in flight cannot be interrupted from here, so cancellation stops the next step, not the
- * wait. Aborting inside a native call needs plugin work, which M5 owns if the wait matters. Either way,
- * an aborted run commits nothing.
+ * Limit: AbortSignal is checked between page reads, pushes and the commit. A native read that is
+ * already in flight cannot be interrupted from here, so cancellation stops the next step, not the
+ * wait. Aborting inside a native call needs plugin work, which M5 owns if the wait matters. Either
+ * way, an aborted run commits nothing.
  */
 
 /** Hard cap on pages per backfill. At 100 heart-rate records per page this is 50,000 records. */
 export const MAX_BACKFILL_PAGES = 500
-
-/** Returned instead of running when another run for the same type is in flight. */
-export const BUSY = 'busy' as const
-
-const typesInFlight = new Set<HcType>()
 
 export interface BackfillProgress {
   pagesDone: number
@@ -47,8 +44,8 @@ export interface BackfillOptions {
   type: HcType
   fromIso: string
   toIso: string
-  /** The token returned with backfillRequired=true. Committed only after the whole window. */
-  token: string
+  /** Returns the fresh backfill token (readChanges with backfillRequired). Called inside the slot. */
+  readToken: () => Promise<string>
   readRange: (args: {
     type: HcType
     fromIso: string
@@ -61,31 +58,18 @@ export interface BackfillOptions {
   signal?: AbortSignal
   onProgress?: (progress: BackfillProgress) => void
   maxPages?: number
-}
-
-/**
- * Runs one exclusive task per record type. Returns BUSY without running the task when the type
- * already has a task in flight. The slot is released in all cases, including errors and aborts.
- */
-export async function runExclusive<T>(type: HcType, task: () => Promise<T>): Promise<T | typeof BUSY> {
-  if (typesInFlight.has(type)) return BUSY
-  typesInFlight.add(type)
-  try {
-    return await task()
-  } finally {
-    typesInFlight.delete(type)
-  }
+  lockTimeoutMs?: number
 }
 
 /** Backfills one window and commits its token only when every page was accepted. */
 export async function backfillWindow(opts: BackfillOptions): Promise<BackfillResult> {
-  return runExclusive(opts.type, () => runBackfill(opts)).then((result) =>
-    result === BUSY ? { status: BUSY } : result,
-  )
+  const result = await withTypeLock(opts.type, () => runBackfill(opts), opts.lockTimeoutMs)
+  return result === BUSY ? { status: BUSY } : result
 }
 
 async function runBackfill(opts: BackfillOptions): Promise<BackfillResult> {
   const maxPages = opts.maxPages ?? MAX_BACKFILL_PAGES
+  const token = await opts.readToken()
   let pages = 0
   let records = 0
   let pageToken: string | undefined
@@ -118,6 +102,7 @@ async function runBackfill(opts: BackfillOptions): Promise<BackfillResult> {
     pageToken = page.nextPageToken ?? undefined
   }
 
-  await opts.commit(opts.type, opts.token)
+  if (opts.signal?.aborted) return { status: 'cancelled', pages, records }
+  await opts.commit(opts.type, token)
   return { status: 'committed', pages, records }
 }
