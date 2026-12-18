@@ -195,20 +195,28 @@ public class SyncService {
 
     if (type == HealthRecordType.HEART_RATE && !outcomes.isEmpty()) {
       for (UpsertItem item : validItems) {
-        if (outcomeById.containsKey(item.id())) {
-          affectedDates.add(
+        UpsertOutcome outcome = outcomeById.get(item.id());
+        if (outcome != null) {
+          LocalDate endDate =
               LocalDateAttribution.attribute(
                   type,
                   item.end(),
                   item.end(),
                   item.startOffsetSec(),
                   item.endOffsetSec(),
-                  fallbackZone));
+                  fallbackZone);
+          addDateRange(affectedDates, outcome.localDate(), endDate);
           ExistingRecord prev = existingById.get(item.id());
           if (prev != null) {
-            affectedDates.add(
+            LocalDate prevEndDate =
                 LocalDateAttribution.attribute(
-                    type, prev.endTime(), prev.endTime(), null, null, fallbackZone));
+                    type,
+                    prev.endTime(),
+                    prev.endTime(),
+                    prev.startOffsetSec(),
+                    null,
+                    fallbackZone);
+            addDateRange(affectedDates, prev.localDate(), prevEndDate);
           }
         }
       }
@@ -231,9 +239,10 @@ public class SyncService {
         affectedDates.add(rec.localDate());
         deletePks.add(rec.id());
         if (rec.recordType() == HealthRecordType.HEART_RATE) {
-          affectedDates.add(
+          LocalDate recEndDate =
               LocalDateAttribution.attribute(
-                  type, rec.endTime(), rec.endTime(), null, null, fallbackZone));
+                  type, rec.endTime(), rec.endTime(), rec.startOffsetSec(), null, fallbackZone);
+          addDateRange(affectedDates, rec.localDate(), recEndDate);
           hrRanges.add(new EnvelopeRange(rec.id(), rec.startTime(), rec.endTime()));
         }
       }
@@ -248,7 +257,12 @@ public class SyncService {
     if (!dailyTotals.isEmpty()) {
       HealthMetric deviceMetric = HealthMetric.deviceTotalMetricFor(type);
       Map<LocalDate, BigDecimal> totalsByDate = new LinkedHashMap<>();
+      LocalDate maxAllowedDate = maxAllowedStart.atZone(fallbackZone).toLocalDate();
+      LocalDate minPgDate = LocalDate.of(-4712, 1, 1);
       for (DailyTotalItem item : dailyTotals) {
+        if (item.date().isBefore(minPgDate) || item.date().isAfter(maxAllowedDate)) {
+          throw new IllegalArgumentException("dailyTotals date out of allowed range: " + item.date());
+        }
         totalsByDate.put(item.date(), item.value());
         affectedDates.add(item.date());
       }
@@ -269,6 +283,17 @@ public class SyncService {
         deletedUnknown,
         rejected,
         List.copyOf(affectedDates));
+  }
+
+  private static void addDateRange(Set<LocalDate> dates, LocalDate start, LocalDate end) {
+    if (end.isBefore(start)) {
+      dates.add(start);
+      dates.add(end);
+      return;
+    }
+    for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+      dates.add(d);
+    }
   }
 
   private void validateBatchShape(

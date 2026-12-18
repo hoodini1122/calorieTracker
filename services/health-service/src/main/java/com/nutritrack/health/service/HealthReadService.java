@@ -21,6 +21,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -105,7 +106,8 @@ public class HealthReadService {
       throw new IllegalArgumentException("date is required");
     }
     ZoneId zoneId = LocalDateAttribution.resolveZone(zone);
-    String normalizedBucket = bucket == null || bucket.isBlank() ? "PT5M" : bucket.trim().toUpperCase();
+    String normalizedBucket =
+        bucket == null || bucket.isBlank() ? "PT5M" : bucket.trim().toUpperCase(Locale.ROOT);
     if (!ALLOWED_BUCKETS.contains(normalizedBucket)) {
       throw new IllegalArgumentException("bucket must be one of PT1M, PT5M, PT15M");
     }

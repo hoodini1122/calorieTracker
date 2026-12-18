@@ -49,7 +49,7 @@ public class HcRecordRepository {
     return jdbcClient
         .sql(
             """
-            SELECT id, hc_record_id, record_type, start_time, end_time, local_date
+            SELECT id, hc_record_id, record_type, start_time, end_time, start_offset_sec, local_date
             FROM hc_record
             WHERE user_id = :userId
               AND hc_record_id IN (:recordIds)
@@ -64,6 +64,7 @@ public class HcRecordRepository {
                     HealthRecordType.valueOf(rs.getString("record_type")),
                     rs.getTimestamp("start_time").toInstant(),
                     rs.getTimestamp("end_time").toInstant(),
+                    rs.getObject("start_offset_sec", Integer.class),
                     rs.getDate("local_date").toLocalDate()))
         .list()
         .stream()
@@ -280,6 +281,7 @@ public class HcRecordRepository {
       HealthRecordType recordType,
       Instant startTime,
       Instant endTime,
+      Integer startOffsetSec,
       LocalDate localDate) {}
 
   public record RecordToUpsert(
