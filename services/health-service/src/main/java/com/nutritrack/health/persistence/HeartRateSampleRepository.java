@@ -5,15 +5,18 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class HeartRateSampleRepository {
 
   private final JdbcTemplate jdbcTemplate;
+  private final JdbcClient jdbcClient;
 
-  public HeartRateSampleRepository(JdbcTemplate jdbcTemplate) {
+  public HeartRateSampleRepository(JdbcTemplate jdbcTemplate, JdbcClient jdbcClient) {
     this.jdbcTemplate = jdbcTemplate;
+    this.jdbcClient = jdbcClient;
   }
 
   public void deleteSamplesForEnvelopes(UUID userId, List<EnvelopeRange> envelopes) {
@@ -36,6 +39,22 @@ public class HeartRateSampleRepository {
           ps.setTimestamp(3, Timestamp.from(env.endTime()));
           ps.setLong(4, env.recordPk());
         });
+  }
+
+  public void deleteAllSamplesForRecords(UUID userId, List<Long> recordPks) {
+    if (recordPks.isEmpty()) {
+      return;
+    }
+    jdbcClient
+        .sql(
+            """
+            DELETE FROM hc_heart_rate_sample
+            WHERE user_id = :userId
+              AND record_pk IN (:recordPks)
+            """)
+        .param("userId", userId)
+        .param("recordPks", recordPks)
+        .update();
   }
 
   public void insertSamples(UUID userId, List<SampleRow> samples) {

@@ -12,8 +12,8 @@ import java.util.UUID;
 public record SyncBatchRequest(
     UUID batchId,
     @NotBlank String zone,
-    @Valid List<UpsertItem> upserts,
-    List<@NotBlank @Size(max = 64) String> deletions) {
+    List<@NotNull @Valid UpsertItem> upserts,
+    List<@NotNull @NotBlank @Size(max = 64) String> deletions) {
 
   public record UpsertItem(
       @NotBlank @Size(max = 64) String id,
@@ -28,8 +28,8 @@ public record SyncBatchRequest(
       Short subtype,
       Short location,
       @Size(max = 200) String title,
-      @Valid List<SampleItem> samples,
-      @Valid List<StageItem> stages) {}
+      List<@NotNull @Valid SampleItem> samples,
+      List<@NotNull @Valid StageItem> stages) {}
 
   public record SampleItem(@NotNull Instant t, @NotNull Integer bpm) {}
 

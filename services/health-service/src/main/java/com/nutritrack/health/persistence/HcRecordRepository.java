@@ -27,6 +27,21 @@ public class HcRecordRepository {
     this.jdbcTemplate = jdbcTemplate;
   }
 
+  public void acquireUserLock(UUID userId) {
+    long msb = userId.getMostSignificantBits();
+    long lsb = userId.getLeastSignificantBits();
+    int key1 = (int) (msb ^ (msb >>> 32));
+    int key2 = (int) (lsb ^ (lsb >>> 32));
+    jdbcTemplate.execute(
+        "SELECT pg_advisory_xact_lock(?, ?)",
+        (PreparedStatement ps) -> {
+          ps.setInt(1, key1);
+          ps.setInt(2, key2);
+          ps.execute();
+          return null;
+        });
+  }
+
   public Map<String, ExistingRecord> findExistingByRecordIds(UUID userId, List<String> recordIds) {
     if (recordIds.isEmpty()) {
       return Map.of();

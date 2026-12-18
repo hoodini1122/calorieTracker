@@ -2,10 +2,14 @@ package com.nutritrack.health.web;
 
 import com.nutritrack.health.service.BatchTooLargeException;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -14,6 +18,33 @@ public class ApiExceptionHandler {
   ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException ex) {
     String message = ex.getMessage() != null ? ex.getMessage() : "Bad request";
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", message));
+  }
+
+  @ExceptionHandler(MethodArgumentNotValidException.class)
+  ResponseEntity<Map<String, String>> validationError(MethodArgumentNotValidException ex) {
+    String message =
+        ex.getBindingResult().getFieldErrors().stream()
+            .findFirst()
+            .map(err -> err.getField() + ": " + err.getDefaultMessage())
+            .orElse("Validation failed");
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", message));
+  }
+
+  @ExceptionHandler(HandlerMethodValidationException.class)
+  ResponseEntity<Map<String, String>> methodValidationError(HandlerMethodValidationException ex) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", "Validation failed"));
+  }
+
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  ResponseEntity<Map<String, String>> unreadableBody(HttpMessageNotReadableException ex) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(Map.of("error", "Malformed JSON request"));
+  }
+
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  ResponseEntity<Map<String, String>> dataIntegrityViolation(DataIntegrityViolationException ex) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(Map.of("error", "Invalid request data"));
   }
 
   @ExceptionHandler(BatchTooLargeException.class)
