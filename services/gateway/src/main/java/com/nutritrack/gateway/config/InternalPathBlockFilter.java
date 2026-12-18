@@ -17,6 +17,12 @@ import reactor.core.publisher.Mono;
  * route is proxied, so {@code /api/users/internal/upsert} (which the {@code /api/users/**} route would otherwise
  * forward) and every {@code /internal/**} path stay inside the cluster. Services protect their internal endpoints
  * with X-Internal-Api-Key; this filter makes sure the public edge never carries them.
+ *
+ * <p>Layers. This filter only runs for requests that match a route. Some encoded or normalised paths are refused
+ * earlier, by the request firewall, before routing; those cases do not prove this filter. A path with no matching
+ * route (such as {@code /internal/**} today) gets 404 from Spring and never reaches this filter. Adding a catch-all
+ * route such as {@code /**} would make that path reach this filter or be proxied: treat any new route as a trigger
+ * to re-run the gateway routing tests.
  */
 @Component
 public class InternalPathBlockFilter implements GlobalFilter, Ordered {

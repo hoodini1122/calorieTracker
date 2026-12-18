@@ -36,7 +36,8 @@ nutritrack:
     # Override with a filesystem path or classpath:… location.
     csv-path: ${NEVO_CSV_PATH:}
     version: ${NEVO_VERSION:2025/9.0}
-    internal-api-key: ${INTERNAL_API_KEY:dev-internal-key}
+    # Fails closed when empty: the internal endpoints then refuse every caller. Dev compose sets it.
+    internal-api-key: ${INTERNAL_API_KEY:}
     # Import classpath/configured CSV on first boot when nevo_food is empty.
     auto-import-on-startup: ${NEVO_AUTO_IMPORT_ON_STARTUP:true}
     match:

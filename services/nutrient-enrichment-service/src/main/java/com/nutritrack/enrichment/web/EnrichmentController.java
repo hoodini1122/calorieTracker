@@ -27,7 +27,7 @@ public class EnrichmentController {
   public EnrichResponse enrich(
       @RequestHeader(value = "X-Internal-Api-Key", required = false) String apiKey,
       @Valid @RequestBody EnrichRequest request) {
-    if (apiKey == null || !apiKey.equals(properties.internalApiKey())) {
+    if (!com.nutritrack.enrichment.config.InternalApiKey.matches(properties.internalApiKey(), apiKey)) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid internal API key");
     }
     return enrichmentService.enrich(request);

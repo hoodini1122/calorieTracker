@@ -55,7 +55,7 @@ public class NevoInternalController {
   }
 
   private void requireInternalKey(String apiKey) {
-    if (apiKey == null || !apiKey.equals(properties.internalApiKey())) {
+    if (!com.nutritrack.nevo.config.InternalApiKey.matches(properties.internalApiKey(), apiKey)) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid internal API key");
     }
   }
