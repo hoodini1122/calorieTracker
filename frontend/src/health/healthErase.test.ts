@@ -10,6 +10,7 @@ const storeMock = vi.hoisted(() => ({
   erasedAt: vi.fn(async () => null),
   setErasedAt: vi.fn(async (_ms: number) => {}),
   saveUploaded: vi.fn(async (_type: string, _map: unknown) => {}),
+  saveDeferred: vi.fn(async (_type: string, _claims: unknown[]) => {}),
 }))
 
 vi.mock('./pendingStore', async (importOriginal) => {
@@ -132,5 +133,7 @@ describe('erase forgets what this app uploaded', () => {
     await eraseHealthData()
     expect(storeMock.saveUploaded).toHaveBeenCalledTimes(hc.HC_TYPES.length)
     for (const call of storeMock.saveUploaded.mock.calls) expect(call[1]).toEqual({})
+    expect(storeMock.saveDeferred).toHaveBeenCalledTimes(hc.HC_TYPES.length)
+    for (const call of storeMock.saveDeferred.mock.calls) expect(call[1]).toEqual([])
   })
 })
