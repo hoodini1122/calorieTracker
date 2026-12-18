@@ -61,5 +61,7 @@ A resync batch may carry `staleIds`: records this app uploaded earlier, each wit
 A claim removes its row only when the stored `lastModified` still equals the claimed one, and only for the
 user who sent it, so a row another device has since rewritten survives. A resync removes only records this app
 uploaded earlier that Health Connect no longer reports, never a blind range. The client sends the sweep last,
-after every page is accepted and before it commits, so a partial resync removes nothing. v1 targets one device
-per user; a second device is not supported.
+after every page is accepted and before it commits, so a partial resync removes nothing. Claims that do not fit in
+one sweep batch are queued on the device and sent on later syncs; a queued claim leaves the queue when the server accepts
+it, when the record is uploaded or deleted again, or when erase clears the queue. Nothing is dropped by age, size or
+restart. v1 targets one device per user; a second device is not supported.
