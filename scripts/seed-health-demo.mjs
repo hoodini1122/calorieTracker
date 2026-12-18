@@ -13,6 +13,10 @@
  *
  * Dates are relative to today (in --zone): yesterday and the day before, so the data does not rot.
  *
+ * Prerequisite (a fresh database): the web app redirects every page, Health included, to onboarding until the
+ * profile is complete. This script completes onboarding for the dev account when a profile field is missing,
+ * with the same dev persona as scripts/seed-dev-data.ps1. It does not change a profile that is already complete.
+ *
  * Deliberate gap: on the older day there is no ACTIVE_CALORIES record and no ACTIVE_CALORIES total, so the UI
  * shows its empty state for that metric on that day.
  *
@@ -27,6 +31,15 @@ const BASE = (args.base ?? 'http://localhost:8080').replace(/\/+$/, '')
 const ZONE = args.zone ?? 'Europe/Amsterdam'
 const DRY_RUN = args['dry-run'] === true
 const DEV_CODE = 'dev'
+// The dev persona used by scripts/seed-dev-data.ps1, so both scripts leave the dev account in the same state.
+const DEV_PERSONA = {
+  sex: 'MALE',
+  birthDate: '1992-04-12',
+  heightCm: 178,
+  weightKg: 82.0,
+  activityLevel: 'MODERATE',
+  objective: 'LOSE',
+}
 const DATA_ORIGIN = 'com.nutritrack.demo'
 
 function parseArgs(list) {
@@ -327,6 +340,21 @@ async function call(method, path, { token, body } = {}) {
   return { status: res.status, json }
 }
 
+/** The app needs a complete profile before any page works. Completes it with the dev persona if it is missing. */
+async function ensureOnboarded(token) {
+  const me = await call('GET', '/api/users/me', { token })
+  if (me.status !== 200) throw new Error(`GET /api/users/me: HTTP ${me.status}`)
+  const p = me.json
+  const complete = ['sex', 'birthDate', 'heightCm', 'activityLevel', 'objective'].every((k) => p[k] != null)
+  if (complete) {
+    console.log('onboarding: profile already complete, left as it is')
+    return
+  }
+  const done = await call('POST', '/api/users/me/onboarding', { token, body: DEV_PERSONA })
+  if (done.status !== 200) throw new Error(`POST /api/users/me/onboarding: HTTP ${done.status}`)
+  console.log('onboarding: completed for the dev account with the dev persona')
+}
+
 function subjectOf(token) {
   const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'))
   return payload.sub
@@ -369,6 +397,7 @@ async function main() {
 
   const token = await login()
   console.log(`dev user subject: ${subjectOf(token)} (dev-user@example.com)`)
+  await ensureOnboarded(token)
 
   for (const type of types) {
     const body = {
