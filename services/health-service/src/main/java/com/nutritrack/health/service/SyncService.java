@@ -106,6 +106,21 @@ public class SyncService {
 
     Instant now = clock.instant();
     Instant maxAllowedStart = now.plus(healthProperties.sync().maxFutureSkew());
+    Instant capturedAt = null;
+    if (!dailyTotals.isEmpty()) {
+      Instant readAt = request.totalsReadAt();
+      if (readAt == null) {
+        throw new IllegalArgumentException("totalsReadAt is required when dailyTotals are sent");
+      }
+      if (isOutsidePgTimestamptz(readAt)) {
+        throw new IllegalArgumentException("totalsReadAt out of range");
+      }
+      if (readAt.isAfter(maxAllowedStart)) {
+        throw new IllegalArgumentException("totalsReadAt exceeds max future skew");
+      }
+      // Within the skew allowance a future read time is clamped to receipt time.
+      capturedAt = readAt.isAfter(now) ? now : readAt;
+    }
 
     List<RejectedItem> rejected = new ArrayList<>();
     Map<String, UpsertItem> dedupedById = new LinkedHashMap<>();
@@ -178,6 +193,7 @@ public class SyncService {
     int inserted = 0;
     int updated = 0;
     Set<LocalDate> affectedDates = new TreeSet<>();
+    List<LocalDate> staleDailyTotals = new ArrayList<>();
 
     for (UpsertOutcome outcome : outcomes) {
       if (outcome.inserted()) {
@@ -266,7 +282,14 @@ public class SyncService {
         totalsByDate.put(item.date(), item.value());
         affectedDates.add(item.date());
       }
-      deviceDailyTotalRepository.upsertTotals(userId, deviceMetric, totalsByDate, now);
+      List<LocalDate> written =
+          deviceDailyTotalRepository.upsertTotals(
+              userId, deviceMetric, totalsByDate, capturedAt, now);
+      for (LocalDate date : totalsByDate.keySet()) {
+        if (!written.contains(date)) {
+          staleDailyTotals.add(date);
+        }
+      }
     }
 
     rollupService.recompute(userId, type, affectedDates, now);
@@ -282,7 +305,8 @@ public class SyncService {
         deleted,
         deletedUnknown,
         rejected,
-        List.copyOf(affectedDates));
+        List.copyOf(affectedDates),
+        List.copyOf(staleDailyTotals));
   }
 
   private static void addDateRange(Set<LocalDate> dates, LocalDate start, LocalDate end) {

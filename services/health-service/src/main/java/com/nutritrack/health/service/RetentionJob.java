@@ -34,7 +34,7 @@ public class RetentionJob {
       )
       """;
 
-  private static final String DELETE_ENVELOPES_CHUNK =
+  public static final String DELETE_ENVELOPES_CHUNK =
       """
       DELETE FROM hc_record
       WHERE id IN (
