@@ -20,11 +20,14 @@ import com.nutritrack.health.web.SyncBatchRequest;
 import com.nutritrack.health.web.SyncBatchRequest.SampleItem;
 import com.nutritrack.health.web.SyncBatchRequest.UpsertItem;
 import com.nutritrack.health.web.SyncBatchResponse;
+import java.math.BigDecimal;
+import java.sql.Array;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -33,6 +36,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,6 +66,7 @@ class HealthM2DefectsTest {
 
   private static final UUID DEFECT_USER = UUID.fromString("00000000-0000-0000-0000-000000000501");
   private static final UUID RACE_USER = UUID.fromString("00000000-0000-0000-0000-000000000502");
+  private static final UUID LOCK_USER = UUID.fromString("80000001-0000-0000-8000-000000000503");
 
   @Autowired private MockMvc mockMvc;
 
@@ -517,6 +522,146 @@ class HealthM2DefectsTest {
       SecurityContextHolder.clearContext();
     }
   }
+
+  @Test
+  void concurrentIngestHoldsUserAdvisoryLockVisibleInPgLocks() throws Exception {
+    long msb = LOCK_USER.getMostSignificantBits();
+    long lsb = LOCK_USER.getLeastSignificantBits();
+    long expectedKey1 = Integer.toUnsignedLong((int) (msb ^ (msb >>> 32)));
+    long expectedKey2 = Integer.toUnsignedLong((int) (lsb ^ (lsb >>> 32)));
+
+    Instant t = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(Duration.ofHours(2));
+    SyncBatchRequest batch1 =
+        new SyncBatchRequest(
+            UUID.randomUUID(),
+            "UTC",
+            List.of(
+                new UpsertItem(
+                    "lock-step-1",
+                    t,
+                    "com.example.phone",
+                    t,
+                    t.plusSeconds(60),
+                    0,
+                    0,
+                    BigDecimal.valueOf(100),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null)),
+            List.of());
+    SyncBatchRequest batch2 =
+        new SyncBatchRequest(
+            UUID.randomUUID(),
+            "UTC",
+            List.of(
+                new UpsertItem(
+                    "lock-step-1",
+                    t.plusSeconds(60),
+                    "com.example.phone",
+                    t,
+                    t.plusSeconds(60),
+                    0,
+                    0,
+                    BigDecimal.valueOf(200),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null)),
+            List.of());
+
+    AtomicInteger upsertCalls = new AtomicInteger();
+    AtomicInteger lockCalls = new AtomicInteger();
+    CountDownLatch tx1InsideUpsert = new CountDownLatch(1);
+    CountDownLatch tx2EnteringLock = new CountDownLatch(1);
+    CountDownLatch releaseTx1 = new CountDownLatch(1);
+
+    doAnswer(
+            inv -> {
+              if (lockCalls.incrementAndGet() == 2) {
+                tx2EnteringLock.countDown();
+              }
+              return inv.callRealMethod();
+            })
+        .when(hcRecordRepository)
+        .acquireUserLock(eq(LOCK_USER));
+
+    doAnswer(
+            inv -> {
+              Object result = inv.callRealMethod();
+              if (upsertCalls.incrementAndGet() == 1) {
+                tx1InsideUpsert.countDown();
+                assertThat(releaseTx1.await(10, TimeUnit.SECONDS)).isTrue();
+              }
+              return result;
+            })
+        .when(hcRecordRepository)
+        .upsertBatch(eq(LOCK_USER), anyList(), any());
+
+    try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+      Future<SyncBatchResponse> f1 =
+          pool.submit(() -> syncService.ingest(LOCK_USER, HealthRecordType.STEPS, batch1));
+      try {
+        assertThat(tx1InsideUpsert.await(10, TimeUnit.SECONDS)).isTrue();
+
+        Future<SyncBatchResponse> f2 =
+            pool.submit(() -> syncService.ingest(LOCK_USER, HealthRecordType.STEPS, batch2));
+        assertThat(tx2EnteringLock.await(10, TimeUnit.SECONDS)).isTrue();
+
+        Awaitility.await()
+            .atMost(Duration.ofSeconds(5))
+            .pollInterval(Duration.ofMillis(20))
+            .untilAsserted(
+                () -> {
+                  List<AdvisoryLockRow> locks =
+                      jdbcClient
+                          .sql(
+                              """
+                              SELECT pid, granted, pg_blocking_pids(pid) AS blocking_pids
+                              FROM pg_locks
+                              WHERE locktype = 'advisory'
+                                AND objsubid = 2
+                                AND classid::bigint = :key1
+                                AND objid::bigint = :key2
+                              ORDER BY granted DESC, pid
+                              """)
+                          .param("key1", expectedKey1)
+                          .param("key2", expectedKey2)
+                          .query(
+                              (rs, rowNum) -> {
+                                Array arr = rs.getArray("blocking_pids");
+                                Integer[] pids =
+                                    arr == null ? new Integer[0] : (Integer[]) arr.getArray();
+                                return new AdvisoryLockRow(
+                                    rs.getInt("pid"), rs.getBoolean("granted"), Arrays.asList(pids));
+                              })
+                          .list();
+
+                  assertThat(locks).hasSize(2);
+                  AdvisoryLockRow holder = locks.get(0);
+                  AdvisoryLockRow waiter = locks.get(1);
+                  assertThat(holder.granted()).isTrue();
+                  assertThat(waiter.granted()).isFalse();
+                  assertThat(waiter.pid()).isNotEqualTo(holder.pid());
+                  assertThat(waiter.blockingPids()).contains(holder.pid());
+                });
+
+        releaseTx1.countDown();
+        SyncBatchResponse res1 = f1.get(10, TimeUnit.SECONDS);
+        SyncBatchResponse res2 = f2.get(10, TimeUnit.SECONDS);
+        assertThat(res1.inserted()).isEqualTo(1);
+        assertThat(res2.updated()).isEqualTo(1);
+      } finally {
+        releaseTx1.countDown();
+      }
+    }
+  }
+
+  private record AdvisoryLockRow(int pid, boolean granted, List<Integer> blockingPids) {}
 
   private record SampleSnapshot(Instant t, int bpm) {}
 }
