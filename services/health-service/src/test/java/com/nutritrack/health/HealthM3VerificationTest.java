@@ -1143,7 +1143,25 @@ class HealthM3VerificationTest {
                 .content(overCapBatch))
         .andExpect(status().is(413));
 
-    // Negative, null value, null date, null element -> 400
+    // A null value is "no data" (valid since V5), so it must count toward the cap like any other
+    // entry: 700 deletions + 300 null totals = 1000 -> 200, 1001 -> 413.
+    mockMvc
+        .perform(
+            post("/api/health/sync/STEPS")
+                .header("Authorization", "Bearer m3-token-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(buildNullTotalsCapBatch(base, 700, 300)))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            post("/api/health/sync/STEPS")
+                .header("Authorization", "Bearer m3-token-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(buildNullTotalsCapBatch(base, 701, 300)))
+        .andExpect(status().is(413));
+
+    // Negative value, null date, null element -> 400
     mockMvc
         .perform(
             post("/api/health/sync/STEPS")
@@ -1155,22 +1173,6 @@ class HealthM3VerificationTest {
                       "zone": "UTC",
                       "totalsReadAt": "%s",
                       "dailyTotals": [{ "date": "%s", "value": -1 }]
-                    }
-                    """
-                        .formatted(readAt, base)))
-        .andExpect(status().isBadRequest());
-
-    mockMvc
-        .perform(
-            post("/api/health/sync/STEPS")
-                .header("Authorization", "Bearer m3-token-a")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    """
-                    {
-                      "zone": "UTC",
-                      "totalsReadAt": "%s",
-                      "dailyTotals": [{ "date": "%s", "value": null }]
                     }
                     """
                         .formatted(readAt, base)))
@@ -1456,6 +1458,24 @@ class HealthM3VerificationTest {
             .query(Integer.class)
             .single();
     return count == null ? 0 : count;
+  }
+
+  private String buildNullTotalsCapBatch(
+      LocalDate baseDate, int deletionCount, int nullTotalCount) {
+    Instant readAt = Instant.now().minus(1, ChronoUnit.HOURS);
+    StringBuilder sb = new StringBuilder("{\"zone\":\"UTC\",\"totalsReadAt\":\"");
+    sb.append(readAt).append("\",\"deletions\":[");
+    for (int i = 0; i < deletionCount; i++) {
+      if (i > 0) sb.append(',');
+      sb.append("\"nullcap-d-").append(i).append("\"");
+    }
+    sb.append("],\"dailyTotals\":[");
+    for (int i = 0; i < nullTotalCount; i++) {
+      if (i > 0) sb.append(',');
+      sb.append("{\"date\":\"").append(baseDate.minusDays(i)).append("\",\"value\":null}");
+    }
+    sb.append("]}");
+    return sb.toString();
   }
 
   private String buildMixedCapBatch(
