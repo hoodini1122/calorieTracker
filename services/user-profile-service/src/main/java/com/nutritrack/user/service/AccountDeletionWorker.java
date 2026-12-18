@@ -136,9 +136,11 @@ public class AccountDeletionWorker {
     }
   }
 
+  /** A confirmed-clean session goes back to the pool. Any other session is discarded, never returned alive. */
   private void closeSession(Connection session, boolean clean) {
     if (!clean) {
-      lock.abort(session);
+      lock.discard(session);
+      return;
     }
     try {
       session.close();

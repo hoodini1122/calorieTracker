@@ -201,6 +201,54 @@ class AccountDeletionLockReleaseTest {
     assertThat(timestamp("completed_at", user)).isNotNull();
   }
 
+  /**
+   * The abort itself fails. The session must still end: the physical backend is gone from the server, and the pool
+   * does not hand that session to the next run, which acquires the lock and completes the job.
+   */
+  @Test
+  void aFailedAbortEndsThePhysicalSessionAndThePoolNeverHandsItOut(CapturedOutput output) throws Exception {
+    UUID user = pendingJob();
+    Instant requested = timestamp("requested_at", user);
+    Instant sweep = timestamp("sweep_after", user);
+    AtomicReference<Long> failedPid = new AtomicReference<>();
+    AtomicReference<Long> nextPid = new AtomicReference<>();
+
+    // Force the non-clean path: the unlock fails, so the session must be discarded.
+    doAnswer(
+            invocation -> {
+              failedPid.set(backendPid(invocation.getArgument(0)));
+              throw new SQLException("simulated unlock failure");
+            })
+        .doCallRealMethod()
+        .when(lock)
+        .release(any());
+    // And the pool's abort fails on that session.
+    doAnswer(invocation -> { throw new SQLException("simulated abort failure"); })
+        .when(lock)
+        .abortSession(any());
+
+    assertThat(worker.runOnce(requested.plusSeconds(60))).isEqualTo(Outcome.RAN);
+
+    assertThat(output.getAll()).contains("account deletion session abort failed");
+    assertThat(sessionGone(failedPid.get())).as("(a) the physical backend is gone").isTrue();
+
+    // Record the backend of the next run's session, to prove the pool did not hand the discarded one back.
+    doAnswer(
+            invocation -> {
+              boolean acquired = (Boolean) invocation.callRealMethod();
+              if (acquired) {
+                nextPid.set(backendPid(invocation.getArgument(0)));
+              }
+              return acquired;
+            })
+        .when(lock)
+        .tryAcquire(any());
+
+    assertThat(worker.runOnce(sweep.plusSeconds(1))).as("(c) the next run acquires the lock").isEqualTo(Outcome.RAN);
+    assertThat(nextPid.get()).as("(b) the pool did not hand back the discarded session").isNotEqualTo(failedPid.get());
+    assertThat(timestamp("completed_at", user)).as("(c) and completes the job").isNotNull();
+  }
+
   @Test
   void aSessionKilledWhileHoldingTheLockReleasesItAndTheNextRunWorks() throws Exception {
     UUID user = pendingJob();
