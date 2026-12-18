@@ -1,4 +1,5 @@
 import { registerPlugin } from '@capacitor/core'
+import availabilityContract from './healthAvailability.contract.json'
 import { isNativePlatform } from './native'
 
 /** Same 12 types as the server's sync endpoint (plan §4.3). */
@@ -19,16 +20,26 @@ export const HC_TYPES = [
 export type HcType = (typeof HC_TYPES)[number]
 
 /**
- * `available`: Health Connect works. `install_required`: Android 9-13 without the Health Connect app.
- * `update_required`: the app is installed but outdated. `unsupported`: no provider on this device.
- * `not_native`: running in a browser, so there is no Health Connect at all.
+ * The availability contract, one source of truth on this side. It is four native states plus
+ * `not_native`, and the native side must use the same strings (Availability.kt, pinned by
+ * HealthMappingTest and healthConnect.test.ts):
+ * - `available`: Health Connect works (built in on Android 14+, or the app on Android 9-13).
+ * - `install_required`: Android 9-13 without the Health Connect app. The user must install it.
+ * - `update_required`: the app is installed but outdated. The user must update it.
+ * - `unsupported`: no Health Connect provider on this device at all.
+ * - `not_native`: running in a browser, so there is no Health Connect.
+ * Install and update are different user actions, so they stay separate states.
  */
 export type HcAvailability =
-  | 'available'
-  | 'install_required'
-  | 'update_required'
-  | 'unsupported'
-  | 'not_native'
+  | "available"
+  | "install_required"
+  | "update_required"
+  | "unsupported"
+  | "not_native"
+
+/** The same strings, as data: Kotlin tests read healthAvailability.contract.json directly. */
+export const HC_AVAILABILITY: readonly HcAvailability[] =
+  availabilityContract as readonly HcAvailability[]
 
 export type HcPermissionState = 'GRANTED' | 'DENIED'
 export type HcPermissions = Record<HcType, HcPermissionState>
@@ -66,9 +77,14 @@ export interface HcChangesPage {
   backfillRequired: boolean
 }
 
+/**
+ * One bounded page of a window read. Call again with nextPageToken until done is true. Each call is
+ * one Health Connect page, so a single call never returns an unbounded payload.
+ */
 export interface HcRangePage {
-  upserts: HcUpsert[]
+  records: HcUpsert[]
   nextPageToken: string | null
+  done: boolean
 }
 
 export interface HcDailyTotal {
@@ -80,7 +96,7 @@ interface HealthConnectNative {
   getStatus(): Promise<HcStatus>
   getPermissions(): Promise<{ permissions: HcPermissions }>
   requestHealthPermissions(options: { types: HcType[] }): Promise<{ permissions: HcPermissions }>
-  readChanges(options: { type: HcType; maxItems: number }): Promise<HcChangesPage>
+  readChanges(options: { type: HcType; fromToken?: string }): Promise<HcChangesPage>
   readRange(options: {
     type: HcType
     fromIso: string
@@ -99,7 +115,6 @@ interface HealthConnectNative {
 
 const native = registerPlugin<HealthConnectNative>('HealthConnect')
 
-const DEFAULT_MAX_ITEMS = 500
 /** Sync re-sends a fixed trailing window (plan §4.3 / architect rule), not only changed days. */
 export const TRAILING_WINDOW_DAYS = 7
 
@@ -136,13 +151,15 @@ export async function requestPermissions(types: HcType[]): Promise<HcPermissions
   return (await native.requestHealthPermissions({ types })).permissions
 }
 
-/** Reads one page of changes for a type, continuing from the pending token. */
-export async function readChanges(
-  type: HcType,
-  maxItems: number = DEFAULT_MAX_ITEMS,
-): Promise<HcChangesPage> {
+/**
+ * One page of incremental changes. Pass fromToken (the committed token, or the previous page's
+ * nextToken within the same sync); omit it to start from the committed token. The plugin never
+ * commits: commit nextToken only after the batch it came with was accepted (2xx). When
+ * backfillRequired is true, run backfillWindow() with the returned token before using changes.
+ */
+export async function readChanges(type: HcType, fromToken?: string): Promise<HcChangesPage> {
   if (!isNativePlatform()) return emptyChanges()
-  return native.readChanges({ type, maxItems })
+  return native.readChanges({ type, fromToken })
 }
 
 /**
@@ -155,7 +172,7 @@ export async function readRange(
   toIso: string,
   pageToken?: string,
 ): Promise<HcRangePage> {
-  if (!isNativePlatform()) return { upserts: [], nextPageToken: null }
+  if (!isNativePlatform()) return { records: [], nextPageToken: null, done: true }
   return native.readRange({ type, fromIso, toIso, pageToken })
 }
 

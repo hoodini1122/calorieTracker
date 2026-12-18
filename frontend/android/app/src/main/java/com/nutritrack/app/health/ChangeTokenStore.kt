@@ -7,34 +7,28 @@ interface KeyValueStore {
 }
 
 /**
- * One Health Connect change token per type, in two slots:
- * - pending: the last page's next token, used to continue paging inside one sync;
- * - committed: the token the server has acknowledged (a 2xx), the only one used to start a sync.
- * Paging never moves the committed slot, so a failed upload replays the same changes.
+ * The committed Health Connect change token per type: the last cursor the server has acknowledged
+ * (a 2xx). Only [commit] moves it, so a failed upload leaves it where it was and the next sync
+ * replays the same changes.
+ *
+ * Paging does not live here. A read takes its cursor from the caller (see the plugin's readChanges):
+ * the caller passes the committed token, or the previous page's next token within one sync. Keeping
+ * the cursor in the caller means a failed sync cannot skip changes by continuing from a token that
+ * was never accepted.
  */
 class ChangeTokenStore(private val store: KeyValueStore) {
 
     fun committed(type: HcType): String? = store.get(committedKey(type))
 
-    fun pending(type: HcType): String? = store.get(pendingKey(type))
-
-    /** The token a read continues from: the pending one if paging, else the committed one. */
-    fun tokenForRead(type: HcType): String? = pending(type) ?: committed(type)
-
-    fun setPending(type: HcType, token: String) = store.put(pendingKey(type), token)
-
-    /** Replaces the committed token and drops any pending one that was for this sync. */
+    /** Replaces the committed token. Called only after the server accepted the matching batch. */
     fun commit(type: HcType, token: String) {
         store.put(committedKey(type), token)
-        store.put(pendingKey(type), null)
     }
 
-    /** Forgets both slots, e.g. after TOKEN_EXPIRED: the next read backfills from the window. */
+    /** Forgets the committed token, e.g. after TOKEN_EXPIRED: the next read backfills the window. */
     fun clear(type: HcType) {
         store.put(committedKey(type), null)
-        store.put(pendingKey(type), null)
     }
 
     private fun committedKey(type: HcType) = "token.committed.${type.name}"
-    private fun pendingKey(type: HcType) = "token.pending.${type.name}"
 }

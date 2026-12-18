@@ -1,6 +1,10 @@
 package com.nutritrack.app.health
 
-/** Health Connect availability as the app sees it. Wire values are what the TypeScript facade expects. */
+/**
+ * Health Connect availability as the app sees it. Wire values must equal HC_AVAILABILITY in
+ * frontend/src/platform/healthConnect.ts (minus not_native, which only exists on web). Pinned by
+ * HealthMappingTest and healthConnect.test.ts; change both together.
+ */
 enum class Availability(val wire: String) {
     AVAILABLE("available"),
     INSTALL_REQUIRED("install_required"),
