@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -27,6 +28,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * Pins the server clock so the max-future-skew boundary (PT24H) is exact: a read time exactly
@@ -57,7 +59,12 @@ class HealthM3SkewBoundaryTest {
   @MockitoBean private JwtDecoder jwtDecoder;
 
   @BeforeEach
-  void stubToken() {
+  void stubTokenAndCleanRowsForThisUser() {
+    // Both tests share one user and date; without a reset the count assertion depends on test order.
+    jdbcClient.sql("DELETE FROM health_daily_rollup WHERE user_id = :u").param("u", USER).update();
+    jdbcClient.sql("DELETE FROM hc_device_daily_total WHERE user_id = :u").param("u", USER).update();
+    jdbcClient.sql("DELETE FROM hc_sync_state WHERE user_id = :u").param("u", USER).update();
+
     Jwt jwt =
         Jwt.withTokenValue("token-skew")
             .header("alg", "none")
@@ -72,6 +79,10 @@ class HealthM3SkewBoundaryTest {
   @Test
   void totalsReadAtExactlyMaxFutureSkewAhead_isAccepted() throws Exception {
     postWithReadAt(NOW.plus(24, ChronoUnit.HOURS)).andExpect(status().isOk());
+
+    // Accepted is not the same as stored as sent: the future stamp must be clamped to the server's
+    // clock, or it would pin the row ahead of the device's later honest reads.
+    assertThat(storedCapturedAt()).isEqualTo(NOW);
   }
 
   @Test
@@ -87,7 +98,16 @@ class HealthM3SkewBoundaryTest {
         .isZero();
   }
 
-  private org.springframework.test.web.servlet.ResultActions postWithReadAt(Instant readAt)
+  private Instant storedCapturedAt() {
+    return jdbcClient
+        .sql("SELECT captured_at FROM hc_device_daily_total WHERE user_id = :u")
+        .param("u", USER)
+        .query(OffsetDateTime.class)
+        .single()
+        .toInstant();
+  }
+
+  private ResultActions postWithReadAt(Instant readAt)
       throws Exception {
     return mockMvc.perform(
         post("/api/health/sync/STEPS")
