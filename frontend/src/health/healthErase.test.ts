@@ -9,7 +9,7 @@ const storeMock = vi.hoisted(() => ({
   clearLastSuccess: vi.fn(async () => {}),
   erasedAt: vi.fn(async () => null),
   setErasedAt: vi.fn(async (_ms: number) => {}),
-  saveUploaded: vi.fn(async () => {}),
+  saveUploaded: vi.fn(async (_type: string, _map: unknown) => {}),
 }))
 
 vi.mock('./pendingStore', async (importOriginal) => {
@@ -131,6 +131,6 @@ describe('erase forgets what this app uploaded', () => {
   it('clears the uploaded-record map for every type, so a later sweep names nothing from before the erase', async () => {
     await eraseHealthData()
     expect(storeMock.saveUploaded).toHaveBeenCalledTimes(hc.HC_TYPES.length)
-    for (const [, map] of storeMock.saveUploaded.mock.calls) expect(map).toEqual({})
+    for (const call of storeMock.saveUploaded.mock.calls) expect(call[1]).toEqual({})
   })
 })

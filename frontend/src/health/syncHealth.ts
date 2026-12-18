@@ -50,6 +50,12 @@ export const MAX_SAMPLES_PER_BATCH = 20_000
 export const MAX_BACKFILL_PAGES = 500
 /** Most records one resync sweep may remove. The rest stay recorded and are swept by a later resync. */
 export const MAX_SWEEP_CLAIMS = MAX_ITEMS_PER_BATCH
+/**
+ * The soft cap on uploaded-record entries. Entries are dropped only when they start before the 30-day window,
+ * which no resync can reach again. An in-window entry is never dropped to meet the cap: going over it logs the
+ * count (only the count) on that pass and keeps every entry.
+ */
+export const UPLOADED_SOFT_CAP = 50_000
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Types whose daily totals the server accepts (dailyTotals is rejected for the rest). */
@@ -94,6 +100,8 @@ export type TypeOutcome =
       dailyTotalDays: number
       /** Uploaded-record entries dropped because they were older than the window. */
       pruned?: number
+      /** Uploaded-record entries kept after this pass (the count is logged when it is over the soft cap). */
+      uploadedCount?: number
       /** Records a resync sweep was asked to remove, and those deferred to a later resync (over the cap). */
       swept?: number
       sweepDeferred?: number
@@ -131,6 +139,8 @@ export interface SyncDeps {
   /** Resolves the HTTP status. Throws on a network error (no response). */
   postBatch(type: HcType, body: BatchBody): Promise<number>
   store: PendingStore
+  /** Overrides UPLOADED_SOFT_CAP (tests). */
+  uploadedSoftCap?: number
   lockTimeoutMs?: number
   signal?: AbortSignal
   onStatus?: (type: HcType, status: SyncStatus) => void
@@ -248,11 +258,19 @@ async function recordAccepted(type: HcType, batch: SyncBatch, store: PendingStor
   await store.saveUploaded(type, map)
 }
 
-/** Drops uploaded-record entries older than the backfill window. Returns how many were dropped. */
-async function pruneUploaded(type: HcType, deps: SyncDeps): Promise<number> {
+/**
+ * Drops uploaded-record entries older than the backfill window, and reports how many were dropped and how many
+ * are kept. Over the soft cap it logs the count only (never an id or a value) and drops nothing more.
+ */
+async function pruneUploaded(type: HcType, deps: SyncDeps): Promise<{ pruned: number; count: number }> {
   const { map, pruned } = pruneUploads(await deps.store.uploaded(type), deps.now() - BACKFILL_MAX_DAYS * DAY_MS)
   if (pruned > 0) await deps.store.saveUploaded(type, map)
-  return pruned
+  const count = Object.keys(map).length
+  const cap = deps.uploadedSoftCap ?? UPLOADED_SOFT_CAP
+  if (count > cap) {
+    console.warn(`health sync: ${count} uploaded-record entries are in the window, above the soft cap of ${cap}; none were dropped`)
+  }
+  return { pruned, count }
 }
 
 /**
@@ -321,7 +339,7 @@ async function incremental(type: HcType, deps: SyncDeps): Promise<Section> {
   const save = () => deps.store.save(type, state)
   let synced = { batches: 0, records: 0, deletions: 0, dailyTotalDays: 0 }
   let syncPages = 0
-  const pruned = await pruneUploaded(type, deps)
+  const { pruned, count: uploadedCount } = await pruneUploaded(type, deps)
 
   // R7: owed batches first, with their original stamps.
   let flushed = await flushOwed(type, state.batches, save, deps)
@@ -384,7 +402,7 @@ async function incremental(type: HcType, deps: SyncDeps): Promise<Section> {
   if (state.cursor !== null) await commitToken(type, state.cursor, deps)
   await deps.store.clear(type)
   await deps.store.setLastSuccessAt(type, deps.now())
-  return { kind: 'done', outcome: { status: 'synced', ...synced, pruned } }
+  return { kind: 'done', outcome: { status: 'synced', ...synced, pruned, uploadedCount } }
 }
 
 /**
@@ -455,7 +473,7 @@ async function backfillStep(type: HcType, deps: SyncDeps): Promise<TypeOutcome> 
   // earlier, inside the window, that Health Connect did not report. Each is named with the lastModified it
   // uploaded, so the server removes only the row this app wrote. The sweep is one batch, sent before the commit:
   // if it fails, nothing is committed and the backfill resumes here.
-  const pruned = await pruneUploaded(type, deps)
+  const { pruned } = await pruneUploaded(type, deps)
   const stale = staleEntries(await deps.store.uploaded(type), backfill.fromIso, backfill.toIso, new Set(backfill.seen))
   const claims = stale.slice(0, MAX_SWEEP_CLAIMS)
   const sweepDeferred = stale.length - claims.length

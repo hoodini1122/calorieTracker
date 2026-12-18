@@ -788,3 +788,28 @@ describe('resync sweep (R9): removes only what this app uploaded and Health Conn
     expect(await h.store.uploaded('HEART_RATE')).toEqual({})
   })
 })
+
+describe('uploaded-record soft cap', () => {
+  it('over the cap, the pass logs only the count and drops no in-window entry', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page([], null, false)] } })
+    h.deps.uploadedSoftCap = 5
+    const map: Record<string, { lastModified: string; start: string }> = {}
+    for (let i = 0; i < 8; i++) {
+      const start = new Date(NOW - DAY - i * 1000).toISOString()
+      map[`secret-${i}`] = { lastModified: start, start }
+    }
+    await h.store.saveUploaded('HEART_RATE', map)
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'synced', pruned: 0, uploadedCount: 8 })
+    expect(Object.keys(await h.store.uploaded('HEART_RATE'))).toHaveLength(8)
+    expect(warn).toHaveBeenCalledTimes(1)
+    const logged = String(warn.mock.calls[0]![0])
+    expect(logged).toContain('8')
+    expect(logged).toContain('5')
+    expect(logged).not.toContain('secret-')
+    warn.mockRestore()
+  })
+})
