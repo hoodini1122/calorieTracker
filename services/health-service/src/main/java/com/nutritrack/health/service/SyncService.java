@@ -193,7 +193,7 @@ public class SyncService {
     int inserted = 0;
     int updated = 0;
     Set<LocalDate> affectedDates = new TreeSet<>();
-    List<LocalDate> staleDailyTotals = new ArrayList<>();
+    List<LocalDate> supersededDailyTotals = new ArrayList<>();
 
     for (UpsertOutcome outcome : outcomes) {
       if (outcome.inserted()) {
@@ -287,7 +287,7 @@ public class SyncService {
               userId, deviceMetric, totalsByDate, capturedAt, now);
       for (LocalDate date : totalsByDate.keySet()) {
         if (!written.contains(date)) {
-          staleDailyTotals.add(date);
+          supersededDailyTotals.add(date);
         }
       }
     }
@@ -306,7 +306,7 @@ public class SyncService {
         deletedUnknown,
         rejected,
         List.copyOf(affectedDates),
-        List.copyOf(staleDailyTotals));
+        List.copyOf(supersededDailyTotals));
   }
 
   private static void addDateRange(Set<LocalDate> dates, LocalDate start, LocalDate end) {

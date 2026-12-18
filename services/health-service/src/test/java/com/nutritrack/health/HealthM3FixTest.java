@@ -36,6 +36,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** M3 review-fix coverage: HR rollup scan bounds, offset-aware affected dates, DB and API guards. */
 @SpringBootTest
@@ -53,6 +54,7 @@ class HealthM3FixTest {
   @Autowired private MockMvc mockMvc;
   @Autowired private JdbcClient jdbcClient;
   @Autowired private JdbcTemplate jdbcTemplate;
+  @Autowired private TransactionTemplate transactionTemplate;
 
   @MockitoBean private JwtDecoder jwtDecoder;
 
@@ -225,7 +227,7 @@ class HealthM3FixTest {
     MvcResult late = postTotals(d, "4000", Instant.now().minus(60, ChronoUnit.MINUTES));
 
     assertThat(storedTotal(d)).isEqualByComparingTo("9000");
-    assertThat(late.getResponse().getContentAsString()).contains("\"staleDailyTotals\":[\"" + d + "\"]");
+    assertThat(late.getResponse().getContentAsString()).contains("\"supersededDailyTotals\":[\"" + d + "\"]");
   }
 
   @Test
@@ -236,7 +238,20 @@ class HealthM3FixTest {
     MvcResult corrected = postTotals(d, "6000", Instant.now().minus(10, ChronoUnit.MINUTES));
 
     assertThat(storedTotal(d)).isEqualByComparingTo("6000");
-    assertThat(corrected.getResponse().getContentAsString()).contains("\"staleDailyTotals\":[]");
+    assertThat(corrected.getResponse().getContentAsString()).contains("\"supersededDailyTotals\":[]");
+  }
+
+  @Test
+  void sameReadTimeWithDifferentValueStoresIncomingAndReportsItWritten() throws Exception {
+    LocalDate d = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+    Instant readAt = Instant.now().minus(30, ChronoUnit.MINUTES);
+    postTotals(d, "9000", readAt);
+
+    // A tie is not a supersession: the incoming value wins and is reported as written.
+    MvcResult tie = postTotals(d, "4000", readAt);
+
+    assertThat(storedTotal(d)).isEqualByComparingTo("4000");
+    assertThat(tie.getResponse().getContentAsString()).contains("\"supersededDailyTotals\":[]");
   }
 
   @Test
@@ -248,7 +263,7 @@ class HealthM3FixTest {
     MvcResult replay = postTotals(d, "9000", readAt);
 
     assertThat(storedTotal(d)).isEqualByComparingTo("9000");
-    assertThat(replay.getResponse().getContentAsString()).contains("\"staleDailyTotals\":[]");
+    assertThat(replay.getResponse().getContentAsString()).contains("\"supersededDailyTotals\":[]");
   }
 
   @Test
@@ -391,16 +406,35 @@ class HealthM3FixTest {
     jdbcClient.sql("ANALYZE hc_record").update();
 
     String cutoff = "'" + Instant.now().minus(90, ChronoUnit.DAYS) + "'::timestamptz";
-    String plan =
-        String.join(
-            "\n",
-            jdbcTemplate.queryForList(
-                "EXPLAIN (FORMAT TEXT) "
-                    + withLiterals(
-                        RetentionJob.DELETE_ENVELOPES_CHUNK, List.of(cutoff, "10000")),
-                String.class));
+    String sql = withLiterals(RetentionJob.DELETE_ENVELOPES_CHUNK, List.of(cutoff, "10000"));
 
-    assertThat(plan).contains("idx_hc_record_hr_end_time");
+    // enable_seqscan=off for this transaction only: if the index is missing or
+    // unusable the plan shows a seq scan instead of quietly passing on a mention of the name.
+    String plan =
+        transactionTemplate.execute(
+            status -> {
+              jdbcTemplate.execute("SET LOCAL enable_seqscan = off");
+              return String.join(
+                  "\n",
+                  jdbcTemplate.queryForList("EXPLAIN (FORMAT TEXT) " + sql, String.class));
+            });
+
+    // Node-level: the delete's scan reads the index itself (not just a mention of its name).
+    assertThat(plan)
+        .containsPattern(
+            "(Index Scan using|Index Only Scan using|Bitmap Index Scan on)"
+                + " idx_hc_record_hr_end_time\\b");
+    assertThat(plan).doesNotContainPattern("Seq Scan on hc_record");
+
+    // Definition: the index is partial on HEART_RATE, so removing the predicate fails here.
+    String indexDef =
+        jdbcClient
+            .sql("SELECT pg_get_indexdef('idx_hc_record_hr_end_time'::regclass)")
+            .query(String.class)
+            .single();
+    assertThat(indexDef)
+        .contains("(end_time)")
+        .containsPattern("WHERE \\(?record_type = 'HEART_RATE'");
   }
 
   private void postHeartRate(String body) throws Exception {

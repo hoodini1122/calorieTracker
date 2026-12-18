@@ -11,7 +11,7 @@ public record SyncBatchResponse(
     int deletedUnknown,
     List<RejectedItem> rejected,
     List<LocalDate> affectedDates,
-    List<LocalDate> staleDailyTotals) {
+    List<LocalDate> supersededDailyTotals) {
 
   public record RejectedItem(String id, String reason) {}
 }
