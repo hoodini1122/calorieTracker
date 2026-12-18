@@ -16,7 +16,9 @@ import com.nutritrack.diary.client.ProductResponse;
 import com.nutritrack.diary.client.UserGoalsClient;
 import com.nutritrack.diary.client.UserGoalResponse;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -378,12 +380,15 @@ class DiaryControllerTest {
     when(foodCatalogClient.getProduct(eq(productC), eq("Bearer caller-token")))
         .thenReturn(product(productC, "Once only", "Solo", "80", "2"));
 
-    createEntry(owner, productA, "BREAKFAST", "2026-07-21T08:00:00Z", "100");
-    createEntry(owner, productA, "LUNCH", "2026-07-22T12:00:00Z", "200");
-    createEntry(owner, productA, "LUNCH", "2026-08-01T12:30:00Z", "150");
-    createEntry(owner, productB, "SNACK", "2026-07-25T15:00:00Z", "250");
-    createEntry(owner, productB, "BREAKFAST", "2026-08-02T08:00:00Z", "250");
-    createEntry(owner, productC, "DINNER", "2026-08-03T18:00:00Z", "100");
+    Instant base = Instant.now().minus(Duration.ofDays(14)).truncatedTo(ChronoUnit.SECONDS);
+    Instant latestA = base.plus(Duration.ofDays(10));
+
+    createEntry(owner, productA, "BREAKFAST", base.toString(), "100");
+    createEntry(owner, productA, "LUNCH", base.plus(Duration.ofDays(1)).toString(), "200");
+    createEntry(owner, productA, "LUNCH", latestA.toString(), "150");
+    createEntry(owner, productB, "SNACK", base.plus(Duration.ofDays(4)).toString(), "250");
+    createEntry(owner, productB, "BREAKFAST", base.plus(Duration.ofDays(11)).toString(), "250");
+    createEntry(owner, productC, "DINNER", base.plus(Duration.ofDays(12)).toString(), "100");
 
     mockMvc
         .perform(
@@ -400,7 +405,7 @@ class DiaryControllerTest {
         .andExpect(jsonPath("$[0].logCount").value(3))
         .andExpect(jsonPath("$[0].usualWeightG").value(150))
         .andExpect(jsonPath("$[0].lastMealType").value("LUNCH"))
-        .andExpect(jsonPath("$[0].lastConsumedAt").value("2026-08-01T12:30:00Z"))
+        .andExpect(jsonPath("$[0].lastConsumedAt").value(latestA.toString()))
         .andExpect(jsonPath("$[1].productId").value(productB.toString()))
         .andExpect(jsonPath("$[1].logCount").value(2))
         .andExpect(jsonPath("$[1].usualWeightG").value(250))
@@ -413,7 +418,8 @@ class DiaryControllerTest {
     Jwt owner = jwtForUser("00000000-0000-0000-0000-000000001102");
     when(foodCatalogClient.getProduct(eq(productId), eq("Bearer caller-token")))
         .thenReturn(product(productId, "Solo snack", "Brand", "90", "3"));
-    createEntry(owner, productId, "SNACK", "2026-08-01T15:00:00Z", "40");
+    Instant recent = Instant.now().minus(Duration.ofDays(3)).truncatedTo(ChronoUnit.SECONDS);
+    createEntry(owner, productId, "SNACK", recent.toString(), "40");
 
     mockMvc
         .perform(
@@ -431,9 +437,10 @@ class DiaryControllerTest {
     when(foodCatalogClient.getProduct(eq(productId), eq("Bearer caller-token")))
         .thenReturn(product(productId, "Shared name", "X", "100", "5"));
 
-    createEntry(other, productId, "LUNCH", "2026-07-21T12:00:00Z", "100");
-    createEntry(other, productId, "LUNCH", "2026-07-22T12:00:00Z", "100");
-    createEntry(owner, productId, "BREAKFAST", "2026-08-01T08:00:00Z", "50");
+    Instant base = Instant.now().minus(Duration.ofDays(14)).truncatedTo(ChronoUnit.SECONDS);
+    createEntry(other, productId, "LUNCH", base.toString(), "100");
+    createEntry(other, productId, "LUNCH", base.plus(Duration.ofDays(1)).toString(), "100");
+    createEntry(owner, productId, "BREAKFAST", base.plus(Duration.ofDays(10)).toString(), "50");
 
     mockMvc
         .perform(
@@ -450,8 +457,10 @@ class DiaryControllerTest {
     when(foodCatalogClient.getProduct(eq(submissionId), eq("Bearer caller-token")))
         .thenReturn(pendingProduct(submissionId, "Homemade soup", "Me"));
 
-    createSubmissionEntry(owner, submissionId, "LUNCH", "2026-07-21T12:00:00Z", "300");
-    createSubmissionEntry(owner, submissionId, "DINNER", "2026-08-01T18:00:00Z", "400");
+    Instant base = Instant.now().minus(Duration.ofDays(14)).truncatedTo(ChronoUnit.SECONDS);
+    createSubmissionEntry(owner, submissionId, "LUNCH", base.toString(), "300");
+    createSubmissionEntry(
+        owner, submissionId, "DINNER", base.plus(Duration.ofDays(10)).toString(), "400");
 
     mockMvc
         .perform(
@@ -469,12 +478,13 @@ class DiaryControllerTest {
   @Test
   void frequentProductsHonorsLimit() throws Exception {
     Jwt owner = jwtForUser("00000000-0000-0000-0000-000000001106");
+    Instant base = Instant.now().minus(Duration.ofDays(14)).truncatedTo(ChronoUnit.SECONDS);
     for (int i = 0; i < 3; i++) {
       UUID productId = UUID.randomUUID();
       when(foodCatalogClient.getProduct(eq(productId), eq("Bearer caller-token")))
           .thenReturn(product(productId, "Item " + i, "Brand", "100", "1"));
-      createEntry(owner, productId, "SNACK", "2026-07-2%dT10:00:00Z".formatted(i + 1), "100");
-      createEntry(owner, productId, "SNACK", "2026-08-0%dT10:00:00Z".formatted(i + 1), "100");
+      createEntry(owner, productId, "SNACK", base.plus(Duration.ofDays(i)).toString(), "100");
+      createEntry(owner, productId, "SNACK", base.plus(Duration.ofDays(10 + i)).toString(), "100");
     }
 
     mockMvc
