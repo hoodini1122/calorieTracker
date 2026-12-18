@@ -4,6 +4,9 @@ package com.nutritrack.app.health
 interface KeyValueStore {
     fun get(key: String): String?
     fun put(key: String, value: String?)
+
+    /** Removes every key of this store. Used when one user's local state is reset. */
+    fun clearAll()
 }
 
 /**
@@ -30,5 +33,40 @@ class ChangeTokenStore(private val store: KeyValueStore) {
         store.put(committedKey(type), null)
     }
 
+    /** Forgets every committed token in this store. */
+    fun clearAll() {
+        store.clearAll()
+    }
+
     private fun committedKey(type: HcType) = "token.committed.${type.name}"
+}
+
+/**
+ * One [ChangeTokenStore] per signed-in user. The user's id names the store, so a cursor committed for one user is
+ * never read for another. The id must be a plain identifier (the JWT `sub`); anything else is refused, and the refusal
+ * never echoes the id.
+ */
+class ChangeTokenRegistry(private val openStore: (fileName: String) -> KeyValueStore) {
+
+    fun forUser(sub: String?): ChangeTokenStore {
+        require(isValidSub(sub)) { "a valid user id is required" }
+        return ChangeTokenStore(openStore(fileFor(sub!!)))
+    }
+
+    /** Forgets every committed token of one user. Other users' stores are not opened. */
+    fun clearUser(sub: String?) {
+        forUser(sub).clearAll()
+    }
+
+    companion object {
+        /** Prefix of the per-user file. Pre-namespace installs used the bare name, which is discarded on upgrade. */
+        const val FILE_PREFIX = "health_connect_tokens_"
+        const val LEGACY_FILE = "health_connect_tokens"
+
+        private val SUB = Regex("^[A-Za-z0-9_-]{1,128}$")
+
+        fun isValidSub(sub: String?): Boolean = sub != null && SUB.matches(sub)
+
+        fun fileFor(sub: String): String = FILE_PREFIX + sub
+    }
 }

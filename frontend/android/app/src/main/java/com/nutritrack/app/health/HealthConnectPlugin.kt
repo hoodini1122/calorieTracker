@@ -1,5 +1,6 @@
 package com.nutritrack.app.health
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -59,7 +60,28 @@ import org.json.JSONObject
 class HealthConnectPlugin : Plugin() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val tokens by lazy { ChangeTokenStore(SharedPreferencesStore(context)) }
+
+    /** One committed-token store per signed-in user; the user's id is passed on every token call. */
+    private val tokenRegistry by lazy { ChangeTokenRegistry { file -> SharedPreferencesStore(context, file) } }
+
+    /** The signed-in user's id. A missing or malformed id is refused, so no call reads another user's cursor. */
+    private fun subArgument(call: PluginCall): String? {
+        val sub = call.getString("sub")
+        if (!ChangeTokenRegistry.isValidSub(sub)) {
+            call.reject("sub is required")
+            return null
+        }
+        return sub
+    }
+
+    /**
+     * Discards the pre-namespace token file on load. The owner of an unnamespaced cursor cannot be known, so it is not
+     * used for anyone. The next read backfills the window, and the server accepts that replay (record ids are
+     * idempotent).
+     */
+    override fun load() {
+        context.getSharedPreferences(ChangeTokenRegistry.LEGACY_FILE, Context.MODE_PRIVATE).edit().clear().apply()
+    }
 
     @PluginMethod
     fun getStatus(call: PluginCall) {
@@ -110,6 +132,7 @@ class HealthConnectPlugin : Plugin() {
     @PluginMethod
     fun readChanges(call: PluginCall) {
         val type = typeArgument(call) ?: return
+        val tokens = tokenRegistry.forUser(subArgument(call) ?: return)
         val fromToken = call.getString("fromToken")?.takeIf { it.isNotEmpty() }
         ifAvailable(call, fallback = { call.resolve(changesPage(backfillRequired = false)) }) { client ->
             val token = fromToken ?: tokens.committed(type)
@@ -206,12 +229,24 @@ class HealthConnectPlugin : Plugin() {
     @PluginMethod
     fun commit(call: PluginCall) {
         val type = typeArgument(call) ?: return
+        val sub = subArgument(call) ?: return
         val token = call.getString("token")
         if (token.isNullOrEmpty()) {
             call.reject("token is required")
             return
         }
-        tokens.commit(type, token)
+        tokenRegistry.forUser(sub).commit(type, token)
+        call.resolve()
+    }
+
+    /**
+     * Forgets every committed change token of one user on this device. Other users are untouched. Used by the local
+     * reset on account deletion.
+     */
+    @PluginMethod
+    fun clearChangeTokens(call: PluginCall) {
+        val sub = subArgument(call) ?: return
+        tokenRegistry.clearUser(sub)
         call.resolve()
     }
 
