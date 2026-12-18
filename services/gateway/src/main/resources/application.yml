@@ -61,6 +61,16 @@ spring:
                 - Path=/api-docs/nevo/**
               filters:
                 - RewritePath=/api-docs/nevo(?<segment>/?.*), /v3/api-docs$\{segment}
+            - id: health-service
+              uri: ${HEALTH_SERVICE_URL:http://localhost:8087}
+              predicates:
+                - Path=/api/health/**
+            - id: health-api-docs
+              uri: ${HEALTH_SERVICE_URL:http://localhost:8087}
+              predicates:
+                - Path=/api-docs/health/**
+              filters:
+                - RewritePath=/api-docs/health(?<segment>/?.*), /v3/api-docs$\{segment}
             # recommendation-service is Phase 6 — omit until RECO_SERVICE_URL is required
             # nutrient-enrichment-service is internal-only (no gateway route)
 
@@ -87,6 +97,8 @@ springdoc:
         url: /api-docs/diary
       - name: nevo-service
         url: /api-docs/nevo
+      - name: health-service
+        url: /api-docs/health
   api-docs:
     enabled: false
 
