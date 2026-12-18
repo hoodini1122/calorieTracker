@@ -403,6 +403,8 @@ describe('storage failure (R7)', () => {
       setErasedAt: async () => {},
       uploaded: async () => ({}),
       saveUploaded: async () => {},
+      deferred: async () => [],
+      saveDeferred: async () => {},
     }
     const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page([upsert('a')], 'T1', false)] }, store: broken })
 
@@ -763,7 +765,9 @@ describe('resync sweep (R9): removes only what this app uploaded and Health Conn
 
     expect(result.types.HEART_RATE).toMatchObject({ status: 'synced', swept: 1000, sweepDeferred: 200 })
     expect(sweeps(h)[0]!.body.staleIds).toHaveLength(1000)
-    expect(Object.keys(await h.store.uploaded('HEART_RATE'))).toHaveLength(200)
+    // The 200 deferred claims leave the uploaded map for the durable queue, which later passes drain.
+    expect(await h.store.deferred('HEART_RATE')).toHaveLength(200)
+    expect(Object.keys(await h.store.uploaded('HEART_RATE'))).toHaveLength(0)
   })
 
   it('entries older than the window are pruned on the pass, and the count is reported', async () => {
@@ -811,5 +815,110 @@ describe('uploaded-record soft cap', () => {
     expect(logged).toContain('5')
     expect(logged).not.toContain('secret-')
     warn.mockRestore()
+  })
+})
+
+describe('deferred removals queue: the sweep never strands a claim', () => {
+  const at = (ms: number) => new Date(ms).toISOString()
+  const rec = (id: string, startMs: number, lastModified: string): HcUpsert => ({
+    ...upsert(id),
+    start: at(startMs),
+    end: at(startMs + 60_000),
+    lastModified,
+  })
+  const expiredThenFresh = () => [expiredPage('EXP'), expiredPage('FRESH')]
+  const sweptIds = (h: Harness) => h.bodies.flatMap((b) => (b.body.staleIds ?? []).map((c) => c.id))
+  function reportNothing(h: Harness) {
+    h.deps.readRange = async () => ({ records: [], nextPageToken: null, done: true })
+  }
+  /** 'n' in-window uploaded records that Health Connect no longer reports. */
+  function inWindowUploads(n: number) {
+    const map: Record<string, { lastModified: string; start: string }> = {}
+    for (let i = 0; i < n; i++) {
+      const start = at(NOW - DAY - i * 1000)
+      map[`r${i}`] = { lastModified: start, start }
+    }
+    return map
+  }
+
+  it('1,200 claims across two passes: every row is swept, and the queue and the map end empty', async () => {
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: expiredThenFresh() } })
+    reportNothing(h)
+    await h.store.saveUploaded('HEART_RATE', inWindowUploads(1200))
+
+    const first = await runHealthSyncPass(h.deps)
+    expect(first.types.HEART_RATE).toMatchObject({ status: 'synced', swept: 1000 })
+    expect(await h.store.deferred('HEART_RATE')).toHaveLength(200)
+
+    h.setNow(NOW + 60 * 60 * 1000)
+    const second = await runHealthSyncPass(h.deps)
+    expect(second.types.HEART_RATE).toMatchObject({ status: 'synced', deferredSwept: 200, deferredPending: 0 })
+
+    expect(new Set(sweptIds(h)).size).toBe(1200)
+    expect(await h.store.deferred('HEART_RATE')).toEqual([])
+    expect(await h.store.uploaded('HEART_RATE')).toEqual({})
+  })
+
+  it('a queued claim survives a restart and is drained by the next process over the same durable store', async () => {
+    const backing = new Map<string, string>()
+    const first = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: expiredThenFresh() }, backing })
+    reportNothing(first)
+    await first.store.saveUploaded('HEART_RATE', inWindowUploads(1100))
+    await runHealthSyncPass(first.deps)
+    expect(await first.store.deferred('HEART_RATE')).toHaveLength(100)
+
+    const second = harness({ permissions: grantOnly('HEART_RATE'), backing })
+    second.setNow(NOW + 60 * 60 * 1000)
+    const result = await runHealthSyncPass(second.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ deferredSwept: 100, deferredPending: 0 })
+    expect(new Set(sweptIds(second)).size).toBe(100)
+  })
+
+  it('a queued id the record was re-created with (a newer stamp in Health Connect) is not sent as a removal', async () => {
+    const newer = new Date(NOW - 12 * 60 * 60 * 1000).toISOString()
+    const h = harness({
+      permissions: grantOnly('HEART_RATE'),
+      pages: { HEART_RATE: [page([rec('again', NOW - DAY, newer)], 'T1', false)] },
+    })
+    await h.store.saveDeferred('HEART_RATE', [{ id: 'again', lastModified: at(NOW - 5 * DAY) }])
+
+    await runHealthSyncPass(h.deps)
+
+    expect(sweptIds(h)).not.toContain('again')
+    expect(await h.store.deferred('HEART_RATE')).toEqual([])
+  })
+
+  it('a refused drain keeps every queued entry and does not fail the pass', async () => {
+    const h = harness({
+      permissions: grantOnly('HEART_RATE'),
+      pages: { HEART_RATE: [page([], null, false)] },
+      postStatus: (_t, body) => (body.staleIds ? 500 : 200),
+    })
+    const queued = Array.from({ length: 200 }, (_, i) => ({ id: `q${i}`, lastModified: at(NOW - 5 * DAY) }))
+    await h.store.saveDeferred('HEART_RATE', queued)
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'synced', deferredSwept: 0, deferredPending: 200 })
+    expect(await h.store.deferred('HEART_RATE')).toHaveLength(200)
+  })
+
+  it('after an erase, the next pass sends nothing: no upserts, no daily totals, no removals', async () => {
+    const h = harness({
+      permissions: grantOnly('STEPS'),
+      pages: { STEPS: [page([], null, false)] },
+      totals: [{ date: '2026-12-18', value: 8000 }],
+    })
+    // What the erase leaves behind: the erase time is now, and the uploaded map and queue are cleared.
+    await h.store.setErasedAt(NOW)
+    await h.store.saveUploaded('STEPS', {})
+    await h.store.saveDeferred('STEPS', [])
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(h.bodies).toEqual([])
+    expect(h.readDailyTotals).not.toHaveBeenCalled()
+    expect(result.types.STEPS).toMatchObject({ status: 'synced', dailyTotalDays: 0, deferredSwept: 0, deferredPending: 0 })
   })
 })

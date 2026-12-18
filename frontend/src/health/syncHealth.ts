@@ -94,6 +94,9 @@ export interface BatchBody {
 export type TypeOutcome =
   | {
       status: 'synced'
+      /** Deferred removals sent and accepted on this pass, and those still queued after it. */
+      deferredSwept?: number
+      deferredPending?: number
       batches: number
       records: number
       deletions: number
@@ -249,13 +252,38 @@ async function send(type: HcType, batch: SyncBatch, deps: SyncDeps): Promise<Out
   return { kind: 'failed', httpStatus }
 }
 
-/** Keeps the uploaded-record map in step with what the server accepted (uploads recorded, deletions dropped). */
+/** Keeps the uploaded-record map and the deferred queue in step with what the server accepted. */
 async function recordAccepted(type: HcType, batch: SyncBatch, store: PendingStore): Promise<void> {
   if (batch.upserts.length === 0 && batch.deletions.length === 0) return
   let map: UploadedMap = await store.uploaded(type)
   map = recordUploads(map, batch.upserts)
   map = removeEntries(map, batch.deletions)
   await store.saveUploaded(type, map)
+  // A queued removal for a record that is in Health Connect again (or was just deleted) is no longer ours to send.
+  const gone = new Set([...batch.upserts.map((u) => u.id), ...batch.deletions])
+  const queue = await store.deferred(type)
+  if (queue.some((c) => gone.has(c.id))) await store.saveDeferred(type, queue.filter((c) => !gone.has(c.id)))
+}
+
+/**
+ * Sends up to MAX_SWEEP_CLAIMS deferred removals, oldest first. A claim leaves the queue only when the server
+ * accepts its batch. A refused or failed batch keeps every entry and does not fail the pass: the claims are
+ * exact (id and lastModified), so sending them again is always safe.
+ */
+async function drainDeferred(type: HcType, deps: SyncDeps): Promise<{ swept: number; pending: number }> {
+  const queue = await deps.store.deferred(type)
+  const cap = deps.uploadedSoftCap ?? UPLOADED_SOFT_CAP
+  if (queue.length > cap) {
+    console.warn(`health sync: ${queue.length} deferred removals are queued, above the soft cap of ${cap}; none were dropped`)
+  }
+  if (queue.length === 0) return { swept: 0, pending: 0 }
+  const batch = queue.slice(0, MAX_SWEEP_CLAIMS)
+  const outcome = await send(type, { batchId: deps.newId(), upserts: [], deletions: [], staleIds: batch }, deps)
+  if (outcome.kind !== 'accepted') return { swept: 0, pending: queue.length }
+  const sent = new Set(batch.map((c) => c.id))
+  const remaining = (await deps.store.deferred(type)).filter((c) => !sent.has(c.id))
+  await deps.store.saveDeferred(type, remaining)
+  return { swept: batch.length, pending: remaining.length }
 }
 
 /**
@@ -398,11 +426,23 @@ async function incremental(type: HcType, deps: SyncDeps): Promise<Section> {
     if (!page.hasMore || page.nextToken === null) break
   }
 
+  // Drain deferred removals before the commit. Each claim is exact, so a claim for a row already gone is a no-op.
+  const drained = await drainDeferred(type, deps)
   // R4: every page of the pass was accepted; only now is the token committed.
   if (state.cursor !== null) await commitToken(type, state.cursor, deps)
   await deps.store.clear(type)
   await deps.store.setLastSuccessAt(type, deps.now())
-  return { kind: 'done', outcome: { status: 'synced', ...synced, pruned, uploadedCount } }
+  return {
+    kind: 'done',
+    outcome: {
+      status: 'synced',
+      ...synced,
+      pruned,
+      uploadedCount,
+      deferredSwept: drained.swept,
+      deferredPending: drained.pending,
+    },
+  }
 }
 
 /**
@@ -476,12 +516,19 @@ async function backfillStep(type: HcType, deps: SyncDeps): Promise<TypeOutcome> 
   const { pruned } = await pruneUploaded(type, deps)
   const stale = staleEntries(await deps.store.uploaded(type), backfill.fromIso, backfill.toIso, new Set(backfill.seen))
   const claims = stale.slice(0, MAX_SWEEP_CLAIMS)
-  const sweepDeferred = stale.length - claims.length
+  const deferredClaims = stale.slice(claims.length)
+  const sweepDeferred = deferredClaims.length
   if (claims.length > 0) {
     backfill.owed = [{ batchId: deps.newId(), upserts: [], deletions: [], staleIds: claims }]
     const swept = await flushOwed(type, backfill.owed, save, deps)
     if (!swept.ok) return toFailure(swept.outcome)
-    await deps.store.saveUploaded(type, removeEntries(await deps.store.uploaded(type), claims.map((c) => c.id)))
+  }
+  // The claims the server accepted leave the map. The rest move to the durable queue, which later passes drain.
+  if (deferredClaims.length > 0) {
+    await deps.store.saveDeferred(type, [...(await deps.store.deferred(type)), ...deferredClaims])
+  }
+  if (stale.length > 0) {
+    await deps.store.saveUploaded(type, removeEntries(await deps.store.uploaded(type), stale.map((c) => c.id)))
   }
 
   // Every page is accepted. Commit the token that was fixed when the backfill started.
