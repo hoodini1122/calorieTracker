@@ -31,5 +31,12 @@ public class RefreshTokenStore {
     tokens.remove(token);
   }
 
+  /** Account deletion: removes every refresh token of the user. Returns how many were removed. */
+  public int revokeAllForUser(UUID userId) {
+    int before = tokens.size();
+    tokens.values().removeIf(stored -> stored.userId().equals(userId));
+    return before - tokens.size();
+  }
+
   public record StoredRefreshToken(UUID userId, String email, String role, Instant expiresAt) {}
 }

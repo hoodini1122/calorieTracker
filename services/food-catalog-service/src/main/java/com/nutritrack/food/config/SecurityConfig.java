@@ -34,6 +34,9 @@ public class SecurityConfig {
                         "/swagger-ui/**",
                         "/swagger-ui.html")
                     .permitAll()
+                    // Internal calls authenticate with X-Internal-Api-Key in the controller, not with a JWT.
+                    .requestMatchers("/internal/**")
+                    .permitAll()
                     .requestMatchers("/api/admin/**")
                     .hasRole("ADMIN")
                     .requestMatchers("/api/products/**", "/api/nutrients/**")
