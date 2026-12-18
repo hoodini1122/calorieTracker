@@ -67,3 +67,30 @@ describe('vitals detail', () => {
     expect(screen.queryByLabelText('No data')).not.toBeInTheDocument()
   })
 })
+
+describe('in a browser (not_native)', () => {
+  beforeEach(() => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'not_native', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(Object.fromEntries(hc.HC_TYPES.map((t) => [t, 'DENIED'])) as hc.HcPermissions)
+  })
+
+  it('sleep detail lists the server-synced nights', async () => {
+    vi.mocked(client.fetchSleep).mockResolvedValue([
+      { id: 1, hcRecordId: 'x', startTime: '', endTime: '', localDate: '2026-12-18', durationMinutes: 430, dataOrigin: 'x', title: null, deepMinutes: null, remMinutes: null, lightMinutes: null, awakeMinutes: null },
+    ])
+    renderIn(<SleepDetailPage />)
+
+    expect(await screen.findByText('430 min')).toBeInTheDocument()
+    expect(screen.queryByText('Health data is available in the NutriTrack Android app.')).not.toBeInTheDocument()
+  })
+
+  it('vitals show the server-synced latest readings', async () => {
+    vi.mocked(client.fetchLatestVitals).mockResolvedValue([
+      { recordType: 'RESTING_HEART_RATE', time: '', value: 58, value2: null, subtype: null, location: null, dataOrigin: 'x' },
+    ])
+    renderIn(<VitalsDetailPage />)
+
+    expect(await screen.findByText('58 bpm')).toBeInTheDocument()
+    expect(screen.queryByText(/Not shared/)).not.toBeInTheDocument()
+  })
+})

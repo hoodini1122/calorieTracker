@@ -57,6 +57,36 @@ describe('Trends', () => {
     expect(metrics).not.toContain('STEPS')
   })
 
+  it('in a browser (not_native) every trend reads the server-synced data and charts it', async () => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'not_native', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(Object.fromEntries(hc.HC_TYPES.map((t) => [t, 'DENIED'])) as hc.HcPermissions)
+    const today = new Date().toLocaleDateString('en-CA')
+    vi.mocked(client.fetchHealthDaily).mockImplementation(async ({ metrics }) => ({
+      from: today,
+      to: today,
+      days: [{ date: today, metrics: { [metrics[0]]: { sum: 5000, min: 0, max: 0, avg: 0, count: 1 } } }],
+    }))
+    vi.mocked(client.fetchVitals).mockResolvedValue([{ localDate: today, startTime: new Date().toISOString(), endTime: new Date().toISOString(), value: 58, value2: null, subtype: null, location: null, dataOrigin: 'x' }] as never)
+    renderPage()
+
+    expect(await screen.findByRole('img', { name: /^Steps,/ })).toBeInTheDocument()
+    expect(await screen.findByRole('img', { name: /^Sleep,/ })).toBeInTheDocument()
+    expect(await screen.findByRole('img', { name: /^Resting heart rate,/ })).toBeInTheDocument()
+    expect(screen.queryByText('Health data is available in the NutriTrack Android app.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Not shared/)).not.toBeInTheDocument()
+    const metrics = vi.mocked(client.fetchHealthDaily).mock.calls.flatMap(([input]) => input.metrics)
+    expect(metrics).toEqual(expect.arrayContaining(['STEPS', 'SLEEP_MIN']))
+  })
+
+  it('on a phone without Health Connect the degraded copy stays and nothing is fetched', async () => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'unsupported', backgroundReadSupported: false })
+    renderPage()
+
+    expect(await screen.findAllByText('Health Connect is not available on this phone.')).toHaveLength(3)
+    expect(client.fetchHealthDaily).not.toHaveBeenCalled()
+    expect(client.fetchVitals).not.toHaveBeenCalled()
+  })
+
   it('no data in a window renders the empty dash, never a zero', async () => {
     renderPage()
     expect(await screen.findAllByText('No data for this period.')).not.toHaveLength(0)
