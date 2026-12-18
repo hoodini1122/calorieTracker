@@ -46,6 +46,9 @@ export interface PendingStore {
   clear(type: HcType): Promise<void>
   lastSuccessAt(type: HcType): Promise<number | null>
   setLastSuccessAt(type: HcType, ms: number): Promise<void>
+  /** The device's last successful erase, in ms, or null. Device-wide, not per type. */
+  erasedAt(): Promise<number | null>
+  setErasedAt(ms: number): Promise<void>
 }
 
 /**
@@ -84,6 +87,12 @@ export class MapBackedStore implements PendingStore {
   async setLastSuccessAt(type: HcType, ms: number) {
     this.put(`${type}:success`, ms)
   }
+  async erasedAt() {
+    return this.get<number>('erasedAt')
+  }
+  async setErasedAt(ms: number) {
+    this.put('erasedAt', ms)
+  }
 }
 
 /**
@@ -121,5 +130,11 @@ export class IndexedDbPendingStore implements PendingStore {
   }
   async setLastSuccessAt(type: HcType, ms: number) {
     await this.write(`${type}:success`, ms)
+  }
+  async erasedAt() {
+    return this.read<number>('erasedAt')
+  }
+  async setErasedAt(ms: number) {
+    await this.write('erasedAt', ms)
   }
 }
