@@ -9,6 +9,7 @@ const nativeMock = {
   readRange: vi.fn(),
   readDailyTotals: vi.fn(),
   commit: vi.fn(),
+  clearChangeTokens: vi.fn(),
   openHealthConnectSettings: vi.fn(),
   openPlayStoreForProvider: vi.fn(),
 }
@@ -50,7 +51,7 @@ describe('healthConnect facade', () => {
 
     it('readChanges resolves an empty page with no token', async () => {
       const hc = await import('./healthConnect')
-      await expect(hc.readChanges('STEPS')).resolves.toEqual({
+      await expect(hc.readChanges('STEPS', 'user-1')).resolves.toEqual({
         upserts: [],
         deletions: [],
         nextToken: null,
@@ -81,7 +82,7 @@ describe('healthConnect facade', () => {
 
     it('commit and settings openers do nothing', async () => {
       const hc = await import('./healthConnect')
-      await expect(hc.commit('STEPS', 'tok')).resolves.toBeUndefined()
+      await expect(hc.commit('STEPS', 'tok', 'user-1')).resolves.toBeUndefined()
       await hc.openHealthConnectSettings()
       await hc.openPlayStoreForProvider()
       expect(nativeMock.commit).not.toHaveBeenCalled()
@@ -130,10 +131,18 @@ describe('healthConnect facade', () => {
         backfillRequired: false,
       })
       const hc = await import('./healthConnect')
-      await hc.readChanges('SLEEP_SESSION', 'cursor-1')
-      expect(nativeMock.readChanges).toHaveBeenLastCalledWith({ type: 'SLEEP_SESSION', fromToken: 'cursor-1' })
-      await hc.readChanges('SLEEP_SESSION')
-      expect(nativeMock.readChanges).toHaveBeenLastCalledWith({ type: 'SLEEP_SESSION', fromToken: undefined })
+      await hc.readChanges('SLEEP_SESSION', 'user-1', 'cursor-1')
+      expect(nativeMock.readChanges).toHaveBeenLastCalledWith({ type: 'SLEEP_SESSION', fromToken: 'cursor-1', sub: 'user-1' })
+      await hc.readChanges('SLEEP_SESSION', 'user-1')
+      expect(nativeMock.readChanges).toHaveBeenLastCalledWith({ type: 'SLEEP_SESSION', fromToken: undefined, sub: 'user-1' })
+    })
+
+    it('every token call names the user, and clearing one user sends only that user id', async () => {
+      const hc = await import('./healthConnect')
+      await hc.commit('STEPS', 'tok', 'user-2')
+      expect(nativeMock.commit).toHaveBeenLastCalledWith({ type: 'STEPS', token: 'tok', sub: 'user-2' })
+      await hc.clearChangeTokens('user-2')
+      expect(nativeMock.clearChangeTokens).toHaveBeenLastCalledWith({ sub: 'user-2' })
     })
   })
 })

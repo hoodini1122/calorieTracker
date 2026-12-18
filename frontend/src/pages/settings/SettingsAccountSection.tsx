@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { fetchMe } from '../../api/client'
 import { clearTokens } from '../../auth/tokenStorage'
+import { stopHealthSyncForSignOut } from '../../health/healthSyncRuntime'
 import { SettingsSectionShell } from './SettingsSectionShell'
 
 export default function SettingsAccountSection() {
@@ -12,9 +13,12 @@ export default function SettingsAccountSection() {
   })
 
   function logout() {
-    void clearTokens().then(() => {
-      navigate('/', { replace: true })
-    })
+    // Stop the running health pass before the token goes; the user's namespace stays for a later sign-in.
+    void stopHealthSyncForSignOut()
+      .then(() => clearTokens())
+      .then(() => {
+        navigate('/', { replace: true })
+      })
   }
 
   return (
