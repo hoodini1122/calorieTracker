@@ -1,17 +1,21 @@
 package com.nutritrack.health.persistence;
 
 import com.nutritrack.health.domain.HealthRecordType;
+import com.nutritrack.health.web.SyncBatchRequest.StaleItem;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -42,6 +46,53 @@ public class HcRecordRepository {
         });
   }
 
+  /**
+   * The one statement that resolves resync claims. Public so the plan test can EXPLAIN the same text. The
+   * join matches on the claimed id and lastModified together; the = ANY predicate on hc_record_id lets the
+   * unique (user_id, hc_record_id) index serve the lookup. It does NOT filter by record type: the caller
+   * (SyncService, deletion block) is the single home of the record-type guard. See that comment.
+   */
+  public static final String CLAIMS_SQL =
+      """
+      SELECT DISTINCT r.hc_record_id
+      FROM hc_record r
+      JOIN unnest(?::text[], ?::timestamptz[]) AS c(id, stamp)
+        ON r.hc_record_id = c.id AND r.last_modified = c.stamp
+      WHERE r.user_id = ?
+        AND r.hc_record_id = ANY(?::text[])
+      """;
+
+  /**
+   * The claimed ids whose stored row still has the lastModified the claim names. Exact match on user, type,
+   * id and lastModified: a row another device has since written (a different lastModified) never matches.
+   * One statement for the whole claim set, in the caller's transaction and on its connection.
+   */
+  public List<String> findIdsMatchingClaims(UUID userId, List<StaleItem> claims) {
+    if (claims.isEmpty()) {
+      return List.of();
+    }
+    String[] ids = claims.stream().map(StaleItem::id).toArray(String[]::new);
+    Timestamp[] stamps =
+        claims.stream().map(claim -> Timestamp.from(claim.lastModified())).toArray(Timestamp[]::new);
+    return jdbcTemplate.execute(
+        (ConnectionCallback<List<String>>)
+            con -> {
+              try (PreparedStatement ps = con.prepareStatement(CLAIMS_SQL)) {
+                ps.setArray(1, con.createArrayOf("text", ids));
+                ps.setArray(2, con.createArrayOf("timestamptz", stamps));
+                ps.setObject(3, userId);
+                ps.setArray(4, con.createArrayOf("text", ids));
+                List<String> matched = new ArrayList<>();
+                try (ResultSet rs = ps.executeQuery()) {
+                  while (rs.next()) {
+                    matched.add(rs.getString(1));
+                  }
+                }
+                return matched;
+              }
+            });
+  }
+
   public Map<String, ExistingRecord> findExistingByRecordIds(UUID userId, List<String> recordIds) {
     if (recordIds.isEmpty()) {
       return Map.of();
@@ -49,7 +100,7 @@ public class HcRecordRepository {
     return jdbcClient
         .sql(
             """
-            SELECT id, hc_record_id, record_type, start_time, end_time, local_date
+            SELECT id, hc_record_id, record_type, start_time, end_time, start_offset_sec, local_date
             FROM hc_record
             WHERE user_id = :userId
               AND hc_record_id IN (:recordIds)
@@ -64,6 +115,7 @@ public class HcRecordRepository {
                     HealthRecordType.valueOf(rs.getString("record_type")),
                     rs.getTimestamp("start_time").toInstant(),
                     rs.getTimestamp("end_time").toInstant(),
+                    rs.getObject("start_offset_sec", Integer.class),
                     rs.getDate("local_date").toLocalDate()))
         .list()
         .stream()
@@ -280,6 +332,7 @@ public class HcRecordRepository {
       HealthRecordType recordType,
       Instant startTime,
       Instant endTime,
+      Integer startOffsetSec,
       LocalDate localDate) {}
 
   public record RecordToUpsert(
