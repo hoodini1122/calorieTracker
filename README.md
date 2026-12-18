@@ -83,6 +83,7 @@ docker compose --profile full up --build
 - **Railway** (full stack): `docs/railway-deploy.md`, plus per-phase notes
   (`docs/railway-phase1.md` … `railway-phase4.md`, `railway-nevo.md`,
   `railway-enrichment.md`, `railway-libretranslate.md`).
+- **Health data privacy policy** (text for the Play listing and the in-app link): `docs/privacy-policy.md`.
 - **Kubernetes** (Rancher/other): `docs/rancher-deployment.md`, manifests in `k8s/`.
 - **Android / Play Store**: `docs/android-play-store.md`, `docs/compile-frontend-to-app.md`.
 - **Google OAuth**: `docs/google-oauth-setup.md`.
