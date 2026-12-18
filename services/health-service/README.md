@@ -54,3 +54,12 @@ starting the stack.
   server trusts only to order one device's readings: a clock running fast cannot pin a value, and a
   clock set backward delays corrections by the size of the jump, after which the next sync's
   re-read takes over.
+
+## Resync sweep (`staleIds`)
+
+A resync batch may carry `staleIds`: records this app uploaded earlier, each with the `lastModified` it sent.
+A claim removes its row only when the stored `lastModified` still equals the claimed one, and only for the
+user who sent it, so a row another device has since rewritten survives. A resync removes only records this app
+uploaded earlier that Health Connect no longer reports, never a blind range. The client sends the sweep last,
+after every page is accepted and before it commits, so a partial resync removes nothing. v1 targets one device
+per user; a second device is not supported.

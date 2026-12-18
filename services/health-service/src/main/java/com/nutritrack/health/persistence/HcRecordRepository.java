@@ -1,12 +1,14 @@
 package com.nutritrack.health.persistence;
 
 import com.nutritrack.health.domain.HealthRecordType;
+import com.nutritrack.health.web.SyncBatchRequest.StaleItem;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -40,6 +42,34 @@ public class HcRecordRepository {
           ps.execute();
           return null;
         });
+  }
+
+  /**
+   * The claimed ids whose stored row still has the lastModified the claim names. Exact match on user, type,
+   * id and lastModified: a row another device has since written (a different lastModified) never matches.
+   */
+  public List<String> findIdsMatchingClaims(UUID userId, HealthRecordType type, List<StaleItem> claims) {
+    List<String> matched = new ArrayList<>();
+    for (StaleItem claim : claims) {
+      matched.addAll(
+          jdbcClient
+              .sql(
+                  """
+                  SELECT hc_record_id
+                  FROM hc_record
+                  WHERE user_id = :userId
+                    AND record_type = :type
+                    AND hc_record_id = :id
+                    AND last_modified = :lastModified
+                  """)
+              .param("userId", userId)
+              .param("type", type.name())
+              .param("id", claim.id())
+              .param("lastModified", Timestamp.from(claim.lastModified()))
+              .query(String.class)
+              .list());
+    }
+    return matched;
   }
 
   public Map<String, ExistingRecord> findExistingByRecordIds(UUID userId, List<String> recordIds) {
