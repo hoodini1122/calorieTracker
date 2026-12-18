@@ -9,6 +9,7 @@ const storeMock = vi.hoisted(() => ({
   clearLastSuccess: vi.fn(async () => {}),
   erasedAt: vi.fn(async () => null),
   setErasedAt: vi.fn(async (_ms: number) => {}),
+  saveUploaded: vi.fn(async () => {}),
 }))
 
 vi.mock('./pendingStore', async (importOriginal) => {
@@ -123,5 +124,13 @@ describe('the fence: an in-flight pass settles before the erase touches anything
     const settledAt = vi.mocked(sync.waitForInFlightPass).mock.invocationCallOrder[0]!
     const deletedAt = vi.mocked(api.deleteHealthData).mock.invocationCallOrder[0]!
     expect(settledAt).toBeLessThan(deletedAt)
+  })
+})
+
+describe('erase forgets what this app uploaded', () => {
+  it('clears the uploaded-record map for every type, so a later sweep names nothing from before the erase', async () => {
+    await eraseHealthData()
+    expect(storeMock.saveUploaded).toHaveBeenCalledTimes(hc.HC_TYPES.length)
+    for (const [, map] of storeMock.saveUploaded.mock.calls) expect(map).toEqual({})
   })
 })

@@ -96,8 +96,9 @@ token is valid:
 - The client sends them in the batch (`frontend/src/health/syncHealth.ts`, `batchesForChanges`).
 - The server deletes the matching rows (`services/health-service` `SyncService.java`, lines 246–272).
 
-When the token expires, the backfill re-reads records but sends no deletions, so a record deleted during that
-gap stays on the server. Daily totals are the other exception: they are re-sent for a 30-day window, so a total
+When the token expires, a resync (backfill) reconciles the window: it removes only records this app uploaded earlier
+that Health Connect no longer reports, each named with the `lastModified` it uploaded, so a record deleted during the gap
+is removed. It never removes a blind range. v1 assumes one device per user; a second device is not supported. Daily totals are the other exception: they are re-sent for a 30-day window, so a total
 edited or deleted inside that window is corrected, but an older total is not. Erase is the user's way to clear
 everything, and it is device-local: a reinstall or a second phone can bring recent data back.
 

@@ -113,6 +113,7 @@ export async function eraseHealthData(): Promise<void> {
     for (const type of hc.HC_TYPES) {
       await store.clear(type)
       await store.clearLastSuccess(type)
+      await store.saveUploaded(type, {})
     }
   } finally {
     erasing = false

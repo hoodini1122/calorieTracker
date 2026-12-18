@@ -401,6 +401,8 @@ describe('storage failure (R7)', () => {
       clearLastSuccess: async () => {},
       erasedAt: async () => null,
       setErasedAt: async () => {},
+      uploaded: async () => ({}),
+      saveUploaded: async () => {},
     }
     const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page([upsert('a')], 'T1', false)] }, store: broken })
 
@@ -649,5 +651,140 @@ describe('erase floor: a backfill never re-reads what was erased (R9)', () => {
     await runHealthSyncPass(after.deps)
 
     expect(sentIds(after)).toEqual(['post'])
+  })
+})
+
+describe('resync sweep (R9): removes only what this app uploaded and Health Connect no longer reports', () => {
+  const at = (ms: number) => new Date(ms).toISOString()
+  const rec = (id: string, startMs: number, lastModified: string = at(startMs)): HcUpsert => ({
+    ...upsert(id),
+    start: at(startMs),
+    end: at(startMs + 60_000),
+    lastModified,
+  })
+  const expiredThenFresh = () => [expiredPage('EXP'), expiredPage('FRESH')]
+  const bodiesOf = (h: Harness) => h.bodies.map((b) => b.body)
+  const sweeps = (h: Harness) => h.bodies.filter((b) => b.body.staleIds !== undefined)
+
+  /** A Health Connect stand-in: the window returns the reported records that start inside it. */
+  function reportsOnly(h: Harness, reported: HcUpsert[]) {
+    h.deps.readRange = async ({ fromIso, toIso }) => ({
+      records: reported.filter((r) => Date.parse(r.start) >= Date.parse(fromIso) && Date.parse(r.start) <= Date.parse(toIso)),
+      nextPageToken: null,
+      done: true,
+    })
+  }
+
+  it('a record this app uploaded that the window no longer reports is removed, after the pages and before the commit', async () => {
+    const L0 = at(NOW - 5 * DAY)
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: expiredThenFresh() } })
+    reportsOnly(h, [rec('kept', NOW - DAY)])
+    await h.store.saveUploaded('HEART_RATE', {
+      gone: { lastModified: L0, start: at(NOW - 5 * DAY) },
+      kept: { lastModified: at(NOW - DAY), start: at(NOW - DAY) },
+    })
+
+    const result = await runHealthSyncPass(h.deps)
+
+    const bodies = bodiesOf(h)
+    const sweepAt = bodies.findIndex((b) => b.staleIds !== undefined)
+    expect(bodies[sweepAt]!.staleIds).toEqual([{ id: 'gone', lastModified: L0 }])
+    expect(bodies.slice(0, sweepAt).some((b) => b.upserts.some((u) => u.id === 'kept'))).toBe(true)
+    expect(h.commits).toEqual([{ type: 'HEART_RATE', token: 'FRESH' }])
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'synced', swept: 1, sweepDeferred: 0 })
+    expect(Object.keys(await h.store.uploaded('HEART_RATE'))).toEqual(['kept'])
+  })
+
+  it('an uploaded record outside the window is untouched, even when the window does not report it', async () => {
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: expiredThenFresh() } })
+    reportsOnly(h, [])
+    await h.store.setLastSuccessAt('HEART_RATE', NOW - DAY) // the window starts two days back
+    await h.store.saveUploaded('HEART_RATE', { older: { lastModified: at(NOW - 10 * DAY), start: at(NOW - 10 * DAY) } })
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(sweeps(h)).toHaveLength(0)
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'synced', swept: 0 })
+    expect(Object.keys(await h.store.uploaded('HEART_RATE'))).toEqual(['older'])
+  })
+
+  it('a resync that fails after page one removes nothing and commits nothing; the next run completes it', async () => {
+    const L0 = at(NOW - 5 * DAY)
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: expiredThenFresh() } })
+    let calls = 0
+    h.deps.readRange = async () => {
+      calls += 1
+      if (calls === 1) return { records: [rec('kept', NOW - DAY)], nextPageToken: 'p2', done: false }
+      if (calls === 2) throw new Error('network')
+      return { records: [rec('kept', NOW - DAY)], nextPageToken: null, done: true }
+    }
+    await h.store.saveUploaded('HEART_RATE', { gone: { lastModified: L0, start: at(NOW - 5 * DAY) } })
+
+    const first = await runHealthSyncPass(h.deps)
+    expect(first.types.HEART_RATE).toMatchObject({ status: 'failed' })
+    expect(sweeps(h)).toHaveLength(0)
+    expect(h.commits).toEqual([])
+    expect(Object.keys(await h.store.uploaded('HEART_RATE'))).toContain('gone')
+
+    h.setNow(NOW + 60 * 60 * 1000)
+    const second = await runHealthSyncPass(h.deps)
+    expect(second.types.HEART_RATE).toMatchObject({ status: 'synced', swept: 1 })
+    expect(sweeps(h).map((b) => b.body.staleIds)).toEqual([[{ id: 'gone', lastModified: L0 }]])
+    expect(h.commits).toEqual([{ type: 'HEART_RATE', token: 'FRESH' }])
+  })
+
+  it('a sweep batch the server refuses commits nothing and leaves the record in place', async () => {
+    const h = harness({
+      permissions: grantOnly('HEART_RATE'),
+      pages: { HEART_RATE: expiredThenFresh() },
+      postStatus: (_t, body) => (body.staleIds ? 500 : 200),
+    })
+    reportsOnly(h, [rec('kept', NOW - DAY)])
+    await h.store.saveUploaded('HEART_RATE', { gone: { lastModified: at(NOW - 5 * DAY), start: at(NOW - 5 * DAY) } })
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'failed' })
+    expect(h.commits).toEqual([])
+    expect(Object.keys(await h.store.uploaded('HEART_RATE'))).toContain('gone')
+  })
+
+  it('caps one sweep at 1000 claims; the rest are kept and reported as deferred', async () => {
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: expiredThenFresh() } })
+    reportsOnly(h, [])
+    const map: Record<string, { lastModified: string; start: string }> = {}
+    for (let i = 0; i < 1200; i++) {
+      const start = at(NOW - DAY - i * 1000)
+      map[`r${i}`] = { lastModified: start, start }
+    }
+    await h.store.saveUploaded('HEART_RATE', map)
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'synced', swept: 1000, sweepDeferred: 200 })
+    expect(sweeps(h)[0]!.body.staleIds).toHaveLength(1000)
+    expect(Object.keys(await h.store.uploaded('HEART_RATE'))).toHaveLength(200)
+  })
+
+  it('entries older than the window are pruned on the pass, and the count is reported', async () => {
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page([], null, false)] } })
+    await h.store.saveUploaded('HEART_RATE', { ancient: { lastModified: at(NOW - 40 * DAY), start: at(NOW - 40 * DAY) } })
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'synced', pruned: 1 })
+    expect(await h.store.uploaded('HEART_RATE')).toEqual({})
+  })
+
+  it('an accepted deletion drops the record from the uploaded map, so it is never swept as ours', async () => {
+    const h = harness({
+      permissions: grantOnly('HEART_RATE'),
+      pages: { HEART_RATE: [{ upserts: [], deletions: ['gone'], nextToken: 'T1', hasMore: false, tokenExpired: false, backfillRequired: false }] },
+    })
+    await h.store.saveUploaded('HEART_RATE', { gone: { lastModified: at(NOW - DAY), start: at(NOW - DAY) } })
+
+    await runHealthSyncPass(h.deps)
+
+    expect(await h.store.uploaded('HEART_RATE')).toEqual({})
   })
 })

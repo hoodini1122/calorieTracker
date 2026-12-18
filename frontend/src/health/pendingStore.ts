@@ -1,5 +1,6 @@
 import type { HcType } from '../platform/healthConnect'
 import type { SyncBatch } from './syncHealth'
+import type { UploadedMap } from './uploadedRecords'
 import { STATE_STORE, withStore } from './healthDb'
 
 export { StorageUnavailable } from './healthDb'
@@ -26,6 +27,8 @@ export interface BackfillState {
   pagesDone: number
   /** Batches of the current page that are not yet accepted, in order. */
   owed: SyncBatch[]
+  /** Ids Health Connect reported for the window so far (the resync sweep removes uploaded ids it did not see). */
+  seen: string[]
 }
 
 export interface PendingState {
@@ -47,6 +50,9 @@ export interface PendingStore {
   lastSuccessAt(type: HcType): Promise<number | null>
   setLastSuccessAt(type: HcType, ms: number): Promise<void>
   clearLastSuccess(type: HcType): Promise<void>
+  /** Records this app uploaded for the type, with the lastModified it sent. */
+  uploaded(type: HcType): Promise<UploadedMap>
+  saveUploaded(type: HcType, map: UploadedMap): Promise<void>
   /** The device's last successful erase, in ms, or null. Device-wide, not per type. */
   erasedAt(): Promise<number | null>
   setErasedAt(ms: number): Promise<void>
@@ -84,6 +90,12 @@ export class MapBackedStore implements PendingStore {
   }
   async lastSuccessAt(type: HcType) {
     return this.get<number>(`${type}:success`)
+  }
+  async uploaded(type: HcType) {
+    return this.get<UploadedMap>(`${type}:uploaded`) ?? {}
+  }
+  async saveUploaded(type: HcType, map: UploadedMap) {
+    this.put(`${type}:uploaded`, map)
   }
   async erasedAt() {
     return this.get<number>('erasedAt')
@@ -131,6 +143,12 @@ export class IndexedDbPendingStore implements PendingStore {
   }
   async lastSuccessAt(type: HcType) {
     return this.read<number>(`${type}:success`)
+  }
+  async uploaded(type: HcType) {
+    return (await this.read<UploadedMap>(`${type}:uploaded`)) ?? {}
+  }
+  async saveUploaded(type: HcType, map: UploadedMap) {
+    await this.write(`${type}:uploaded`, map)
   }
   async erasedAt() {
     return this.read<number>('erasedAt')
