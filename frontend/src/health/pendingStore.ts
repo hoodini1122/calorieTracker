@@ -43,6 +43,54 @@ export function emptyPending(): PendingState {
   return { batches: [], cursor: null, passOpen: false, backfill: null }
 }
 
+/**
+ * Every durable health key belongs to one user: `${sub}|${suffix}`. The separator is not a character a type name
+ * or a Google id contains, so a namespace is a clean prefix. A namespace is never read by another user's key.
+ */
+const SEP = '|'
+/** Set once the legacy (unnamespaced) keys have been migrated. Its own key, so it is not in any user's namespace. */
+export const NAMESPACE_MARKER = 'meta:namespaced'
+const SUB_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
+
+/** Refuses a user id that is not a plain token. The error never echoes the id. */
+export function assertSub(sub: string): void {
+  if (!SUB_PATTERN.test(sub)) throw new Error('health state requires a valid user id')
+}
+
+export function namespaceKey(sub: string, suffix: string): string {
+  return `${sub}${SEP}${suffix}`
+}
+
+/** A key that predates namespacing: no separator, and not the marker. */
+export function isLegacyKey(key: string): boolean {
+  return key !== NAMESPACE_MARKER && !key.includes(SEP)
+}
+
+export interface MigrationPlan {
+  /** Legacy keys to remove. Owed batches, tokens and uploaded maps are discarded; see migrateLegacyState. */
+  remove: string[]
+  /** The device's legacy erase floor, to be recorded for the user who is signed in, or null. */
+  erasedAtFor: number | null
+}
+
+/**
+ * Plans the one-time migration. Discarded: owed batches, last-success times, uploaded maps and the deferred queue,
+ * because their owner cannot be known and a replay under the wrong user would be a data leak. The cost is one
+ * backfill, which the server accepts again because record ids are idempotent. Kept: the legacy erase floor, which
+ * is recorded for the signed-in user. Attributing a floor to the wrong user only blocks older records, never leaks.
+ */
+export function planMigration(keys: string[], values: unknown[], sub: string): MigrationPlan {
+  const remove: string[] = []
+  let legacyErasedAt: number | null = null
+  keys.forEach((key, index) => {
+    if (!isLegacyKey(key)) return
+    if (key === 'erasedAt' && typeof values[index] === 'number') legacyErasedAt = values[index] as number
+    remove.push(key)
+  })
+  const alreadyHasFloor = keys.includes(namespaceKey(sub, 'erasedAt'))
+  return { remove, erasedAtFor: alreadyHasFloor ? null : legacyErasedAt }
+}
+
 export interface PendingStore {
   load(type: HcType): Promise<PendingState | null>
   save(type: HcType, state: PendingState): Promise<void>
@@ -59,9 +107,11 @@ export interface PendingStore {
    */
   deferred(type: HcType): Promise<StaleClaim[]>
   saveDeferred(type: HcType, claims: StaleClaim[]): Promise<void>
-  /** The device's last successful erase, in ms, or null. Device-wide, not per type. */
+  /** The user's last successful erase, in ms, or null. Per user, so another user's erase does not affect it. */
   erasedAt(): Promise<number | null>
   setErasedAt(ms: number): Promise<void>
+  /** Removes every key of this user's namespace and no other user's. */
+  clearNamespace(): Promise<void>
 }
 
 /**
@@ -70,18 +120,26 @@ export interface PendingStore {
  */
 export class MapBackedStore implements PendingStore {
   private readonly backing: Map<string, string>
+  private readonly sub: string
 
-  constructor(backing: Map<string, string> = new Map()) {
+  constructor(sub: string, backing: Map<string, string> = new Map()) {
+    assertSub(sub)
+    this.sub = sub
     this.backing = backing
   }
 
-  private put(key: string, value: unknown | null) {
+  private key(suffix: string) {
+    return namespaceKey(this.sub, suffix)
+  }
+
+  private put(suffix: string, value: unknown | null) {
+    const key = this.key(suffix)
     if (value === null) this.backing.delete(key)
     else this.backing.set(key, JSON.stringify(value))
   }
 
-  private get<T>(key: string): T | null {
-    const raw = this.backing.get(key)
+  private get<T>(suffix: string): T | null {
+    const raw = this.backing.get(this.key(suffix))
     return raw === undefined ? null : (JSON.parse(raw) as T)
   }
 
@@ -121,25 +179,60 @@ export class MapBackedStore implements PendingStore {
   async clearLastSuccess(type: HcType) {
     this.put(`${type}:success`, null)
   }
+  async clearNamespace() {
+    const prefix = `${this.sub}${SEP}`
+    for (const key of [...this.backing.keys()]) {
+      if (key.startsWith(prefix)) this.backing.delete(key)
+    }
+  }
 }
 
 /**
- * IndexedDB-backed durable store, in the health database (healthDb.ts). If IndexedDB is missing or cannot
- * be opened, every call rejects with StorageUnavailable: nothing falls back to memory, because a token
- * committed on the strength of state that was never saved would be a silent loss.
+ * Applies the migration to a map-backed store. Idempotent: once the marker is present it does nothing.
+ * The IndexedDB version below applies the same plan in one transaction.
+ */
+export function migrateMapBacking(backing: Map<string, string>, sub: string): void {
+  assertSub(sub)
+  if (backing.has(NAMESPACE_MARKER)) return
+  const keys = [...backing.keys()]
+  const values = keys.map((key) => {
+    const raw = backing.get(key)
+    return raw === undefined ? null : JSON.parse(raw)
+  })
+  const plan = planMigration(keys, values, sub)
+  for (const key of plan.remove) backing.delete(key)
+  if (plan.erasedAtFor !== null) backing.set(namespaceKey(sub, 'erasedAt'), JSON.stringify(plan.erasedAtFor))
+  backing.set(NAMESPACE_MARKER, JSON.stringify(true))
+}
+
+/**
+ * IndexedDB-backed durable store, in the health database (healthDb.ts). Every key is in the user's namespace. If
+ * IndexedDB is missing or cannot be opened, every call rejects with StorageUnavailable: nothing falls back to memory,
+ * because a token committed on the strength of state that was never saved would be a silent loss.
  */
 export class IndexedDbPendingStore implements PendingStore {
-  private async read<T>(key: string): Promise<T | null> {
+  private readonly sub: string
+
+  constructor(sub: string) {
+    assertSub(sub)
+    this.sub = sub
+  }
+
+  private key(suffix: string) {
+    return namespaceKey(this.sub, suffix)
+  }
+
+  private async read<T>(suffix: string): Promise<T | null> {
     return withStore<T | null>(STATE_STORE, 'readonly', (store, done) => {
-      const request = store.get(key)
+      const request = store.get(this.key(suffix))
       request.onsuccess = () => done(request.result === undefined ? null : (request.result as T))
     })
   }
 
-  private async write(key: string, value: unknown | null): Promise<void> {
+  private async write(suffix: string, value: unknown | null): Promise<void> {
     await withStore<void>(STATE_STORE, 'readwrite', (store, done) => {
-      if (value === null) store.delete(key)
-      else store.put(value, key)
+      if (value === null) store.delete(this.key(suffix))
+      else store.put(value, this.key(suffix))
       done(undefined)
     })
   }
@@ -180,4 +273,41 @@ export class IndexedDbPendingStore implements PendingStore {
   async clearLastSuccess(type: HcType) {
     await this.write(`${type}:success`, null)
   }
+  async clearNamespace() {
+    // One range delete: every key from `${sub}|` up to the next prefix, and nothing of any other user.
+    const prefix = `${this.sub}${SEP}`
+    await withStore<void>(STATE_STORE, 'readwrite', (store, done) => {
+      store.delete(IDBKeyRange.bound(prefix, `${prefix}￿`))
+      done(undefined)
+    })
+  }
+}
+
+/**
+ * The one-time migration for an IndexedDB store, in a single read-write transaction: the plan is computed from the
+ * current keys and values, then applied. A second call finds the marker and does nothing.
+ */
+export async function migrateIndexedDbToNamespace(sub: string): Promise<void> {
+  assertSub(sub)
+  await withStore<void>(STATE_STORE, 'readwrite', (store, done) => {
+    const keysRequest = store.getAllKeys()
+    const valuesRequest = store.getAll()
+    let ready = 0
+    const apply = () => {
+      ready += 1
+      if (ready < 2) return
+      const keys = (keysRequest.result as IDBValidKey[]).map(String)
+      if (keys.includes(NAMESPACE_MARKER)) {
+        done(undefined)
+        return
+      }
+      const plan = planMigration(keys, valuesRequest.result as unknown[], sub)
+      for (const key of plan.remove) store.delete(key)
+      if (plan.erasedAtFor !== null) store.put(plan.erasedAtFor, namespaceKey(sub, 'erasedAt'))
+      store.put(true, NAMESPACE_MARKER)
+      done(undefined)
+    }
+    keysRequest.onsuccess = apply
+    valuesRequest.onsuccess = apply
+  })
 }

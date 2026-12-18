@@ -1,6 +1,7 @@
 import * as hc from '../platform/healthConnect'
+import { currentSub } from '../auth/tokenStorage'
 import { browserTimeZone, deleteHealthData, postHealthBatch } from '../api/client'
-import { IndexedDbPendingStore } from './pendingStore'
+import { IndexedDbPendingStore, migrateIndexedDbToNamespace, type PendingStore } from './pendingStore'
 import {
   isPassRunning,
   syncHealthIfDue,
@@ -11,13 +12,14 @@ import {
 } from './syncHealth'
 
 /**
- * The runtime around the orchestrator: one store for the app's lifetime, progress for the UI, a cancel
- * that the orchestrator honours between steps, and erase. Nothing here logs; health values, ids and
- * tokens never leave this module except to the API and the facade.
+ * The runtime around the orchestrator: progress for the UI, a cancel that the orchestrator honours between steps,
+ * erase, and the per-user boundary. Nothing here logs; health values, ids and tokens never leave this module except to
+ * the API and the facade.
+ *
+ * Per-user boundary: every pass is bound to the user whose token it started with. Its store is that user's namespace,
+ * and every upload and native token call checks that the signed-in user is still that user. A pass that finds another
+ * account signed in stops before it posts, so one user's owed batches are never sent under another user's token.
  */
-
-/** One store for the app's lifetime: owed batches and the last-success time survive restarts. */
-const store = new IndexedDbPendingStore()
 
 export type HealthSyncProgress =
   | { state: 'idle' }
@@ -48,36 +50,80 @@ export function cancelHealthSync(): void {
   controller?.abort()
 }
 
-/** The production wiring of SyncDeps: the facade, the API client, the device clock and zone. */
-export function productionSyncDeps(signal?: AbortSignal, onStatus?: SyncDeps['onStatus']): SyncDeps {
+/** Raised when the signed-in account is no longer the one a pass or an erase started with. */
+export class AccountChanged extends Error {
+  constructor() {
+    super('the signed-in account changed during health sync')
+    this.name = 'AccountChanged'
+  }
+}
+
+/** The store for one user. Built per pass, so a pass only ever reads and writes the namespace it started in. */
+export function storeFor(sub: string): PendingStore {
+  return new IndexedDbPendingStore(sub)
+}
+
+/**
+ * Wraps a call so it only runs while `sub` is still the signed-in user. The check is made at call time, so an account
+ * switch between two steps of one pass stops the pass before its next upload.
+ */
+export function guardFor<A extends unknown[], R>(sub: string, call: (...args: A) => R): (...args: A) => R {
+  return (...args: A) => {
+    if (currentSub() !== sub) throw new AccountChanged()
+    return call(...args)
+  }
+}
+
+/**
+ * The one-time migration of pre-namespace state. It runs in its own IndexedDB transaction, and IndexedDB orders later
+ * transactions after it, so the first pass for a user cannot read the legacy keys. Run per signed-in user; the marker
+ * makes every run after the first a no-op.
+ */
+let migration: Promise<void> | null = null
+export function ensureMigrated(sub: string): Promise<void> {
+  if (!migration) {
+    migration = migrateIndexedDbToNamespace(sub)
+    migration.catch(() => {
+      migration = null
+    })
+  }
+  return migration
+}
+
+/** The production wiring of SyncDeps for one signed-in user: the facade, the API client, the device clock and zone. */
+export function productionSyncDeps(sub: string, signal?: AbortSignal, onStatus?: SyncDeps['onStatus']): SyncDeps {
   return {
     now: () => Date.now(),
     newId: () => crypto.randomUUID(),
     zone: browserTimeZone,
     getStatus: hc.getStatus,
     getPermissions: hc.getPermissions,
-    readChanges: (type, fromToken) => hc.readChanges(type, fromToken),
+    readChanges: guardFor(sub, (type, fromToken) => hc.readChanges(type, sub, fromToken)),
     readRange: ({ type, fromIso, toIso, pageToken }) => hc.readRange(type, fromIso, toIso, pageToken),
     readDailyTotals: (type, fromDate, toDate) => hc.readDailyTotals(type, fromDate, toDate),
-    commit: hc.commit,
-    postBatch: postHealthBatch,
-    store,
+    commit: guardFor(sub, (type, token) => hc.commit(type, token, sub)),
+    postBatch: guardFor(sub, postHealthBatch),
+    store: storeFor(sub),
     signal,
     onStatus,
   }
 }
 
 /**
- * Runs a pass if one is due (at most every 15 minutes), or now when forced. A forced request while a pass
- * is running joins that pass: the UI shows its progress, and nothing spins. Returns null when throttled.
+ * Runs a pass if one is due (at most every 15 minutes), or now when forced. A forced request while a pass is running
+ * joins that pass: the UI shows its progress, and nothing spins. Returns null when throttled, when erasing, or when no
+ * user is signed in (nothing is read or uploaded without a user).
  */
 export function requestHealthSync(opts: { force?: boolean } = {}): Promise<PassResult> | null {
   if (erasing) return null
+  const sub = currentSub()
+  if (!sub) return null
+  void ensureMigrated(sub)
   if (isPassRunning()) {
-    return syncHealthIfDue(productionSyncDeps(), opts)
+    return syncHealthIfDue(productionSyncDeps(sub), opts)
   }
   controller = new AbortController()
-  const deps = productionSyncDeps(controller.signal, (type, detail) => emit({ state: 'running', type, detail }))
+  const deps = productionSyncDeps(sub, controller.signal, (type, detail) => emit({ state: 'running', type, detail }))
   const pass = syncHealthIfDue(deps, opts)
   if (pass === null) return null
   emit({ state: 'running' })
@@ -93,22 +139,34 @@ export async function connectHealthPermissions(): Promise<hc.HcPermissions> {
   return hc.requestPermissions([...hc.HC_TYPES])
 }
 
-/** True while an erase runs: no new pass starts, and the erase owns the owed state. */
+/** True while an erase or a reset runs: no new pass starts, and that operation owns the owed state. */
 let erasing = false
 
 /**
- * Erases the caller's health data. The fence comes first: an in-flight pass is aborted and the erase waits
- * until it has settled, so no owed batch is written after the clear. Then the server is asked; if that
- * fails, nothing local is forgotten and nothing is recorded. On success the erase time is recorded (the
- * trailing window then skips dates up to it) and the owed batches and last-success times are cleared.
- * Nothing here starts a sync or re-imports records.
+ * Stops the running pass before sign-out, and waits until it has settled. Sign-out then clears the tokens. The user's
+ * namespace is kept, so signing back in resumes their owed state and erase floor.
+ */
+export async function stopHealthSyncForSignOut(): Promise<void> {
+  cancelHealthSync()
+  await waitForInFlightPass()
+}
+
+/**
+ * Erases the signed-in user's health data. The fence comes first: an in-flight pass is aborted and the erase waits
+ * until it has settled, so no owed batch is written after the clear. Then the server is asked; if that fails, nothing
+ * local is forgotten and nothing is recorded. On success the erase time is recorded for this user (the trailing window
+ * then skips dates up to it) and this user's owed batches and last-success times are cleared. No other user's state
+ * is read or written. Nothing here starts a sync or re-imports records.
  */
 export async function eraseHealthData(): Promise<void> {
+  const sub = currentSub()
+  if (!sub) throw new AccountChanged()
   erasing = true
   try {
     cancelHealthSync()
     await waitForInFlightPass()
     await deleteHealthData()
+    const store = storeFor(sub)
     await store.setErasedAt(Date.now())
     for (const type of hc.HC_TYPES) {
       await store.clear(type)
@@ -116,6 +174,22 @@ export async function eraseHealthData(): Promise<void> {
       await store.saveUploaded(type, {})
       await store.saveDeferred(type, [])
     }
+  } finally {
+    erasing = false
+  }
+}
+
+/**
+ * Clears one user's local health state: their namespace and their native change tokens. It stops a running pass first.
+ * Other users' state is not touched. This is the local half of account deletion; the caller revokes permissions.
+ */
+export async function resetLocalHealthState(sub: string): Promise<void> {
+  erasing = true
+  try {
+    cancelHealthSync()
+    await waitForInFlightPass()
+    await storeFor(sub).clearNamespace()
+    await hc.clearChangeTokens(sub)
   } finally {
     erasing = false
   }

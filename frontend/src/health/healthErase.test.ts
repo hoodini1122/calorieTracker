@@ -24,6 +24,10 @@ vi.mock('./pendingStore', async (importOriginal) => {
     },
   }
 })
+vi.mock('../auth/tokenStorage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../auth/tokenStorage')>()
+  return { ...actual, currentSub: vi.fn(() => 'erase-user') }
+})
 vi.mock('./syncHealth', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./syncHealth')>()
   return { ...actual, waitForInFlightPass: vi.fn(actual.waitForInFlightPass) }

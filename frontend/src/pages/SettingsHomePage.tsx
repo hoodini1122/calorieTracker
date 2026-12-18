@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { fetchGoals, fetchMe, fetchMyFeedback, fetchWeightHistory } from '../api/client'
 import { clearTokens } from '../auth/tokenStorage'
+import { stopHealthSyncForSignOut } from '../health/healthSyncRuntime'
 import { objectiveLabel } from './settings/SettingsSectionShell'
 import { feedbackSummary } from './settings/SettingsFeedbackSection'
 
@@ -25,9 +26,13 @@ export default function SettingsHomePage() {
   })
 
   function logout() {
-    void clearTokens().then(() => {
-      navigate('/', { replace: true })
-    })
+    // The running health pass is stopped first, so it cannot post under the token that is about to go. The user's
+    // local health state stays in their namespace for a later sign-in.
+    void stopHealthSyncForSignOut()
+      .then(() => clearTokens())
+      .then(() => {
+        navigate('/', { replace: true })
+      })
   }
 
   const latestWeight = weightQuery.data?.[0]
