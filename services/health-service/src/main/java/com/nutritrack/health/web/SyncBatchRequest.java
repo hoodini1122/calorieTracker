@@ -18,6 +18,11 @@ public record SyncBatchRequest(
     List<@NotNull @NotBlank @Size(max = 64) String> deletions,
     List<@NotNull @Valid DailyTotalItem> dailyTotals) {
 
+  public SyncBatchRequest(
+      UUID batchId, String zone, List<UpsertItem> upserts, List<String> deletions) {
+    this(batchId, zone, upserts, deletions, null);
+  }
+
   public record UpsertItem(
       @NotBlank @Size(max = 64) String id,
       @NotNull Instant lastModified,
