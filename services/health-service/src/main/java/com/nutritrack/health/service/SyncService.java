@@ -111,7 +111,7 @@ public class SyncService {
     // Resync sweep: a claim removes its row only if the stored lastModified still equals the claimed one, so a
     // row another device has since written survives. Matches join the batch's own deletions, in this transaction.
     Set<String> deletionSet = new LinkedHashSet<>(requestedDeletions);
-    deletionSet.addAll(hcRecordRepository.findIdsMatchingClaims(userId, type, staleClaims));
+    deletionSet.addAll(hcRecordRepository.findIdsMatchingClaims(userId, staleClaims));
     List<String> deletions = List.copyOf(deletionSet);
 
     Instant now = clock.instant();
@@ -259,6 +259,9 @@ public class SyncService {
       List<EnvelopeRange> hrRanges = new ArrayList<>();
       List<Long> deletePks = new ArrayList<>(existingDeletions.size());
       for (ExistingRecord rec : existingDeletions.values()) {
+        // SINGLE HOME of the record-type guard for deletions and resync claims. The lookups above do not filter
+        // by type (the upsert path needs to see other-type rows), so this check is the only thing that stops a
+        // deletion sent to /sync/STEPS from removing a HEART_RATE row. Do not remove it as redundant.
         if (rec.recordType() != type) {
           continue;
         }

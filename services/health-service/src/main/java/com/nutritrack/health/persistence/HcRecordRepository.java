@@ -49,7 +49,8 @@ public class HcRecordRepository {
   /**
    * The one statement that resolves resync claims. Public so the plan test can EXPLAIN the same text. The
    * join matches on the claimed id and lastModified together; the = ANY predicate on hc_record_id lets the
-   * unique (user_id, hc_record_id) index serve the lookup. Both express the same four-way match.
+   * unique (user_id, hc_record_id) index serve the lookup. It does NOT filter by record type: the caller
+   * (SyncService, deletion block) is the single home of the record-type guard. See that comment.
    */
   public static final String CLAIMS_SQL =
       """
@@ -58,7 +59,6 @@ public class HcRecordRepository {
       JOIN unnest(?::text[], ?::timestamptz[]) AS c(id, stamp)
         ON r.hc_record_id = c.id AND r.last_modified = c.stamp
       WHERE r.user_id = ?
-        AND r.record_type = ?
         AND r.hc_record_id = ANY(?::text[])
       """;
 
@@ -67,7 +67,7 @@ public class HcRecordRepository {
    * id and lastModified: a row another device has since written (a different lastModified) never matches.
    * One statement for the whole claim set, in the caller's transaction and on its connection.
    */
-  public List<String> findIdsMatchingClaims(UUID userId, HealthRecordType type, List<StaleItem> claims) {
+  public List<String> findIdsMatchingClaims(UUID userId, List<StaleItem> claims) {
     if (claims.isEmpty()) {
       return List.of();
     }
@@ -81,8 +81,7 @@ public class HcRecordRepository {
                 ps.setArray(1, con.createArrayOf("text", ids));
                 ps.setArray(2, con.createArrayOf("timestamptz", stamps));
                 ps.setObject(3, userId);
-                ps.setString(4, type.name());
-                ps.setArray(5, con.createArrayOf("text", ids));
+                ps.setArray(4, con.createArrayOf("text", ids));
                 List<String> matched = new ArrayList<>();
                 try (ResultSet rs = ps.executeQuery()) {
                   while (rs.next()) {

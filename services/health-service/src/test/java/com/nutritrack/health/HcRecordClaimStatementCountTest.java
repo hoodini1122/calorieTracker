@@ -51,7 +51,7 @@ class HcRecordClaimStatementCountTest {
     for (int i = 0; i < 1000; i++) {
       claims.add(new StaleItem("s-" + i, Instant.parse("2026-12-01T09:00:00Z").plusSeconds(i)));
     }
-    repository.findIdsMatchingClaims(UUID.randomUUID(), HealthRecordType.STEPS, claims);
+    repository.findIdsMatchingClaims(UUID.randomUUID(), claims);
 
     verify(template, times(1)).execute(any(ConnectionCallback.class));
     verify(con, times(1)).prepareStatement(HcRecordRepository.CLAIMS_SQL);
@@ -64,7 +64,7 @@ class HcRecordClaimStatementCountTest {
     JdbcTemplate template = mock(JdbcTemplate.class);
     HcRecordRepository repository = new HcRecordRepository(mock(JdbcClient.class), template);
 
-    assertThat(repository.findIdsMatchingClaims(UUID.randomUUID(), HealthRecordType.STEPS, List.of())).isEmpty();
+    assertThat(repository.findIdsMatchingClaims(UUID.randomUUID(), List.of())).isEmpty();
     verify(template, never()).execute(any(ConnectionCallback.class));
   }
 }
