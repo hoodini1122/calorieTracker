@@ -4,4 +4,8 @@
     <string name="title_activity_main">NutriTrack</string>
     <string name="package_name">com.nutritrack.app</string>
     <string name="custom_url_scheme">com.nutritrack.app</string>
+    <!-- Health Connect privacy policy: the same URL as the Play listing. Set by M0; empty until then. -->
+    <string name="health_privacy_policy_url"></string>
+    <string name="health_privacy_policy_button">Privacy policy</string>
+    <string name="health_rationale_body">NutriTrack reads the Health Connect data types you allow, to show your activity, sleep and vitals. It sends them to your NutriTrack account only, and you can revoke any type in Health Connect at any time.</string>
 </resources>
