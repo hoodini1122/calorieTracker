@@ -10,7 +10,8 @@ import {
   type HcUpsert,
 } from '../platform/healthConnect'
 import { packRequests } from '../platform/healthSyncBatches'
-import { assertDurableHeld, BUSY, CANCELLED, LeaseLostError, withTypeLock, type LockOptions } from '../platform/healthSyncLock'
+import { durableLockSupported } from '../platform/healthDurableLock'
+import { BUSY, CANCELLED, UNSUPPORTED, withTypeLock, type LockOptions } from '../platform/healthSyncLock'
 import {
   emptyPending,
   StorageUnavailable,
@@ -77,15 +78,20 @@ export type TypeOutcome =
   | { status: 'denied' }
   | { status: 'busy' }
   | { status: 'cancelled' }
+  /** This runtime has no Web Locks (or refuses them): nothing was read, sent or committed. */
+  | { status: 'unsupported' }
   | {
       status: 'failed'
-      reason: 'network' | 'server' | 'rejected' | 'too_large' | 'storage' | 'lease_lost' | 'backfill' | 'error'
+      reason: 'network' | 'server' | 'rejected' | 'too_large' | 'storage' | 'backfill' | 'error'
       httpStatus?: number
       message?: string
     }
 
 export interface PassResult {
-  availability: HcAvailability
+  /** The Health Connect availability, or null when the runtime itself cannot lock (nothing was checked). */
+  availability: HcAvailability | null
+  /** 'runtime_unsupported' when this runtime has no Web Locks, so health sync is unavailable here. */
+  runtime: 'ok' | 'runtime_unsupported'
   types: Partial<Record<HcType, TypeOutcome>>
 }
 
@@ -245,9 +251,8 @@ function toFailure(outcome: Outcome): TypeOutcome {
   }
 }
 
-/** A commit is allowed only while this context still holds the cross-context lock (fencing). */
+/** Commits a token. Only reached inside the type's Web Lock, which the browser does not revoke from a live holder. */
 async function commitToken(type: HcType, token: string, deps: SyncDeps): Promise<void> {
-  await assertDurableHeld(type)
   await deps.commit(type, token)
 }
 
@@ -391,6 +396,7 @@ async function runLocked(
   const outcome = await withTypeLock(type, task, lock)
   if (outcome === BUSY) return { status: 'busy' }
   if (outcome === CANCELLED) return { status: 'cancelled' }
+  if (outcome === UNSUPPORTED) return { status: 'unsupported' }
   return outcome
 }
 
@@ -410,15 +416,13 @@ async function runType(type: HcType, deps: SyncDeps): Promise<TypeOutcome> {
     const section = await withTypeLock(type, () => incremental(type, deps), lock)
     if (section === BUSY) return { status: 'busy' }
     if (section === CANCELLED) return { status: 'cancelled' }
+    if (section === UNSUPPORTED) return { status: 'unsupported' }
     if (section.kind === 'done') return section.outcome
 
     return await runLocked(type, lock, () => backfillStep(type, deps))
   } catch (error) {
     if (error instanceof StorageUnavailable) {
       return { status: 'failed', reason: 'storage', message: error.message }
-    }
-    if (error instanceof LeaseLostError) {
-      return { status: 'failed', reason: 'lease_lost', message: error.message }
     }
     return { status: 'failed', reason: 'error', message: error instanceof Error ? error.message : String(error) }
   }
@@ -431,8 +435,12 @@ async function runType(type: HcType, deps: SyncDeps): Promise<TypeOutcome> {
  * or failed type does not stop the others (R8). Each type runs once per pass; nothing loops.
  */
 export async function runHealthSyncPass(deps: SyncDeps): Promise<PassResult> {
+  if (!durableLockSupported()) {
+    // Fail closed: no status read, no permission read, no read, upload or commit.
+    return { availability: null, runtime: 'runtime_unsupported', types: {} }
+  }
   const status = await deps.getStatus()
-  const result: PassResult = { availability: status.availability, types: {} }
+  const result: PassResult = { availability: status.availability, runtime: 'ok', types: {} }
   if (status.availability !== 'available') return result
 
   const permissions = await deps.getPermissions()
@@ -443,6 +451,7 @@ export async function runHealthSyncPass(deps: SyncDeps): Promise<PassResult> {
       continue
     }
     result.types[type] = await runType(type, deps)
+    if (result.types[type]?.status === 'unsupported') result.runtime = 'runtime_unsupported'
   }
   return result
 }

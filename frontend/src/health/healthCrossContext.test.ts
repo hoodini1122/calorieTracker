@@ -1,17 +1,20 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { HcChangesPage, HcPermissions, HcRangePage, HcType, HcUpsert } from '../platform/healthConnect'
+import type { HcChangesPage, HcPermissions, HcType, HcUpsert } from '../platform/healthConnect'
+import type { FakeLockManager } from '../test/fakeLockManager'
 import type { BatchBody, SyncDeps } from './syncHealth'
 
 /**
- * Two JavaScript contexts (two WebViews, two launcher instances, two tabs) stand in as two independent
- * module instances that share one IndexedDB database (fake-indexeddb), so the lease is the only thing
- * between them. Each context has its own in-context FIFO and its own module state, as in production.
+ * Two JavaScript contexts are two independent module instances. They share one navigator.locks (the
+ * origin's Web Locks) and one IndexedDB database (the owed-state store). Each has its own in-context FIFO
+ * and its own module state, as two WebViews would.
  */
 
 const DB = 'nutritrack-health-sync'
-const LEASE = { leaseMs: 400, heartbeatMs: 100, pollMs: 25 }
+const LOCK = 'nutritrack-health-sync:HEART_RATE'
 const NOW = Date.parse('2026-12-18T12:00:00Z')
+
+const manager = () => (navigator as Navigator & { locks: FakeLockManager }).locks
 
 const ALL: HcPermissions = {
   STEPS: 'DENIED', DISTANCE: 'DENIED', ACTIVE_CALORIES: 'DENIED', EXERCISE_SESSION: 'DENIED', SLEEP_SESSION: 'DENIED',
@@ -38,45 +41,35 @@ const upsert = (id: string, samples = 0): HcUpsert => ({
 
 async function clearDb(): Promise<void> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB, 2)
+    const request = indexedDB.open(DB, 3)
     request.onupgradeneeded = () => {
-      for (const name of ['state', 'leases']) if (!request.result.objectStoreNames.contains(name)) request.result.createObjectStore(name)
+      if (!request.result.objectStoreNames.contains('state')) request.result.createObjectStore('state')
     }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
-  await Promise.all(
-    ['state', 'leases'].map(
-      (name) =>
-        new Promise<void>((resolve) => {
-          const tx = db.transaction(name, 'readwrite')
-          tx.objectStore(name).clear()
-          tx.oncomplete = () => resolve()
-        }),
-    ),
-  )
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction('state', 'readwrite')
+    tx.objectStore('state').clear()
+    tx.oncomplete = () => resolve()
+  })
   db.close()
 }
 
 interface Context {
   name: string
   locks: typeof import('../platform/healthSyncLock')
-  durable: typeof import('../platform/healthDurableLock')
-  lock: InstanceType<typeof import('../platform/healthDurableLock')['LeaseLock']>
   sync: typeof import('./syncHealth')
   store: InstanceType<typeof import('./pendingStore')['IndexedDbPendingStore']>
 }
 
-/** A fresh module instance with its own lease holder, sharing the database with the others. */
+/** A fresh module instance: one more context over the same origin's locks and database. */
 async function context(name: string): Promise<Context> {
   vi.resetModules()
-  const durable = await import('../platform/healthDurableLock')
-  const lock = new durable.LeaseLock(LEASE)
-  durable.setDurableLock(lock)
   const locks = await import('../platform/healthSyncLock')
   const sync = await import('./syncHealth')
   const pending = await import('./pendingStore')
-  return { name, locks, durable, lock, sync, store: new pending.IndexedDbPendingStore() }
+  return { name, locks, sync, store: new pending.IndexedDbPendingStore() }
 }
 
 interface Native {
@@ -85,13 +78,15 @@ interface Native {
   committed: string
 }
 
-function depsFor(ctx: Context, opts: {
-  native?: Native
-  pages?: HcChangesPage[]
-  rangePages?: HcRangePage[]
-  postBatch?: SyncDeps['postBatch']
-  readRange?: SyncDeps['readRange']
-}): SyncDeps {
+function depsFor(
+  ctx: Context,
+  opts: {
+    native?: Native
+    pages?: HcChangesPage[]
+    readRange?: SyncDeps['readRange']
+    postBatch?: SyncDeps['postBatch']
+  },
+): SyncDeps {
   let id = 0
   const pages = [...(opts.pages ?? [])]
   return {
@@ -105,8 +100,14 @@ function depsFor(ctx: Context, opts: {
       if (native) {
         native.events.push(`${ctx.name}:read`)
         const token = fromToken ?? native.committed
-        const next = `C${Number(token.slice(1)) + 1}`
-        return { upserts: [], deletions: [], nextToken: next, hasMore: false, tokenExpired: false, backfillRequired: false }
+        return {
+          upserts: [],
+          deletions: [],
+          nextToken: `C${Number(token.slice(1)) + 1}`,
+          hasMore: false,
+          tokenExpired: false,
+          backfillRequired: false,
+        }
       }
       return pages.shift() ?? { upserts: [], deletions: [], nextToken: null, hasMore: false, tokenExpired: false, backfillRequired: false }
     },
@@ -128,8 +129,8 @@ beforeEach(async () => {
   await clearDb()
 })
 
-describe('cross-context lock', () => {
-  it('context B cannot read or commit while context A holds the type, and waits out A\'s heartbeat', async () => {
+describe('two contexts, one Web Lock per type', () => {
+  it('context B cannot read or commit while context A holds the type, and waits its turn', async () => {
     const A = await context('A')
     const B = await context('B')
     let releaseA!: () => void
@@ -142,27 +143,25 @@ describe('cross-context lock', () => {
       return 'a'
     }, { onGranted: started })
     await aStarted
+    expect(manager().isHeld(LOCK)).toBe(true)
 
-    // Hold for longer than the lease: only the heartbeat keeps B out.
-    await new Promise((resolve) => setTimeout(resolve, LEASE.leaseMs + 200))
     const bTask = vi.fn(async () => 'b')
-    const b = await B.locks.withTypeLock('HEART_RATE', bTask, { timeoutMs: 600 })
-
-    expect(b).toBe(A.locks.BUSY)
+    expect(await B.locks.withTypeLock('HEART_RATE', bTask, { timeoutMs: 100 })).toBe(A.locks.BUSY)
     expect(bTask).not.toHaveBeenCalled()
+
     releaseA()
     expect(await a).toBe('a')
     expect(await B.locks.withTypeLock('HEART_RATE', async () => 'b2')).toBe('b2')
   })
 
-  it('after context A crashes (lease not released), context B acquires once the lease expires and resumes from A\'s owed state', async () => {
+  it('after context A crashes (its lock released by the browser), context B replays A\'s owed batches without re-reading the page', async () => {
     const A = await context('A')
     const aPosts: { id: string; batchId: string }[] = []
-    let rBHang!: () => void
-    const rBStarted = new Promise<void>((resolve) => (rBHang = resolve))
+    let rBStarted!: () => void
+    const rBPosted = new Promise<void>((resolve) => (rBStarted = resolve))
     const hang = new Promise<number>(() => {})
 
-    // A: a backfill whose first page holds two requests. The second hangs mid-upload, then A crashes.
+    // A: a backfill whose first page has two requests. The second hangs mid-upload, then A dies.
     const aDeps = depsFor(A, {
       pages: [
         { upserts: [], deletions: [], nextToken: 'EXPIRED', hasMore: false, tokenExpired: true, backfillRequired: true },
@@ -172,46 +171,43 @@ describe('cross-context lock', () => {
       postBatch: async (_type, body: BatchBody) => {
         aPosts.push({ id: body.upserts[0]!.id, batchId: body.batchId })
         if (body.upserts[0]!.id === 'rB') {
-          rBHang()
+          rBStarted()
           return hang
         }
         return 200
       },
     })
     void A.sync.runHealthSyncPass(aDeps)
-    await rBStarted
-    A.lock.crashForTests()
+    await rBPosted
+    // The browser releases the lock held by A's dead context.
+    manager().forceRelease(LOCK)
 
-    // B: a fresh context. It waits for A's lease to expire, then resumes the backfill.
     const B = await context('B')
     const bPosts: { id: string; batchId: string }[] = []
     const bReads: (string | undefined)[] = []
-    const bDeps = depsFor(B, {
-      postBatch: async (_type, body: BatchBody) => {
-        bPosts.push({ id: body.upserts[0]!.id, batchId: body.batchId })
-        return 200
-      },
-      readRange: async (args) => {
-        bReads.push(args.pageToken)
-        return { records: [], nextPageToken: null, done: true }
-      },
-    })
-    const started = Date.now()
-    const result = await B.sync.runHealthSyncPass(bDeps)
+    const result = await B.sync.runHealthSyncPass(
+      depsFor(B, {
+        postBatch: async (_type, body: BatchBody) => {
+          bPosts.push({ id: body.upserts[0]!.id, batchId: body.batchId })
+          return 200
+        },
+        readRange: async (args) => {
+          bReads.push(args.pageToken)
+          return { records: [], nextPageToken: null, done: true }
+        },
+      }),
+    )
 
     expect(result.types.HEART_RATE).toMatchObject({ status: 'synced' })
-    // B takes over within the lease window (plus polling), long before the 60 s lock timeout.
-    expect(Date.now() - started).toBeLessThan(LEASE.leaseMs * 5)
-    // B resumes: it does not re-read the first page, only continues from its next token.
+    // B continues from A's next page token; it does not re-read the first page.
     expect(bReads).toEqual(['P2'])
-    // rB is replayed from A's stored owed batch: same batchId, so the server sees the same bytes.
-    const rbFirst = aPosts.find((p) => p.id === 'rB')!
-    expect(bPosts.find((p) => p.id === 'rB')?.batchId).toBe(rbFirst.batchId)
-    expect(aPosts.filter((p) => p.id === 'rA')).toHaveLength(1)
+    // rB is replayed from A's stored owed batch: same batchId, so the same bytes.
+    expect(bPosts.find((p) => p.id === 'rB')?.batchId).toBe(aPosts.find((p) => p.id === 'rB')!.batchId)
+    // rA was accepted in A's pass and is not sent again.
     expect(bPosts.some((p) => p.id === 'rA')).toBe(false)
   })
 
-  it('two contexts start the same type at once: one holds at a time and the cursor never regresses', async () => {
+  it('two contexts start the same type together: one holds at a time, and the cursor never regresses', async () => {
     const native: Native = { events: [], commits: [], committed: 'C0' }
     const A = await context('A')
     const B = await context('B')
@@ -224,13 +220,11 @@ describe('cross-context lock', () => {
 
     expect(ra.types.HEART_RATE).toMatchObject({ status: 'synced' })
     expect(rb.types.HEART_RATE).toMatchObject({ status: 'synced' })
-    // No interleaving: one context's read and commit are contiguous.
     const order = native.events.map((e) => e.split(':')[0])
-    const firstCtx = order[0]
-    const split = order.indexOf(firstCtx === 'A' ? 'B' : 'A')
-    expect(order.slice(0, split).every((c) => c === firstCtx)).toBe(true)
-    expect(order.slice(split).every((c) => c !== firstCtx)).toBe(true)
-    // Each run commits once; the second reads the first's commit and advances from it.
+    const first = order[0]
+    const split = order.indexOf(first === 'A' ? 'B' : 'A')
+    expect(order.slice(0, split).every((c) => c === first)).toBe(true)
+    expect(order.slice(split).every((c) => c !== first)).toBe(true)
     expect(native.commits).toEqual(['C1', 'C2'])
     expect(native.committed).toBe('C2')
   })
@@ -248,18 +242,5 @@ describe('cross-context lock', () => {
     })
     await Promise.all([first, second])
     expect(order).toEqual(['first-start', 'first-end', 'second'])
-  })
-})
-
-describe('lease policy', () => {
-  it('a lease held by a live context is not stolen, and a crashed one is taken over after expiry', async () => {
-    const A = await context('A')
-    const B = await context('B')
-    const holding = A.durable.durableLock().acquire('STEPS', { deadline: Date.now() + 1000 })
-    expect(await holding).toBe('granted')
-    expect(await B.durable.durableLock().acquire('STEPS', { deadline: Date.now() + 200 })).toBe('timeout')
-    A.lock.crashForTests()
-    expect(await B.lock.acquire('STEPS', { deadline: Date.now() + 2000 })).toBe('granted')
-    await expect(A.lock.assertHeld('STEPS')).rejects.toThrow(/lost/)
   })
 })

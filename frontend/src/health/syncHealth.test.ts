@@ -490,3 +490,23 @@ describe('pass throttle', () => {
     expect(syncHealthIfDue(h.deps, { force: true })).not.toBeNull()
   })
 })
+
+describe('no Web Locks: fail closed', () => {
+  it('with navigator.locks absent the pass ends runtime_unsupported and sends, reads and commits nothing', async () => {
+    const saved = (navigator as Navigator & { locks?: unknown }).locks
+    Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true })
+    try {
+      const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page([upsert('a')], 'T1', false)] } })
+
+      const result = await runHealthSyncPass(h.deps)
+
+      expect(result.runtime).toBe('runtime_unsupported')
+      expect(result.types).toEqual({})
+      expect(h.readChanges).not.toHaveBeenCalled()
+      expect(h.bodies).toEqual([])
+      expect(h.commits).toEqual([])
+    } finally {
+      Object.defineProperty(navigator, 'locks', { value: saved, configurable: true })
+    }
+  })
+})
