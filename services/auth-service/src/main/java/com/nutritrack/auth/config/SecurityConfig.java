@@ -21,6 +21,7 @@ public class SecurityConfig {
                 auth.requestMatchers(
                         "/api/auth/**",
                         "/.well-known/jwks.json",
+                        "/error",
                         "/actuator/health",
                         "/actuator/info",
                         "/v3/api-docs/**",
