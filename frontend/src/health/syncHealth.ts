@@ -110,8 +110,14 @@ export interface SyncDeps {
   store: PendingStore
   lockTimeoutMs?: number
   signal?: AbortSignal
-  onStatus?: (type: HcType, status: { state: 'queued'; position: number } | { state: 'running' }) => void
+  onStatus?: (type: HcType, status: SyncStatus) => void
 }
+
+/** Progress for the UI: queued position, running, and pages done in the current read. */
+export type SyncStatus =
+  | { state: 'queued'; position: number }
+  | { state: 'running' }
+  | { state: 'page'; pages: number; records: number }
 
 type Outcome =
   | { kind: 'accepted' }
@@ -263,6 +269,7 @@ async function incremental(type: HcType, deps: SyncDeps): Promise<Section> {
   const state: PendingState = (await deps.store.load(type)) ?? emptyPending()
   const save = () => deps.store.save(type, state)
   let synced = { batches: 0, records: 0, deletions: 0, dailyTotalDays: 0 }
+  let syncPages = 0
 
   // R7: owed batches first, with their original stamps.
   let flushed = await flushOwed(type, state.batches, save, deps)
@@ -298,6 +305,7 @@ async function incremental(type: HcType, deps: SyncDeps): Promise<Section> {
     }
     // R4: the cursor advances in durable state, but the token is committed only at the end of the pass.
     state.cursor = page.nextToken
+    syncPages += 1
     for (const b of batchesForChanges(page.upserts, page.deletions, deps.newId)) {
       state.batches.push(b)
       synced = {
@@ -310,6 +318,7 @@ async function incremental(type: HcType, deps: SyncDeps): Promise<Section> {
     await save()
     flushed = await flushOwed(type, state.batches, save, deps)
     if (!flushed.ok) return { kind: 'done', outcome: toFailure(flushed.outcome) }
+    deps.onStatus?.(type, { state: 'page', pages: syncPages, records: synced.records })
     if (!page.hasMore || page.nextToken === null) break
   }
 
@@ -378,6 +387,7 @@ async function backfillStep(type: HcType, deps: SyncDeps): Promise<TypeOutcome> 
     records += page.records.length
     backfill.nextPageToken = page.nextPageToken
     await save() // the page's batches are durable before the first upload
+    deps.onStatus?.(type, { state: 'page', pages: backfill.pagesDone, records })
   }
 
   // Every page is accepted. Commit the token that was fixed when the backfill started.
@@ -474,6 +484,11 @@ export function syncHealthIfDue(deps: SyncDeps, opts: { force?: boolean } = {}):
     inFlight = null
   })
   return inFlight
+}
+
+/** True while a pass is running, so a caller can tell a join from a new pass. */
+export function isPassRunning(): boolean {
+  return inFlight !== null
 }
 
 /** Test hook: forget the throttle and any in-flight pass. */

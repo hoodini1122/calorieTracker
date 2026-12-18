@@ -394,6 +394,7 @@ describe('storage failure (R7)', () => {
       clear: async () => {},
       lastSuccessAt: async () => null,
       setLastSuccessAt: async () => {},
+      clearLastSuccess: async () => {},
     }
     const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page([upsert('a')], 'T1', false)] }, store: broken })
 

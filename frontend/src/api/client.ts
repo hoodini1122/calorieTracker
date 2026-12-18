@@ -623,3 +623,168 @@ export async function postHealthBatch(type: string, body: unknown): Promise<numb
   })
   return response.status
 }
+
+// ---- Health (plan §5). Shapes mirror the health-service read API. ----------------------------------
+
+/** One day's summary for one metric. The server sends null for a metric with no data that day. */
+export interface HealthMetricSummary {
+  sum: number
+  min: number
+  max: number
+  avg: number
+  count: number
+}
+
+export interface HealthDailyPoint {
+  date: string
+  metrics: Record<string, HealthMetricSummary | null>
+}
+
+export interface HealthDailySeries {
+  from: string
+  to: string
+  days: HealthDailyPoint[]
+}
+
+export interface HealthSleepSession {
+  id: number
+  hcRecordId: string
+  startTime: string
+  endTime: string
+  localDate: string
+  durationMinutes: number | null
+  dataOrigin: string
+  title: string | null
+  deepMinutes: number | null
+  remMinutes: number | null
+  lightMinutes: number | null
+  awakeMinutes: number | null
+}
+
+export interface HealthSleepStage {
+  startTime: string
+  endTime: string
+  stage: number
+}
+
+export interface HealthHeartRateBucket {
+  t: string
+  min: number
+  avg: number
+  max: number
+  count: number
+}
+
+export interface HealthVitalReading {
+  id: number
+  hcRecordId: string
+  recordType: string
+  startTime: string
+  endTime: string
+  localDate: string
+  value: number | null
+  value2: number | null
+  subtype: number | null
+  location: number | null
+  dataOrigin: string
+}
+
+export interface HealthLatestVital {
+  recordType: string
+  time: string
+  value: number | null
+  value2: number | null
+  subtype: number | null
+  location: number | null
+  dataOrigin: string
+}
+
+export interface HealthExerciseSession {
+  id: number
+  hcRecordId: string
+  startTime: string
+  endTime: string
+  localDate: string
+  durationMinutes: number | null
+  subtype: number | null
+  title: string | null
+  dataOrigin: string
+}
+
+export interface HealthSyncStatusRow {
+  recordType: string
+  lastBatchAt: string
+  latestEndTime: string | null
+  recordCount: number
+}
+
+export async function fetchHealthDaily(input: {
+  from: string
+  to: string
+  metrics: string[]
+}): Promise<HealthDailySeries> {
+  const params = new URLSearchParams({
+    from: input.from,
+    to: input.to,
+    metrics: input.metrics.join(','),
+  })
+  const response = await authenticatedFetch(`${apiBase}/api/health/daily?${params.toString()}`)
+  return parseJson<HealthDailySeries>(response)
+}
+
+export async function fetchSleep(input: { from: string; to: string }): Promise<HealthSleepSession[]> {
+  const params = new URLSearchParams({ from: input.from, to: input.to })
+  const response = await authenticatedFetch(`${apiBase}/api/health/sleep?${params.toString()}`)
+  return parseJson<HealthSleepSession[]>(response)
+}
+
+export async function fetchSleepStages(id: number): Promise<HealthSleepStage[]> {
+  const response = await authenticatedFetch(`${apiBase}/api/health/sleep/${id}/stages`)
+  return parseJson<HealthSleepStage[]>(response)
+}
+
+export async function fetchHeartRateIntraday(input: {
+  date: string
+  zone: string
+  bucket?: 'PT1M' | 'PT5M' | 'PT15M'
+}): Promise<HealthHeartRateBucket[]> {
+  const params = new URLSearchParams({
+    date: input.date,
+    zone: input.zone,
+    bucket: input.bucket ?? 'PT5M',
+  })
+  const response = await authenticatedFetch(`${apiBase}/api/health/heart-rate/intraday?${params.toString()}`)
+  return parseJson<HealthHeartRateBucket[]>(response)
+}
+
+export async function fetchVitals(input: {
+  type: string
+  from: string
+  to: string
+}): Promise<HealthVitalReading[]> {
+  const params = new URLSearchParams({ type: input.type, from: input.from, to: input.to })
+  const response = await authenticatedFetch(`${apiBase}/api/health/vitals?${params.toString()}`)
+  return parseJson<HealthVitalReading[]>(response)
+}
+
+export async function fetchLatestVitals(): Promise<HealthLatestVital[]> {
+  const response = await authenticatedFetch(`${apiBase}/api/health/vitals/latest`)
+  return parseJson<HealthLatestVital[]>(response)
+}
+
+export async function fetchExercise(input: { from: string; to: string }): Promise<HealthExerciseSession[]> {
+  const params = new URLSearchParams({ from: input.from, to: input.to })
+  const response = await authenticatedFetch(`${apiBase}/api/health/exercise?${params.toString()}`)
+  return parseJson<HealthExerciseSession[]>(response)
+}
+
+export async function fetchHealthSyncStatus(): Promise<HealthSyncStatusRow[]> {
+  const response = await authenticatedFetch(`${apiBase}/api/health/sync/status`)
+  return parseJson<HealthSyncStatusRow[]>(response)
+}
+
+/** Erases all of the caller's health data on the server. Irreversible. */
+export async function deleteHealthData(): Promise<void> {
+  const response = await authenticatedFetch(`${apiBase}/api/health/data`, { method: 'DELETE' })
+  return parseNoContent(response)
+}

@@ -55,3 +55,17 @@ say so. Check this on the device: in the DevTools console, `'locks' in navigator
 `false`, record the WebView version, and the check is a fail, not a retry.
 
 Add this line to each device check table: `navigator.locks !== undefined`.
+
+## M6 UI flows (owner's phone only; not claimed by CI)
+
+| # | Flow | Expected |
+|---|------|----------|
+| 6 | Health page on a device with Health Connect and granted types | Steps, sleep and heart rate show values, or "—" where there is no data. A 0 total shows "0" |
+| 7 | Health page with one type denied | That card shows "Not shared", and no "0" |
+| 8 | Settings → Health → Sync now, with a backfill of more than one page | The status shows the page count, and Cancel stops it. Nothing is committed on cancel |
+| 9 | Sync now while a pass is already running | The status shows the queued position or "Another sync is running", not a spinner that never ends |
+| 10 | Erase my health data | A confirmation says it cannot be undone and that Health Connect is not changed. On success the message says the data was erased from our servers |
+| 11 | Privacy policy link | Shows once the M0 URL is set in `frontend/src/health/healthConfig.ts`; until then the page says it is not available yet |
+| 12 | `navigator.locks !== undefined` on the device | `true`. If `false`, Health sync is unavailable and the Health page says so |
+
+Do not claim any of 6–12 from CI. Each needs the owner's phone and a result line.

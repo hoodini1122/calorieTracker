@@ -46,6 +46,7 @@ export interface PendingStore {
   clear(type: HcType): Promise<void>
   lastSuccessAt(type: HcType): Promise<number | null>
   setLastSuccessAt(type: HcType, ms: number): Promise<void>
+  clearLastSuccess(type: HcType): Promise<void>
 }
 
 /**
@@ -84,6 +85,9 @@ export class MapBackedStore implements PendingStore {
   async setLastSuccessAt(type: HcType, ms: number) {
     this.put(`${type}:success`, ms)
   }
+  async clearLastSuccess(type: HcType) {
+    this.put(`${type}:success`, null)
+  }
 }
 
 /**
@@ -121,5 +125,8 @@ export class IndexedDbPendingStore implements PendingStore {
   }
   async setLastSuccessAt(type: HcType, ms: number) {
     await this.write(`${type}:success`, ms)
+  }
+  async clearLastSuccess(type: HcType) {
+    await this.write(`${type}:success`, null)
   }
 }
