@@ -57,7 +57,7 @@ The first time you connect, NutriTrack can read up to the **last 30 days** of da
   - a list of the records it has uploaded whose own start time is within the last 30 days: the ID, start time and last-changed time of each (records that started earlier are dropped from the list);
   - the time of each data type's last successful sync;
   - Health Connect's change markers, which tell the app where it stopped reading;
-  - removals waiting to be sent to our servers: the ID and last-changed time of each record, kept until our servers accept the removal;
+  - removals waiting to be sent to our servers: the ID and last-changed time of each record. Each entry is kept until our servers accept the removal, or until there is nothing left to remove because the record was uploaded again or deleted in a later sync. Erasing clears them all;
   - the time of your last erase;
   - only while the app is reading Health Connect again from scratch (see [How long we keep it](#how-long-we-keep-it)), the IDs of the records Health Connect returned. They are cleared when that read finishes.
 - **Nowhere else.** NutriTrack does not write anything back into Health Connect. It does not send your health data to any other company, apart from the hosting provider that runs our servers and database on our behalf. That provider stores the data so the service can run. We do not give it, or anyone else, your health data for any other purpose.
@@ -91,7 +91,7 @@ This has limits:
 
 - **Daily totals** for steps, distance, active calories and sleep are read again for the last 30 days on every sync, so a change inside those 30 days is corrected. **Totals for days older than 30 days are not corrected**, even if you delete activity from those days.
 - **Some deletions are never detected.** When Health Connect could not report changes, the app can detect a deletion only for records that started in the last 30 days. Older records deleted during that gap stay in our copy, because the app never learns they were deleted.
-- **Detected removals can take a few opens.** Removals the app has detected are sent the next time you open the app and it syncs. Each sync sends only a limited number, so a very large batch of removals may take a few opens to clear.
+- **Detected removals can take many opens.** Removals the app has detected are sent the next time you open the app and it syncs. Each sync sends only a limited number, so a very large batch of removals may take many opens to clear.
 
 To be sure data is gone from our servers, use [Erase](#erasing-your-health-data).
 
