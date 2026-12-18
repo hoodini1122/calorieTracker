@@ -1,5 +1,6 @@
 package com.nutritrack.auth.web;
 
+import com.nutritrack.auth.client.AccountDeletionPendingException;
 import com.nutritrack.auth.client.UserProfileClient;
 import com.nutritrack.auth.google.GoogleTokenClient;
 import com.nutritrack.auth.token.TokenService;
@@ -53,7 +54,16 @@ public class AuthController {
   @PostMapping("/api/auth/refresh")
   public ResponseEntity<TokenResponse> refresh(@Valid @RequestBody RefreshRequest request) {
     try {
-      TokenService.IssuedTokens tokens = tokenService.refresh(request.refreshToken());
+      // The account is checked before the token is spent. A pending account gets 409 and no tokens; an unreachable
+      // user-profile gets 503 (ApiExceptionHandler) and the token is kept.
+      TokenService.IssuedTokens tokens =
+          tokenService.refresh(
+              request.refreshToken(),
+              userId -> {
+                if (userProfileClient.deletionPending(userId)) {
+                  throw new AccountDeletionPendingException();
+                }
+              });
       return withRefreshCookie(tokens);
     } catch (IllegalArgumentException ex) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, ex.getMessage());
