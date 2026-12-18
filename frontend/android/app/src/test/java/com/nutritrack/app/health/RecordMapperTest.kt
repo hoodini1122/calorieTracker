@@ -296,4 +296,38 @@ class RecordMapperTest {
         assertEquals(mapOf("t" to samples.last().time.toString(), "bpm" to samples.last().beatsPerMinute), out.last())
         assertEquals(upsert["start"], "2026-12-18T06:00:00Z")
     }
+
+    @Test
+    fun heartRate_downsampled_keepsPeakAndTroughOffTheStep_andTheSameEnvelope() {
+        val n = 50_000
+        val samples = (0 until n).map { i ->
+            val bpm = when (i) {
+                20_002 -> 200L // peak, off the every-3rd boundary
+                30_001 -> 30L // trough, off the boundary
+                else -> 70L
+            }
+            HeartRateRecord.Sample(time = start.plusSeconds(i.toLong()), beatsPerMinute = bpm)
+        }
+        val upsert = RecordMapper.toUpsert(
+            HeartRateRecord(
+                startTime = start,
+                startZoneOffset = null,
+                endTime = start.plusSeconds(n.toLong()),
+                endZoneOffset = null,
+                samples = samples,
+                metadata = metadata(),
+            ),
+        )
+        @Suppress("UNCHECKED_CAST")
+        val out = upsert!!["samples"] as List<Map<String, Any?>>
+        val bpms = out.map { it["bpm"] as Long }
+
+        assertTrue(out.size <= SampleDownsampler.MAX_SAMPLES_PER_ENVELOPE)
+        assertEquals(200L, bpms.maxOrNull())
+        assertEquals(30L, bpms.minOrNull())
+        assertEquals(upsert["start"], "2026-12-18T06:00:00Z")
+        assertEquals(upsert["end"], start.plusSeconds(n.toLong()).toString())
+        assertEquals(samples.first().time.toString(), out.first()["t"])
+        assertEquals(samples.last().time.toString(), out.last()["t"])
+    }
 }
