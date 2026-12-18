@@ -22,6 +22,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecordMapperTest {
@@ -270,5 +271,29 @@ class RecordMapperTest {
         )
         assertEquals("2026-12-18T06:00:00Z", upsert!!["start"])
         assertEquals(3600, upsert["startOffsetSec"])
+    }
+
+    @Test
+    fun heartRate_over20kSamples_isDownsampledToTheCap_keepingFirstAndLast() {
+        val samples = (0 until 50_000).map { i ->
+            HeartRateRecord.Sample(time = start.plusSeconds(i.toLong()), beatsPerMinute = 60L + (i % 90))
+        }
+        val upsert = RecordMapper.toUpsert(
+            HeartRateRecord(
+                startTime = start,
+                startZoneOffset = null,
+                endTime = start.plusSeconds(50_000L),
+                endZoneOffset = null,
+                samples = samples,
+                metadata = metadata(),
+            ),
+        )
+        @Suppress("UNCHECKED_CAST")
+        val out = upsert!!["samples"] as List<Map<String, Any?>>
+
+        assertTrue(out.size <= SampleDownsampler.MAX_SAMPLES_PER_ENVELOPE)
+        assertEquals(mapOf("t" to "2026-12-18T06:00:00Z", "bpm" to 60L), out.first())
+        assertEquals(mapOf("t" to samples.last().time.toString(), "bpm" to samples.last().beatsPerMinute), out.last())
+        assertEquals(upsert["start"], "2026-12-18T06:00:00Z")
     }
 }
