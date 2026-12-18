@@ -3,7 +3,9 @@ package com.nutritrack.health;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nutritrack.health.persistence.RollupRepository;
@@ -206,6 +208,26 @@ class HealthM3FixTest {
                     {"zone":"UTC","upserts":[],"dailyTotals":[{"date":"2099-01-01","value":1}]}
                     """))
         .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void missingQueryParameterReturnsJsonErrorBody() throws Exception {
+    mockMvc
+        .perform(get("/api/health/daily").header("Authorization", "Bearer token-a").param("to", "2026-01-02"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("Missing required parameter: from"));
+  }
+
+  @Test
+  void malformedQueryParameterReturnsJsonErrorBody() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/health/daily")
+                .header("Authorization", "Bearer token-a")
+                .param("from", "not-a-date")
+                .param("to", "2026-01-02"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("Invalid parameter: from"));
   }
 
   @Test
