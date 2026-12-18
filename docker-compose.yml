@@ -68,6 +68,10 @@ services:
       SPRING_DATASOURCE_PASSWORD: nutritrack
       JWKS_URI: http://auth-service:8080/.well-known/jwks.json
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key}
+      AUTH_SERVICE_URL: http://auth-service:8080
+      DIARY_SERVICE_URL: http://diary-service:8080
+      FOOD_SERVICE_URL: http://food-catalog-service:8080
+      HEALTH_SERVICE_URL: http://health-service:8080
     depends_on:
       postgres:
         condition: service_healthy
