@@ -1,0 +1,364 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { HcChangesPage, HcDailyTotal, HcPermissions, HcStatus, HcType, HcUpsert } from '../platform/healthConnect'
+import { withTypeLock } from '../platform/healthSyncLock'
+import { MemoryPendingStore } from './pendingStore'
+import {
+  backfillFromMs,
+  fillWindow,
+  resetSyncThrottleForTests,
+  runHealthSyncPass,
+  splitBatch,
+  syncHealthIfDue,
+  trailingWindow,
+  type BatchBody,
+  type SyncDeps,
+} from './syncHealth'
+
+const DAY = 24 * 60 * 60 * 1000
+const NOW = Date.parse('2026-12-18T12:00:00Z')
+const TYPES: HcType[] = ['STEPS', 'DISTANCE', 'ACTIVE_CALORIES', 'EXERCISE_SESSION', 'SLEEP_SESSION', 'HEART_RATE', 'RESTING_HEART_RATE', 'HRV_RMSSD', 'OXYGEN_SATURATION', 'RESPIRATORY_RATE', 'BLOOD_PRESSURE', 'BODY_TEMPERATURE']
+
+const allGranted = (): HcPermissions => Object.fromEntries(TYPES.map((t) => [t, 'GRANTED'])) as HcPermissions
+/** Grants only the named types, so one test sees one type's traffic. */
+const grantOnly = (...types: HcType[]): HcPermissions =>
+  Object.fromEntries(TYPES.map((t) => [t, types.includes(t) ? 'GRANTED' : 'DENIED'])) as HcPermissions
+
+const upsert = (id: string, samples = 0): HcUpsert => ({
+  id,
+  lastModified: '2026-12-18T07:00:00Z',
+  dataOrigin: 'com.example',
+  start: '2026-12-18T06:00:00Z',
+  end: '2026-12-18T06:01:00Z',
+  startOffsetSec: 0,
+  endOffsetSec: 0,
+  value: 1,
+  value2: null,
+  subtype: null,
+  location: null,
+  title: null,
+  samples: Array.from({ length: samples }, (_, i) => ({ t: '2026-12-18T06:00:00Z', bpm: 60 + (i % 5) })),
+  stages: null,
+})
+
+const page = (upserts: HcUpsert[], nextToken: string | null, hasMore: boolean): HcChangesPage => ({
+  upserts,
+  deletions: [],
+  nextToken,
+  hasMore,
+  tokenExpired: false,
+  backfillRequired: false,
+})
+
+const expiredPage = (token: string): HcChangesPage => ({
+  upserts: [],
+  deletions: [],
+  nextToken: token,
+  hasMore: false,
+  tokenExpired: true,
+  backfillRequired: true,
+})
+
+interface Harness {
+  deps: SyncDeps
+  bodies: { type: HcType; body: BatchBody; status: number }[]
+  commits: { type: HcType; token: string }[]
+  readRanges: { fromIso: string; toIso: string }[]
+  readDailyTotals: ReturnType<typeof vi.fn>
+  readChanges: ReturnType<typeof vi.fn>
+  store: MemoryPendingStore
+  setNow(ms: number): void
+}
+
+/** Per-type page queues. A type with no queue returns an empty, terminal page (no commit). */
+function harness(opts: {
+  pages?: Partial<Record<HcType, HcChangesPage[]>>
+  status?: HcStatus['availability']
+  permissions?: HcPermissions
+  postStatus?: (type: HcType, body: BatchBody, attempt: number) => number
+  totals?: HcDailyTotal[]
+}): Harness {
+  let now = NOW
+  let id = 0
+  const bodies: Harness['bodies'] = []
+  const commits: Harness['commits'] = []
+  const readRanges: Harness['readRanges'] = []
+  const queues = new Map<HcType, HcChangesPage[]>(
+    Object.entries(opts.pages ?? {}).map(([t, pages]) => [t as HcType, [...(pages ?? [])]]),
+  )
+  const readChanges = vi.fn(async (type: HcType, _from?: string) => queues.get(type)?.shift() ?? page([], null, false))
+  const readDailyTotals = vi.fn(async (_type: HcType, _from: string, _to: string) => opts.totals ?? [])
+  const store = new MemoryPendingStore()
+  const attempts = new Map<string, number>()
+  const deps: SyncDeps = {
+    now: () => now,
+    newId: () => `id-${++id}`,
+    zone: () => 'Europe/Amsterdam',
+    getStatus: async () => ({ availability: opts.status ?? 'available', backgroundReadSupported: false }),
+    getPermissions: async () => opts.permissions ?? allGranted(),
+    readChanges,
+    readRange: async (args) => {
+      readRanges.push({ fromIso: args.fromIso, toIso: args.toIso })
+      return { records: [], nextPageToken: null, done: true }
+    },
+    readDailyTotals,
+    commit: async (type, token) => {
+      commits.push({ type, token })
+    },
+    postBatch: async (type, body) => {
+      const key = `${type}:${body.batchId}`
+      const attempt = (attempts.get(key) ?? 0) + 1
+      attempts.set(key, attempt)
+      const status = opts.postStatus ? opts.postStatus(type, body, attempt) : 200
+      bodies.push({ type, body, status })
+      return status
+    },
+    store,
+  }
+  return {
+    deps,
+    bodies,
+    commits,
+    readRanges,
+    readDailyTotals,
+    readChanges,
+    store,
+    setNow: (ms) => {
+      now = ms
+    },
+  }
+}
+
+beforeEach(() => {
+  resetSyncThrottleForTests()
+})
+
+describe('commit rule (R4)', () => {
+  it.each([
+    ['500', 500],
+    ['400', 400],
+  ])('does not commit the token after a %s', async (_name, status) => {
+    const h = harness({
+      permissions: grantOnly('HEART_RATE'),
+      pages: { HEART_RATE: [page([upsert('a')], 'T1', false)] },
+      postStatus: () => status,
+    })
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'failed' })
+    expect(h.commits).toEqual([])
+  })
+
+  it('does not commit after a network error, and keeps the batch owed', async () => {
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page([upsert('a')], 'T1', false)] } })
+    h.deps.postBatch = async () => {
+      throw new TypeError('Failed to fetch')
+    }
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'failed', reason: 'network' })
+    expect(h.commits).toEqual([])
+    expect(h.store.load('HEART_RATE')?.batches.length).toBeGreaterThan(0)
+  })
+
+  it('commits the final token after a 200', async () => {
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page([upsert('a')], 'T1', false)] } })
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'synced' })
+    expect(h.commits).toEqual([{ type: 'HEART_RATE', token: 'T1' }])
+  })
+})
+
+describe('paging', () => {
+  it('loops while hasMore and commits once, with the last token, after every page', async () => {
+    const h = harness({
+      permissions: grantOnly('HEART_RATE'),
+      pages: { HEART_RATE: [page([upsert('a')], 'T1', true), page([upsert('b')], 'T2', true), page([upsert('c')], 'T3', false)] },
+    })
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'synced', records: 3 })
+    expect(h.readChanges.mock.calls.map((c) => c[1])).toEqual([undefined, 'T1', 'T2'])
+    expect(h.commits).toEqual([{ type: 'HEART_RATE', token: 'T3' }])
+  })
+})
+
+describe('413 handling (R3)', () => {
+  it('splits the batch and resends it, dropping no record', async () => {
+    const h = harness({
+      permissions: grantOnly('HEART_RATE'),
+      pages: { HEART_RATE: [page(['a', 'b', 'c', 'd'].map((id) => upsert(id, 2)), 'T1', false)] },
+      postStatus: (_type, body) => (body.upserts.length > 2 ? 413 : 200),
+    })
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'synced', records: 4 })
+    const accepted = h.bodies.filter((b) => b.status === 200).flatMap((b) => b.body.upserts.map((u) => u.id))
+    expect(accepted.sort()).toEqual(['a', 'b', 'c', 'd'])
+    expect(h.commits).toEqual([{ type: 'HEART_RATE', token: 'T1' }])
+  })
+
+  it('a single record that is still 413 cannot be split and is not dropped', () => {
+    expect(splitBatch({ batchId: 'x', upserts: [upsert('solo')], deletions: [] }, () => 'y')).toBeNull()
+  })
+})
+
+describe('the first aggregate and the stamp (R1, R2)', () => {
+  it('a retried batch keeps its original totalsReadAt and batchId', async () => {
+    const h = harness({
+      permissions: grantOnly('STEPS'),
+      totals: [{ date: '2026-12-18', value: 8000 }],
+      postStatus: (_t, body, attempt) => (body.dailyTotals && attempt === 1 ? 500 : 200),
+    })
+
+    const first = await runHealthSyncPass(h.deps)
+    expect(first.types.STEPS).toMatchObject({ status: 'failed' })
+
+    h.setNow(NOW + 60 * 60 * 1000)
+    const second = await runHealthSyncPass(h.deps)
+    expect(second.types.STEPS).toMatchObject({ status: 'synced' })
+
+    const totalsBodies = h.bodies.filter((b) => b.body.dailyTotals)
+    expect(totalsBodies).toHaveLength(2)
+    expect(totalsBodies[1]!.body.totalsReadAt).toBe(totalsBodies[0]!.body.totalsReadAt)
+    expect(totalsBodies[1]!.body.batchId).toBe(totalsBodies[0]!.body.batchId)
+    expect(totalsBodies[0]!.body.totalsReadAt).toBe(new Date(NOW).toISOString())
+    // Read once, in the first pass: the retry resent the owed batch, it did not re-aggregate.
+    expect(h.readDailyTotals).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the 7-day trailing window every pass, with null for days without data', async () => {
+    const h = harness({ permissions: grantOnly('STEPS'), totals: [{ date: '2026-12-18', value: 8000 }] })
+
+    await runHealthSyncPass(h.deps)
+    h.setNow(NOW + 60 * 60 * 1000)
+    await runHealthSyncPass(h.deps)
+
+    const sent = h.bodies.filter((b) => b.body.dailyTotals).map((b) => b.body.dailyTotals!)
+    expect(sent).toHaveLength(2)
+    for (const entries of sent) {
+      expect(entries).toHaveLength(7)
+      expect(entries.at(-1)).toEqual({ date: '2026-12-18', value: 8000 })
+      expect(entries.slice(0, 6).every((e) => e.value === null)).toBe(true)
+    }
+  })
+
+  it('the window is the last 7 local dates, and fills missing dates with null', () => {
+    const window = trailingWindow(NOW)
+    expect(window.dates).toHaveLength(7)
+    expect(window.to).toBe('2026-12-18')
+    expect(fillWindow(window.dates, [{ date: '2026-12-15', value: 0 }]).find((e) => e.date === '2026-12-15')?.value).toBe(0)
+    expect(fillWindow(window.dates, []).every((e) => e.value === null)).toBe(true)
+  })
+})
+
+describe('token expiry and backfill (R4, window at grant)', () => {
+  it('tokenExpired re-reads from max(lastSuccess - 24h, now - 30d) with a fresh token', async () => {
+    // First read: tokenExpired. The backfill's prepare reads again inside the slot for the fresh token.
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [expiredPage('FRESH'), expiredPage('FRESH')] } })
+    h.store.setLastSuccessAt('HEART_RATE', NOW - 2 * DAY)
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'synced' })
+    expect(h.readRanges[0]!.fromIso).toBe(new Date(NOW - 3 * DAY).toISOString())
+    expect(h.commits).toEqual([{ type: 'HEART_RATE', token: 'FRESH' }])
+  })
+
+  it('with no prior success the backfill starts 30 days back', () => {
+    expect(backfillFromMs(NOW, null)).toBe(NOW - 30 * DAY)
+    expect(backfillFromMs(NOW, NOW - DAY)).toBe(NOW - 2 * DAY)
+    expect(backfillFromMs(NOW, NOW - 100 * DAY)).toBe(NOW - 30 * DAY)
+  })
+})
+
+describe('busy, partial failure and permissions (R5, R6, R7)', () => {
+  it('a busy type ends for this pass: no read, no commit, no spin', async () => {
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page([upsert('a')], 'T1', false)] } })
+    h.deps.lockTimeoutMs = 5
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const holder = withTypeLock('HEART_RATE', async () => {
+      await gate
+    })
+    try {
+      const result = await runHealthSyncPass(h.deps)
+
+      expect(result.types.HEART_RATE).toEqual({ status: 'busy' })
+      expect(h.readChanges).not.toHaveBeenCalled()
+      expect(h.commits).toEqual([])
+    } finally {
+      release()
+      await holder
+    }
+  })
+
+  it('one failing type does not block another; the pass reports both', async () => {
+    const h = harness({
+      permissions: grantOnly('STEPS', 'HEART_RATE'),
+      pages: { STEPS: [page([upsert('s')], 'S1', false)], HEART_RATE: [page([upsert('h')], 'H1', false)] },
+      postStatus: (type) => (type === 'STEPS' ? 500 : 200),
+    })
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.STEPS).toMatchObject({ status: 'failed', reason: 'server' })
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'synced' })
+    expect(h.commits).toEqual([{ type: 'HEART_RATE', token: 'H1' }])
+  })
+
+  it('only granted types are read; a denied type is reported once and never read', async () => {
+    const h = harness({ permissions: grantOnly('STEPS') })
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.DISTANCE).toEqual({ status: 'denied' })
+    expect(h.readChanges.mock.calls.some((c) => c[0] === 'DISTANCE')).toBe(false)
+    expect(h.readDailyTotals.mock.calls.some((c) => c[0] === 'DISTANCE')).toBe(false)
+  })
+
+  it.each([['not_native'], ['unsupported'], ['install_required'], ['update_required']] as const)(
+    'availability %s reads nothing and reports the state',
+    async (availability) => {
+      const h = harness({ status: availability })
+
+      const result = await runHealthSyncPass(h.deps)
+
+      expect(result.availability).toBe(availability)
+      expect(result.types).toEqual({})
+      expect(h.readChanges).not.toHaveBeenCalled()
+    },
+  )
+})
+
+describe('batch caps (R3)', () => {
+  it('no batch exceeds 1000 items or 20,000 samples, including a page that would', async () => {
+    const records = Array.from({ length: 2500 }, (_, i) => upsert(`r${i}`, 12))
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page(records, 'T1', false)] } })
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'synced', records: 2500 })
+    expect(h.bodies.length).toBeGreaterThan(1)
+    for (const { body } of h.bodies) {
+      expect(body.upserts.length + body.deletions.length).toBeLessThanOrEqual(1000)
+      const samples = body.upserts.reduce((sum, u) => sum + (u.samples?.length ?? 0), 0)
+      expect(samples).toBeLessThanOrEqual(20_000)
+    }
+    expect(h.bodies.flatMap((b) => b.body.upserts.map((u) => u.id))).toHaveLength(2500)
+  })
+})
+
+describe('pass throttle', () => {
+  it('a second request within 15 minutes is throttled and a forced one is not', async () => {
+    const h = harness({ permissions: grantOnly() })
+    await syncHealthIfDue(h.deps)
+    expect(syncHealthIfDue(h.deps)).toBeNull()
+    expect(syncHealthIfDue(h.deps, { force: true })).not.toBeNull()
+  })
+})
