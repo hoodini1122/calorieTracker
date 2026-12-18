@@ -434,7 +434,8 @@ class HealthM3FixTest {
             .single();
     assertThat(indexDef)
         .contains("(end_time)")
-        .containsPattern("WHERE \\(?record_type = 'HEART_RATE'");
+        // pg_get_indexdef renders the predicate as ((record_type)::text = 'HEART_RATE'::text).
+        .containsPattern("WHERE .*record_type.*'HEART_RATE'");
   }
 
   private void postHeartRate(String body) throws Exception {
