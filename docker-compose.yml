@@ -156,6 +156,7 @@ services:
     build: ./services/diary-service
     healthcheck: *java-healthcheck
     environment:
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key}
       PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/diary
       SPRING_DATASOURCE_USERNAME: nutritrack
@@ -178,6 +179,7 @@ services:
     build: ./services/health-service
     healthcheck: *java-healthcheck
     environment:
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key}
       PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/health
       SPRING_DATASOURCE_USERNAME: nutritrack
