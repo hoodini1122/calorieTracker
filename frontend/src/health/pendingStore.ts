@@ -1,5 +1,8 @@
 import type { HcType } from '../platform/healthConnect'
 import type { SyncBatch } from './syncHealth'
+import { STATE_STORE, withStore } from './healthDb'
+
+export { StorageUnavailable } from './healthDb'
 
 /**
  * What one type's sync still owes, kept durably so a restart resumes instead of recomputing.
@@ -35,14 +38,6 @@ export interface PendingState {
 /** A fresh empty state. Never share one object: its arrays are mutated as work is done. */
 export function emptyPending(): PendingState {
   return { batches: [], cursor: null, passOpen: false, backfill: null }
-}
-
-/** Thrown when durable storage cannot be used. The pass fails explicitly; nothing is committed on a guess. */
-export class StorageUnavailable extends Error {
-  constructor(message: string) {
-    super(`health sync storage unavailable: ${message}`)
-    this.name = 'StorageUnavailable'
-  }
 }
 
 export interface PendingStore {
@@ -92,67 +87,39 @@ export class MapBackedStore implements PendingStore {
 }
 
 /**
- * IndexedDB-backed durable store. It opens lazily. If IndexedDB is missing or cannot be opened, every
- * call throws StorageUnavailable: the sync does not fall back to memory, because a token committed on
- * the strength of state that was never saved would be a silent loss.
+ * IndexedDB-backed durable store, in the health database (healthDb.ts). If IndexedDB is missing or cannot
+ * be opened, every call rejects with StorageUnavailable: nothing falls back to memory, because a token
+ * committed on the strength of state that was never saved would be a silent loss.
  */
 export class IndexedDbPendingStore implements PendingStore {
-  private dbPromise: Promise<IDBDatabase> | null = null
-  private readonly name: string
-
-  constructor(name = 'nutritrack-health-sync') {
-    this.name = name
-  }
-
-  private db(): Promise<IDBDatabase> {
-    if (!this.dbPromise) {
-      this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-        if (typeof indexedDB === 'undefined') {
-          reject(new StorageUnavailable('indexedDB is not available'))
-          return
-        }
-        const request = indexedDB.open(this.name, 1)
-        request.onupgradeneeded = () => request.result.createObjectStore('state')
-        request.onsuccess = () => resolve(request.result)
-        request.onerror = () => reject(new StorageUnavailable('open failed'))
-        request.onblocked = () => reject(new StorageUnavailable('open blocked'))
-      }).catch((error) => {
-        this.dbPromise = null
-        throw error
-      })
-    }
-    return this.dbPromise
-  }
-
-  private async run<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-    const db = await this.db()
-    return new Promise<T>((resolve, reject) => {
-      const tx = db.transaction('state', mode)
-      const request = op(tx.objectStore('state'))
-      tx.oncomplete = () => resolve(request.result)
-      tx.onerror = () => reject(new StorageUnavailable('transaction failed'))
-      tx.onabort = () => reject(new StorageUnavailable('transaction aborted'))
+  private async read<T>(key: string): Promise<T | null> {
+    return withStore<T | null>(STATE_STORE, 'readonly', (store, done) => {
+      const request = store.get(key)
+      request.onsuccess = () => done(request.result === undefined ? null : (request.result as T))
     })
   }
 
-  private async read<T>(key: string): Promise<T | null> {
-    const value = await this.run<unknown>('readonly', (s) => s.get(key))
-    return value === undefined ? null : (value as T)
+  private async write(key: string, value: unknown | null): Promise<void> {
+    await withStore<void>(STATE_STORE, 'readwrite', (store, done) => {
+      if (value === null) store.delete(key)
+      else store.put(value, key)
+      done(undefined)
+    })
   }
 
   async load(type: HcType) {
     return this.read<PendingState>(`${type}:pending`)
   }
   async save(type: HcType, state: PendingState) {
-    await this.run('readwrite', (s) => s.put(state, `${type}:pending`))
+    await this.write(`${type}:pending`, state)
   }
   async clear(type: HcType) {
-    await this.run('readwrite', (s) => s.delete(`${type}:pending`))
+    await this.write(`${type}:pending`, null)
   }
   async lastSuccessAt(type: HcType) {
     return this.read<number>(`${type}:success`)
   }
   async setLastSuccessAt(type: HcType, ms: number) {
-    await this.run('readwrite', (s) => s.put(ms, `${type}:success`))
+    await this.write(`${type}:success`, ms)
   }
 }

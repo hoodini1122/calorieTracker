@@ -17,3 +17,8 @@ Object.defineProperty(window, 'crypto', {
     },
   },
 })
+
+// Unit tests run in one context: the in-context FIFO is what is under test. Cross-context behaviour has
+// its own test (health/healthCrossContext.test.ts) and sets its own lease per simulated context.
+import { MemoryLock, setDurableLock } from '../platform/healthDurableLock'
+setDurableLock(new MemoryLock())

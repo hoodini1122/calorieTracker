@@ -1,27 +1,28 @@
 import type { HcType } from './healthConnect'
+import { durableLock, LeaseLostError } from './healthDurableLock'
 
 /**
- * The one serialization point for every path that reads or commits a Health Connect token.
+ * The serialization point for every path that reads or commits a Health Connect token. Two layers:
  *
- * Backfill and incremental sync both go through withTypeLock, so for one record type at most one run
- * reads a cursor, pages, pushes and commits at a time, whichever entry point it came from.
+ * 1. In-context FIFO (this module). Within one JavaScript context, runs for a type queue in order
+ *    (queue.shift). The common case never touches storage for a wait.
+ * 2. Cross-context lock (healthDurableLock.ts). Once a run is first in its context's queue, it takes the
+ *    durable per-type lock (Web Locks, or an IndexedDB lease), so a second WebView or tab cannot run the
+ *    same workflow at the same time.
  *
- * Everything a run derives from committed state (the cursor, and any window computed from it or from
- * the clock) must be derived inside the slot, after it is granted. Deriving it before the wait is the
- * stale-window bug: a queued run could then commit a token for data it never read.
+ * The whole workflow sits inside both: acquire, read token and window, page, upload, commit, release.
+ * Everything a run derives from committed state must be derived inside the lock, after the grant.
  *
- * Policy: a run that finds its type busy waits in FIFO order (queue.shift). The wait is observable and
- * cancellable:
- * - onQueued(position) fires when the run joins the queue, with its 1-based position;
- * - onGranted() fires when the slot is handed over, before the task starts;
- * - signal aborts the wait; the run then resolves CANCELLED and does nothing: no read, push or commit;
- * - if the wait exceeds timeoutMs (default 60 s), the run resolves BUSY and does nothing.
- * Queueing beat coalescing (runs can differ in window and operation) and beat an immediate BUSY
- * (callers would spin or drop the sync). Only the observability is new; the wait policy is unchanged.
- *
- * JavaScript is single-threaded, so grant, timeout and abort are serial. A waiter that times out or
- * aborts removes itself from the queue; release() either hands the slot to the next waiter or frees it.
- * The slot is released on success, error and abort alike.
+ * Policy: a run waits at most `timeoutMs` (default 60 s) across both layers, measured from the call.
+ * - It then resolves BUSY and does nothing: no read, push or commit.
+ * - An aborted wait (signal) resolves CANCELLED and does nothing.
+ * - onQueued(position) fires when the run joins the in-context queue (1-based). A wait on another context
+ *   shows as the time between onQueued and onGranted.
+ * - onGranted() fires once both layers are held, before the task starts.
+ * - The durable lock is released after the task on success, error and abort alike, before the next
+ *   in-context run is handed the slot.
+ * - assertDurableHeld(type) must be called before a commit. It throws if the lease was lost (for example
+ *   after a stall past expiry), so a holder that lost its lease commits nothing.
  */
 
 export const BUSY = 'busy' as const
@@ -33,15 +34,14 @@ export const DEFAULT_LOCK_TIMEOUT_MS = 60_000
 export interface LockOptions {
   timeoutMs?: number
   signal?: AbortSignal
-  /** Called when the run joins the queue; position is 1-based (1 = next in line). */
+  /** Called when the run joins the in-context queue (1-based position). */
   onQueued?: (position: number) => void
-  /** Called when the slot is granted, before the task starts. */
+  /** Called when both layers are granted, before the task starts. */
   onGranted?: () => void
 }
 
 interface Waiter {
   grant: () => void
-  cancel: () => void
 }
 
 interface TypeState {
@@ -60,8 +60,8 @@ function stateFor(type: HcType): TypeState {
   return state
 }
 
-/** Resolves 'granted', 'busy' (timed out) or 'cancelled' (aborted). */
-function acquire(type: HcType, opts: LockOptions): Promise<'granted' | typeof BUSY | typeof CANCELLED> {
+/** The in-context FIFO. Resolves 'granted', BUSY (timed out) or CANCELLED (aborted). */
+function acquireInContext(type: HcType, timeoutMs: number, opts: LockOptions): Promise<'granted' | typeof BUSY | typeof CANCELLED> {
   const state = stateFor(type)
   if (opts.signal?.aborted) return Promise.resolve(CANCELLED)
   if (!state.running) {
@@ -82,14 +82,11 @@ function acquire(type: HcType, opts: LockOptions): Promise<'granted' | typeof BU
       removeSelf()
       finish(CANCELLED)
     }
-    const waiter: Waiter = {
-      grant: () => finish('granted'),
-      cancel: () => {},
-    }
+    const waiter: Waiter = { grant: () => finish('granted') }
     const timer = setTimeout(() => {
       removeSelf()
       finish(BUSY)
-    }, opts.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS)
+    }, timeoutMs)
 
     state.queue.push(waiter)
     opts.signal?.addEventListener('abort', onAbort, { once: true })
@@ -97,8 +94,8 @@ function acquire(type: HcType, opts: LockOptions): Promise<'granted' | typeof BU
   })
 }
 
-/** Hands the slot to the next waiter, or frees it. */
-function release(type: HcType): void {
+/** Hands the in-context slot to the next waiter, or frees it. */
+function releaseInContext(type: HcType): void {
   const state = stateFor(type)
   const next = state.queue.shift()
   if (next) {
@@ -109,20 +106,38 @@ function release(type: HcType): void {
 }
 
 /**
- * Runs `task` while holding the type's slot. Returns BUSY (timed out) or CANCELLED (aborted) without
- * running the task. The slot is released on success, error and abort alike.
+ * Runs `task` while holding the type's in-context slot and its cross-context lock. Returns BUSY or
+ * CANCELLED without running the task when the wait ends that way.
  */
 export async function withTypeLock<T>(
   type: HcType,
   task: () => Promise<T>,
   opts: LockOptions = {},
 ): Promise<T | typeof BUSY | typeof CANCELLED> {
-  const outcome = await acquire(type, opts)
-  if (outcome !== 'granted') return outcome
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS
+  const deadline = Date.now() + timeoutMs
+  const local = await acquireInContext(type, timeoutMs, opts)
+  if (local !== 'granted') return local
+
   try {
+    const lock = durableLock()
+    const durable = await lock.acquire(type, { deadline, signal: opts.signal })
+    if (durable === 'timeout') return BUSY
+    if (durable === 'aborted') return CANCELLED
     opts.onGranted?.()
-    return await task()
+    try {
+      return await task()
+    } finally {
+      await lock.release(type)
+    }
   } finally {
-    release(type)
+    releaseInContext(type)
   }
 }
+
+/** Throws unless this context still holds the type's cross-context lock. Call before every commit. */
+export async function assertDurableHeld(type: HcType): Promise<void> {
+  await durableLock().assertHeld(type)
+}
+
+export { LeaseLostError }
