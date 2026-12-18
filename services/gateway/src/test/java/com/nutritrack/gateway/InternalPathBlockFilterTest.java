@@ -1,0 +1,54 @@
+package com.nutritrack.gateway;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.nutritrack.gateway.config.InternalPathBlockFilter;
+import org.junit.jupiter.api.Test;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
+import reactor.core.publisher.Mono;
+
+class InternalPathBlockFilterTest {
+
+  private final InternalPathBlockFilter filter = new InternalPathBlockFilter();
+
+  @Test
+  void internalPathsAnswer404AndNeverReachTheChain() {
+    for (String path : new String[] {"/api/users/internal/upsert", "/internal/users/x/data", "/internal/nevo/import"}) {
+      MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.delete(path).build());
+      boolean[] chained = {false};
+      GatewayFilterChain chain = ex -> {
+        chained[0] = true;
+        return Mono.empty();
+      };
+
+      filter.filter(exchange, chain).block();
+
+      assertThat(exchange.getResponse().getStatusCode()).as(path).isEqualTo(HttpStatus.NOT_FOUND);
+      assertThat(chained[0]).as("not routed: " + path).isFalse();
+    }
+  }
+
+  @Test
+  void publicPathsPassThrough() {
+    for (String path : new String[] {"/api/users/me", "/api/diary/entries", "/api/users/me/goals"}) {
+      MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get(path).build());
+      boolean[] chained = {false};
+      filter.filter(exchange, ex -> {
+        chained[0] = true;
+        return Mono.empty();
+      }).block();
+
+      assertThat(chained[0]).as(path).isTrue();
+    }
+  }
+
+  @Test
+  void segmentMatchIsExactNotASubstring() {
+    assertThat(InternalPathBlockFilter.hasInternalSegment("/api/internalish/x")).isFalse();
+    assertThat(InternalPathBlockFilter.hasInternalSegment("/api/users/internal/upsert")).isTrue();
+    assertThat(InternalPathBlockFilter.hasInternalSegment("/INTERNAL/x")).isTrue();
+  }
+}

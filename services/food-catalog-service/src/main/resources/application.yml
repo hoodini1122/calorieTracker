@@ -45,6 +45,9 @@ springdoc:
     path: /v3/api-docs
 
 nutritrack:
+  internal:
+    # Fails closed when empty. Dev compose sets it; Railway must set it (see InternalKeyStartupValidator).
+    api-key: ${INTERNAL_API_KEY:}
   food:
     off:
       base-url: ${OFF_BASE_URL:https://world.openfoodfacts.org}

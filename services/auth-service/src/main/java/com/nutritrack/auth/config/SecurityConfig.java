@@ -29,6 +29,9 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
+                    // Internal calls authenticate with X-Internal-Api-Key in the controller, not with a JWT.
+                    .requestMatchers("/internal/**")
+                    .permitAll()
                     .anyRequest()
                     .denyAll());
     return http.build();
