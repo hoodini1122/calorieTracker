@@ -17,3 +17,10 @@ Object.defineProperty(window, 'crypto', {
     },
   },
 })
+
+
+// Web Locks for every unit test. jsdom has no navigator.locks, so an in-memory LockManager stands in. It
+// keeps Web Locks semantics: exclusive mode, FIFO queueing, release when the callback settles, AbortSignal
+// cancelling a pending request. Module instances that share it act like contexts sharing the origin.
+import { installFakeLockManager } from './fakeLockManager'
+installFakeLockManager()

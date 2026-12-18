@@ -42,3 +42,16 @@ Debug builds expose the WebView to Chrome:
 
 For each check, write the device model, the Android version and PASS, FAIL or NOT RUN, with the console
 output pasted. Anything that does not match the expected value is a finding, not a retry.
+
+## Runtime requirement: Web Locks
+
+Health sync requires `navigator.locks` (Web Locks). It is the one lock that keeps two WebViews or tabs from
+syncing the same record type at once, and no fallback is used. Web Locks is in Chromium 99 and later, which
+covers every Android System WebView shipped since early 2022.
+
+On a WebView without Web Locks, health sync is **unavailable**. The app does not read, upload or commit
+anything, and it reports the state `runtime_unsupported` (the pass result's `runtime` field) so the UI can
+say so. Check this on the device: in the DevTools console, `'locks' in navigator` must be `true`. If it is
+`false`, record the WebView version, and the check is a fail, not a retry.
+
+Add this line to each device check table: `navigator.locks !== undefined`.

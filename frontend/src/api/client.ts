@@ -613,3 +613,13 @@ export async function acknowledgeUpdateMessage(id: string): Promise<void> {
   )
   return parseNoContent(response)
 }
+
+/** POST one health sync batch (plan §4.3). Resolves the HTTP status; throws only on a network error. */
+export async function postHealthBatch(type: string, body: unknown): Promise<number> {
+  const response = await authenticatedFetch(`${apiBase}/api/health/sync/${type}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return response.status
+}
