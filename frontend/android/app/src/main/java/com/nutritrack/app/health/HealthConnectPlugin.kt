@@ -193,10 +193,11 @@ class HealthConnectPlugin : Plugin() {
                     timeRangeSlicer = Period.ofDays(1),
                 ),
             )
-            val totals = groups.mapNotNull { group ->
-                toCanonical(type, group.result[aggregateMetric(type)])?.let { value ->
-                    mapOf("date" to group.startTime.toLocalDate().toString(), "value" to value)
-                }
+            val valuesByDate = groups.associate { group ->
+                group.startTime.toLocalDate() to toCanonical(type, group.result[aggregateMetric(type)])
+            }
+            val totals = DailyTotals.fill(from, to, valuesByDate).map { (date, value) ->
+                mapOf("date" to date.toString(), "value" to value)
             }
             call.resolve(totalsPage(totals))
         }
