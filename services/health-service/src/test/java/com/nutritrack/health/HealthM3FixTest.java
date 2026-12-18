@@ -259,11 +259,25 @@ class HealthM3FixTest {
     LocalDate d = LocalDate.now(ZoneOffset.UTC).minusDays(2);
     Instant readAt = Instant.now().minus(30, ChronoUnit.MINUTES);
     postTotals(d, "9000", readAt);
+    Timestamp capturedBefore = storedCapturedAt(d);
 
     MvcResult replay = postTotals(d, "9000", readAt);
 
+    // Value-level idempotency: the value and captured_at are unchanged. updated_at may move.
     assertThat(storedTotal(d)).isEqualByComparingTo("9000");
+    assertThat(storedCapturedAt(d)).isEqualTo(capturedBefore);
     assertThat(replay.getResponse().getContentAsString()).contains("\"supersededDailyTotals\":[]");
+  }
+
+  private Timestamp storedCapturedAt(LocalDate d) {
+    return jdbcClient
+        .sql(
+            "SELECT captured_at FROM hc_device_daily_total"
+                + " WHERE user_id = :u AND metric = 'STEPS' AND local_date = :d")
+        .param("u", USER_A)
+        .param("d", d)
+        .query(Timestamp.class)
+        .single();
   }
 
   @Test
