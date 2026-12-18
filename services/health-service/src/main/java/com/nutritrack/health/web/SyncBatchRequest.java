@@ -21,7 +21,12 @@ public record SyncBatchRequest(
      * When the device read its daily totals, stamped once per batch just before its aggregate
      * pass. Required when {@code dailyTotals} is non-empty; stored as the totals' capture time.
      */
-    Instant totalsReadAt) {
+    Instant totalsReadAt,
+    /**
+     * Resync sweep claims: records this app uploaded earlier, with the lastModified it sent. A claim removes
+     * its row only if the stored lastModified still matches (see HcRecordRepository.findIdsMatchingClaims).
+     */
+    List<@NotNull @Valid StaleItem> staleIds) {
 
   public SyncBatchRequest(
       UUID batchId,
@@ -29,12 +34,12 @@ public record SyncBatchRequest(
       List<UpsertItem> upserts,
       List<String> deletions,
       List<DailyTotalItem> dailyTotals) {
-    this(batchId, zone, upserts, deletions, dailyTotals, null);
+    this(batchId, zone, upserts, deletions, dailyTotals, null, null);
   }
 
   public SyncBatchRequest(
       UUID batchId, String zone, List<UpsertItem> upserts, List<String> deletions) {
-    this(batchId, zone, upserts, deletions, null, null);
+    this(batchId, zone, upserts, deletions, null, null, null);
   }
 
   public record UpsertItem(
@@ -56,6 +61,9 @@ public record SyncBatchRequest(
   public record SampleItem(@NotNull Instant t, @NotNull Integer bpm) {}
 
   public record StageItem(@NotNull Instant start, @NotNull Instant end, @NotNull Short stage) {}
+
+  /** A resync sweep claim: a record this app uploaded, with the lastModified it uploaded. */
+  public record StaleItem(@NotBlank @Size(max = 64) String id, @NotNull Instant lastModified) {}
 
   /** A daily total. A null value means "no data for this day": a device row that wins over raw records. */
   public record DailyTotalItem(

@@ -18,6 +18,7 @@ import com.nutritrack.health.web.SyncBatchRequest;
 import com.nutritrack.health.web.SyncBatchRequest.DailyTotalItem;
 import com.nutritrack.health.web.SyncBatchRequest.SampleItem;
 import com.nutritrack.health.web.SyncBatchRequest.StageItem;
+import com.nutritrack.health.web.SyncBatchRequest.StaleItem;
 import com.nutritrack.health.web.SyncBatchRequest.UpsertItem;
 import com.nutritrack.health.web.SyncBatchResponse;
 import com.nutritrack.health.web.SyncBatchResponse.RejectedItem;
@@ -28,6 +29,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -97,12 +99,20 @@ public class SyncService {
     List<DailyTotalItem> dailyTotals =
         request.dailyTotals() == null ? List.of() : request.dailyTotals();
 
-    validateBatchShape(type, upserts, dailyTotals);
-    validateBatchCaps(upserts, rawDeletions, dailyTotals);
+    List<StaleItem> staleClaims = request.staleIds() == null ? List.of() : request.staleIds();
 
-    List<String> deletions = rawDeletions.stream().distinct().toList();
+    validateBatchShape(type, upserts, dailyTotals);
+    validateBatchCaps(upserts, rawDeletions, dailyTotals, staleClaims);
+
+    List<String> requestedDeletions = rawDeletions.stream().distinct().toList();
 
     hcRecordRepository.acquireUserLock(userId);
+
+    // Resync sweep: a claim removes its row only if the stored lastModified still equals the claimed one, so a
+    // row another device has since written survives. Matches join the batch's own deletions, in this transaction.
+    Set<String> deletionSet = new LinkedHashSet<>(requestedDeletions);
+    deletionSet.addAll(hcRecordRepository.findIdsMatchingClaims(userId, type, staleClaims));
+    List<String> deletions = List.copyOf(deletionSet);
 
     Instant now = clock.instant();
     Instant maxAllowedStart = now.plus(healthProperties.sync().maxFutureSkew());
@@ -344,13 +354,21 @@ public class SyncService {
   }
 
   private void validateBatchCaps(
-      List<UpsertItem> upserts, List<String> deletions, List<DailyTotalItem> dailyTotals) {
+      List<UpsertItem> upserts,
+      List<String> deletions,
+      List<DailyTotalItem> dailyTotals,
+      List<StaleItem> staleClaims) {
     for (String id : deletions) {
       if (containsNul(id)) {
         throw new IllegalArgumentException("NUL character is not allowed");
       }
     }
-    int totalItems = upserts.size() + deletions.size() + dailyTotals.size();
+    for (StaleItem claim : staleClaims) {
+      if (containsNul(claim.id())) {
+        throw new IllegalArgumentException("NUL character is not allowed");
+      }
+    }
+    int totalItems = upserts.size() + deletions.size() + dailyTotals.size() + staleClaims.size();
     int maxItems = healthProperties.sync().maxItemsPerBatch();
     if (totalItems > maxItems) {
       throw new BatchTooLargeException(
