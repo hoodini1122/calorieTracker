@@ -1,6 +1,7 @@
 package com.nutritrack.health.web;
 
 import com.nutritrack.health.service.BatchTooLargeException;
+import com.nutritrack.health.service.ResourceNotFoundException;
 import java.util.Map;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -51,5 +52,11 @@ public class ApiExceptionHandler {
   ResponseEntity<Map<String, String>> payloadTooLarge(BatchTooLargeException ex) {
     String message = ex.getMessage() != null ? ex.getMessage() : "Payload too large";
     return ResponseEntity.status(HttpStatus.valueOf(413)).body(Map.of("error", message));
+  }
+
+  @ExceptionHandler(ResourceNotFoundException.class)
+  ResponseEntity<Map<String, String>> notFound(ResourceNotFoundException ex) {
+    String message = ex.getMessage() != null ? ex.getMessage() : "Not found";
+    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", message));
   }
 }
