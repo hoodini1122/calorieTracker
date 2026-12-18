@@ -286,6 +286,36 @@ class AccountDeletionTest {
   }
 
   @Test
+  void aPendingUserIsRefusedOnEveryOtherMethodAndARepeatDeleteChangesNothing() throws Exception {
+    UUID user = signIn("sub-methods");
+    requestDeletion(user);
+
+    mockMvc.perform(post("/api/users/me/feedback").with(asUser(user)).contentType("application/json")
+            .content("{}"))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(post("/api/users/me/weight").with(asUser(user)).contentType("application/json")
+            .content("{}"))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(put("/api/users/me/goals").with(asUser(user)).contentType("application/json")
+            .content("{}"))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(post("/api/users/me/onboarding").with(asUser(user)).contentType("application/json")
+            .content("{}"))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(delete("/api/users/me/weight/00000000-0000-0000-0000-000000000001").with(asUser(user)))
+        .andExpect(status().isForbidden());
+
+    // The exemption is the exact method and path only, and the body is never a way to change the profile:
+    // a repeat carrying a displayName is accepted as a repeat and the name is left alone.
+    mockMvc.perform(delete("/api/users/me").with(asUser(user)).contentType("application/json")
+            .content("{\"confirm\":\"DELETE\",\"displayName\":\"changed\"}"))
+        .andExpect(status().isAccepted());
+    assertThat(jdbc.sql("select display_name from app_user where id = :u").param("u", user)
+            .query(String.class).single())
+        .isEqualTo("sub-methods");
+  }
+
+  @Test
   void theSweepIsScheduledAfterTheAccessTokenTtlPlusGrace() throws Exception {
     UUID user = signIn("sub-sweep-time");
     requestDeletion(user);
