@@ -1,8 +1,10 @@
 package com.nutritrack.health;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
@@ -17,7 +19,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import com.nutritrack.health.domain.HealthRecordType;
 import com.nutritrack.health.persistence.HcRecordRepository;
 import com.nutritrack.health.web.SyncBatchRequest.StaleItem;
 import java.sql.Connection;
@@ -204,7 +205,7 @@ class HealthM3ResyncSweepTest {
   void theClaimLookupAtTheCapResolvesInOneStatementAndMatchesEveryRow() {
     seedClaimRows(USER_A, 1000);
 
-    List<String> matched = hcRecordRepository.findIdsMatchingClaims(USER_A, HealthRecordType.STEPS, claims(1000));
+    List<String> matched = hcRecordRepository.findIdsMatchingClaims(USER_A, claims(1000));
 
     assertThat(matched).hasSize(1000);
   }
@@ -234,8 +235,7 @@ class HealthM3ResyncSweepTest {
                     ps.setArray(1, con.createArrayOf("text", ids));
                     ps.setArray(2, con.createArrayOf("timestamptz", stamps));
                     ps.setObject(3, USER_A);
-                    ps.setString(4, HealthRecordType.STEPS.name());
-                    ps.setArray(5, con.createArrayOf("text", ids));
+                    ps.setArray(4, con.createArrayOf("text", ids));
                     StringBuilder out = new StringBuilder();
                     try (ResultSet rs = ps.executeQuery()) {
                       while (rs.next()) {
@@ -247,5 +247,55 @@ class HealthM3ResyncSweepTest {
                 });
     assertThat(plan).contains("Index").contains("hc_record");
     assertThat(plan).as("no sequential scan of hc_record").doesNotContain("Seq Scan on hc_record");
+  }
+
+  @Test
+  void aClaimSentToAnotherRecordTypeRemovesNothing() throws Exception {
+    upsert("token-a", "s-typed", L0);
+
+    // The row is a STEPS row. A claim for it, sent on the HEART_RATE endpoint, must not remove it.
+    mockMvc
+        .perform(
+            post("/api/health/sync/HEART_RATE")
+                .header("Authorization", "Bearer token-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"zone\":\"UTC\",\"upserts\":[],\"staleIds\":[{\"id\":\"s-typed\",\"lastModified\":\"" + L0 + "\"}]}"))
+        .andExpect(status().isOk());
+
+    assertThat(rows(USER_A, "s-typed")).as("another type's row is not removed by a claim").isEqualTo(1);
+  }
+
+  @Test
+  void aDeletionSentToAnotherRecordTypeRemovesNothing() throws Exception {
+    upsert("token-a", "s-typed-del", L0);
+
+    mockMvc
+        .perform(
+            post("/api/health/sync/HEART_RATE")
+                .header("Authorization", "Bearer token-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"zone\":\"UTC\",\"upserts\":[],\"deletions\":[\"s-typed-del\"]}"))
+        .andExpect(status().isOk());
+
+    assertThat(rows(USER_A, "s-typed-del")).as("a deletion sent to another type removes nothing").isEqualTo(1);
+  }
+
+  @Test
+  void aNulInAClaimIdIsRefusedWithItsReason() throws Exception {
+    // JSON escape for NUL. Postgres cannot store NUL in text, so this guard is what turns the case into a 400.
+    mockMvc
+        .perform(
+            post("/api/health/sync/STEPS")
+                .header("Authorization", "Bearer token-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"zone\":\"UTC\",\"upserts\":[],\"staleIds\":[{\"id\":\"s\\u0000x\",\"lastModified\":\"" + L0 + "\"}]}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("NUL character is not allowed")));
+  }
+
+  @Test
+  void postgresItselfRefusesNulSoTheAppCheckIsNotRedundant() {
+    assertThatThrownBy(() -> jdbcClient.sql("SELECT CAST(:v AS text)").param("v", "a b").query(String.class).single())
+        .isInstanceOf(org.springframework.dao.DataAccessException.class);
   }
 }
