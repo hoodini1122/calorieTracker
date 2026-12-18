@@ -20,10 +20,9 @@ vi.mock('../../health/useHealthAccess', () => ({
   typeAccessState: vi.fn(() => null),
 }))
 
-function renderSection() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderSection(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
-    <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <SettingsHealthSection />
       </MemoryRouter>
@@ -53,21 +52,85 @@ describe('erase my health data', () => {
     expect(await screen.findByText('Your health data was erased from our servers.')).toBeInTheDocument()
   })
 
+  it('the copy says the dashboard stays empty after erasing, and that the last 7 days can reappear', () => {
+    renderSection()
+    fireEvent.click(screen.getByRole('button', { name: 'Erase my health data' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Confirm erase' })
+    expect(dialog).toHaveTextContent(/the dashboard stays empty until new Health Connect data arrives/)
+    expect(dialog).toHaveTextContent(/records you deleted are not imported again/)
+    expect(dialog).toHaveTextContent(/last 7 days/)
+  })
+
   it('shows an honest failure and deletes nothing locally on failure', async () => {
     vi.mocked(runtime.eraseHealthData).mockRejectedValueOnce(new Error('500'))
-    renderSection()
+    const client = new QueryClient()
+    const removeSpy = vi.spyOn(client, 'removeQueries')
+    renderSection(client)
 
     fireEvent.click(screen.getByRole('button', { name: 'Erase my health data' }))
     fireEvent.click(screen.getByRole('button', { name: 'Yes, erase my health data' }))
 
     expect(await screen.findByText('Erase failed. Nothing was deleted on this device. Try again.')).toBeInTheDocument()
     expect(screen.queryByText(/erased from our servers/)).not.toBeInTheDocument()
+    expect(removeSpy).not.toHaveBeenCalled()
+  })
+
+  it('after a successful erase, every cached health query is removed, so no stale value can show', async () => {
+    const client = new QueryClient()
+    client.setQueryData(['health', 'daily', '2026-12-18'], { date: '2026-12-18', days: [{ steps: 8123 }] })
+    client.setQueryData(['health', 'sleep', '2026-12-17', '2026-12-18'], [{ durationMinutes: 412 }])
+    const removeSpy = vi.spyOn(client, 'removeQueries')
+    renderSection(client)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Erase my health data' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, erase my health data' }))
+
+    await screen.findByText('Your health data was erased from our servers.')
+    expect(removeSpy).toHaveBeenCalledWith({ queryKey: ['health'] })
+    expect(client.getQueryData(['health', 'daily', '2026-12-18'])).toBeUndefined()
+    expect(client.getQueryData(['health', 'sleep', '2026-12-17', '2026-12-18'])).toBeUndefined()
   })
 
   it('cancel leaves the data alone and calls nothing', () => {
     renderSection()
     fireEvent.click(screen.getByRole('button', { name: 'Erase my health data' }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(runtime.eraseHealthData).not.toHaveBeenCalled()
+  })
+
+  it('the dialog is modal, moves focus into itself, and returns focus to its trigger on cancel', () => {
+    renderSection()
+    const trigger = screen.getByRole('button', { name: 'Erase my health data' })
+    fireEvent.click(trigger)
+
+    expect(screen.getByRole('alertdialog')).toHaveAttribute('aria-modal', 'true')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('button', { name: 'Erase my health data' })).toHaveFocus()
+  })
+
+  it('Tab cycles inside the dialog and Shift+Tab wraps backwards', () => {
+    renderSection()
+    fireEvent.click(screen.getByRole('button', { name: 'Erase my health data' }))
+    const dialog = screen.getByRole('alertdialog')
+    const yes = screen.getByRole('button', { name: 'Yes, erase my health data' })
+    const cancel = screen.getByRole('button', { name: 'Cancel' })
+
+    expect(cancel).toHaveFocus()
+    fireEvent.keyDown(dialog, { key: 'Tab' })
+    expect(yes).toHaveFocus()
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true })
+    expect(cancel).toHaveFocus()
+  })
+
+  it('Escape closes the dialog and returns focus to its trigger', () => {
+    renderSection()
+    fireEvent.click(screen.getByRole('button', { name: 'Erase my health data' }))
+    fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' })
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Erase my health data' })).toHaveFocus()
     expect(runtime.eraseHealthData).not.toHaveBeenCalled()
   })
 })
@@ -94,6 +157,12 @@ describe('sync progress, cancel and BUSY', () => {
     expect(screen.getByText('Waiting for another sync to finish (position 1).')).toBeInTheDocument()
   })
 
+  it('a cancelled pass says it was cancelled and progress was saved, not "Nothing new to sync"', () => {
+    const result: PassResult = { availability: 'available', runtime: 'ok', types: { HEART_RATE: { status: 'cancelled' } } }
+    expect(summarizePass(result)).toBe('Sync cancelled — progress saved, it will continue next time.')
+    expect(summarizePass(result)).not.toBe('Nothing new to sync.')
+  })
+
   it('a busy outcome reads as a retry-later message, not an error', () => {
     const result: PassResult = { availability: 'available', runtime: 'ok', types: { HEART_RATE: { status: 'busy' } } }
     expect(summarizePass(result)).toBe('Another sync is running. It will retry on the next resume.')
@@ -115,5 +184,5 @@ describe('privacy link', () => {
   })
 })
 
-// keep the unused import referenced for type-checking the mocks
+// keep the unused imports referenced for type-checking the mocks
 void hc

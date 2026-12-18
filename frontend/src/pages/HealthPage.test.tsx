@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -158,5 +158,35 @@ describe('HealthPage degradation and empty-versus-zero', () => {
       expect(text).not.toContain('72')
     }
     spies.forEach((spy) => spy.mockRestore())
+  })
+})
+
+describe('a failed fetch is not an empty day', () => {
+  it('a rejected query shows the error with retry, not the empty dash, and retry recovers', async () => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'available', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(granted)
+    withData(8000, 72, 412)
+    vi.mocked(client.fetchHealthDaily).mockRejectedValueOnce(new Error('network'))
+    renderPage()
+
+    expect(await screen.findByText('Could not load this from the server. It is not an empty day.')).toBeInTheDocument()
+    expect(screen.queryByText('No steps recorded today.')).not.toBeInTheDocument()
+    expect(screen.getByText('412 min')).toBeInTheDocument()
+    expect(screen.getByText('72 bpm')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('8,000')).toBeInTheDocument()
+    expect(screen.queryByText(/Could not load/)).not.toBeInTheDocument()
+  })
+
+  it('a resolved empty query still renders the empty dash, not the error', async () => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'available', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(granted)
+    withData(null, null, null)
+    renderPage()
+
+    expect(await screen.findByText('No steps recorded today.')).toBeInTheDocument()
+    expect(screen.getAllByLabelText('No data').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Could not load/)).not.toBeInTheDocument()
   })
 })

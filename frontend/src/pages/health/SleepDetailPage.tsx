@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { fetchSleep } from '../../api/client'
 import { formatMetric, type CardState } from '../../health/healthView'
 import { typeAccessState, useHealthAccess } from '../../health/useHealthAccess'
-import { HealthCard } from './HealthCard'
+import { HealthCard, LOAD_ERROR_COPY } from './HealthCard'
 
 function isoDay(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -34,7 +34,16 @@ export default function SleepDetailPage() {
 
       {degraded && <HealthCard title="Sleep" state={degraded} emptyText="" />}
       {!degraded && sleepQuery.isLoading && <p>Loading…</p>}
-      {!degraded && sleepQuery.error && <p className="error">Could not load sleep. Try again.</p>}
+      {!degraded && sleepQuery.isError && (
+        <>
+          <p className="error">{LOAD_ERROR_COPY}</p>
+          <p>
+            <button type="button" className="button-secondary" onClick={() => void sleepQuery.refetch()}>
+              Try again
+            </button>
+          </p>
+        </>
+      )}
       {!degraded &&
         sleepQuery.data?.map((session) => {
           const state: CardState = formatMetric(session.durationMinutes, 'min')
@@ -46,7 +55,9 @@ export default function SleepDetailPage() {
             </HealthCard>
           )
         })}
-      {!degraded && sleepQuery.data?.length === 0 && <p className="product-meta">No sleep recorded this week.</p>}
+      {!degraded && sleepQuery.isSuccess && sleepQuery.data.length === 0 && (
+        <p className="product-meta">No sleep recorded this week.</p>
+      )}
     </main>
   )
 }

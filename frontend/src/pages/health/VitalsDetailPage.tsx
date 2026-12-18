@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { fetchLatestVitals } from '../../api/client'
-import { formatMetric, type CardState } from '../../health/healthView'
+import { formatMetric, queryCardState, type CardState } from '../../health/healthView'
 import { useHealthAccess, typeAccessState } from '../../health/useHealthAccess'
 import type { HcType } from '../../platform/healthConnect'
 import { HealthCard } from './HealthCard'
@@ -33,14 +33,13 @@ export default function VitalsDetailPage() {
         <Link to="/health">Back</Link>
       </div>
 
-      {vitalsQuery.isLoading && <p>Loading…</p>}
-      {vitalsQuery.error && <p className="error">Could not load vitals. Try again.</p>}
       {VITALS.map((vital) => {
         const degraded = typeAccessState(access.data, vital.type)
         const item = vitalsQuery.data?.find((v) => v.recordType === vital.recordType)
-        const state: CardState = degraded ?? formatMetric(item?.value ?? null, vital.unit)
+        const state: CardState =
+          degraded ?? queryCardState(vitalsQuery, () => formatMetric(item?.value ?? null, vital.unit))
         return (
-          <HealthCard key={vital.type} title={vital.title} state={state} emptyText="No reading recorded yet.">
+          <HealthCard key={vital.type} title={vital.title} state={state} emptyText="No reading recorded yet." onRetry={() => void vitalsQuery.refetch()}>
             {item && !degraded && <p className="product-meta">Latest reading from your device.</p>}
           </HealthCard>
         )

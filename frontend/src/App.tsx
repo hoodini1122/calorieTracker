@@ -14,6 +14,7 @@ import SettingsHealthSection from './pages/settings/SettingsHealthSection'
 import HealthPage from './pages/HealthPage'
 import SleepDetailPage from './pages/health/SleepDetailPage'
 import VitalsDetailPage from './pages/health/VitalsDetailPage'
+import TrendsPage from './pages/health/TrendsPage'
 import AuthCallbackPage from './pages/AuthCallbackPage'
 import LookupPage from './pages/LookupPage'
 import ProductPage from './pages/ProductPage'
@@ -306,6 +307,16 @@ export default function App() {
             <RequireAuth>
               <RequireOnboardingComplete>
                 <VitalsDetailPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/health/trends"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <TrendsPage />
               </RequireOnboardingComplete>
             </RequireAuth>
           }

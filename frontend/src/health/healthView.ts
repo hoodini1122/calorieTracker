@@ -14,6 +14,7 @@ import { HEALTH_CONNECT_PLAY_URL } from './healthConfig'
 /** The state of one card. Only `value`, `zero` and `empty` show data-related content. */
 export type CardState =
   | { kind: 'loading' }
+  | { kind: 'error' }
   | { kind: 'value'; text: string }
   | { kind: 'zero' }
   | { kind: 'empty' }
@@ -89,4 +90,17 @@ export function degradedCopy(state: CardState): string | null {
     default:
       return null
   }
+}
+
+/**
+ * The state of one card from its query. A failed fetch is `error`, which is never the empty state: a
+ * failed read is not a day with no data.
+ */
+export function queryCardState(
+  query: { isLoading: boolean; isError: boolean },
+  ok: () => CardState,
+): CardState {
+  if (query.isLoading) return { kind: 'loading' }
+  if (query.isError) return { kind: 'error' }
+  return ok()
 }

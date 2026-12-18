@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { PRIVACY_POLICY_URL } from '../../health/healthConfig'
 import { healthConnectCta, degradedCopy, accessState, type CardState } from '../../health/healthView'
@@ -18,6 +18,7 @@ import { SettingsSectionShell } from './SettingsSectionShell'
 export function summarizePass(result: PassResult): string {
   const outcomes = Object.values(result.types)
   if (result.runtime === 'runtime_unsupported') return 'Health sync is unavailable on this device.'
+  if (outcomes.some((o) => o?.status === 'cancelled')) return 'Sync cancelled — progress saved, it will continue next time.'
   if (outcomes.some((o) => o?.status === 'busy')) return 'Another sync is running. It will retry on the next resume.'
   if (outcomes.some((o) => o?.status === 'unsupported')) return 'Health sync is unavailable on this device.'
   const failed = outcomes.filter((o) => o?.status === 'failed').length
@@ -35,6 +36,10 @@ export function progressText(progress: HealthSyncProgress): string | null {
   return 'Syncing…'
 }
 
+/** The erase copy. After erasing, the dashboard stays empty; the one exception is the trailing 7 days. */
+export const ERASE_COPY =
+  'This permanently deletes every health record NutriTrack holds for your account on our servers. It cannot be undone. Your data in Health Connect on this phone is not changed. After erasing, the dashboard stays empty until new Health Connect data arrives, because records you deleted are not imported again. The daily totals for the last 7 days are sent again on the next sync, so those days can reappear.'
+
 export default function SettingsHealthSection() {
   const queryClient = useQueryClient()
   const access = useHealthAccess()
@@ -43,6 +48,10 @@ export default function SettingsHealthSection() {
   const [confirming, setConfirming] = useState(false)
   const [erasing, setErasing] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const eraseTrigger = useRef<HTMLButtonElement>(null)
+  const eraseCancel = useRef<HTMLButtonElement>(null)
+  const eraseDialog = useRef<HTMLDivElement>(null)
+  const wasConfirming = useRef(false)
 
   useEffect(() => {
     return subscribeHealthSync((next) => {
@@ -53,6 +62,20 @@ export default function SettingsHealthSection() {
       }
     })
   }, [queryClient])
+
+  // Focus moves into the dialog when it opens (on Cancel, the safe choice) and returns to its trigger when
+  // it closes, however it closes.
+  useEffect(() => {
+    if (confirming) {
+      wasConfirming.current = true
+      eraseCancel.current?.focus()
+      return
+    }
+    if (wasConfirming.current) {
+      wasConfirming.current = false
+      eraseTrigger.current?.focus()
+    }
+  }, [confirming])
 
   const running = progress.state === 'running'
   const runtimeState: CardState | null = accessState({
@@ -86,12 +109,35 @@ export default function SettingsHealthSection() {
       await eraseHealthData()
       setConfirming(false)
       setLastResult(null)
+      // Drop every cached health value, so no stale number can show after the erase. The next visit
+      // fetches from the server, which now holds nothing. Nothing here triggers a sync or re-import.
+      queryClient.removeQueries({ queryKey: ['health'] })
       setMessage('Your health data was erased from our servers.')
-      await queryClient.invalidateQueries({ queryKey: ['health'] })
     } catch {
       setMessage('Erase failed. Nothing was deleted on this device. Try again.')
     } finally {
       setErasing(false)
+    }
+  }
+
+  /** Escape closes; Tab stays inside the dialog. Background content is not made inert, only keys are trapped. */
+  function onDialogKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      if (!erasing) setConfirming(false)
+      return
+    }
+    if (event.key !== 'Tab') return
+    const items = Array.from(eraseDialog.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])
+    const first = items[0]
+    const last = items[items.length - 1]
+    if (!first || !last) return
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first.focus()
     }
   }
 
@@ -143,19 +189,28 @@ export default function SettingsHealthSection() {
       <section aria-label="Erase health data">
         <h3>Erase my health data</h3>
         {!confirming ? (
-          <button type="button" className="button-danger" onClick={() => setConfirming(true)} disabled={erasing}>
+          <button
+            ref={eraseTrigger}
+            type="button"
+            className="button-danger"
+            onClick={() => setConfirming(true)}
+            disabled={erasing}
+          >
             Erase my health data
           </button>
         ) : (
-          <div role="alertdialog" aria-label="Confirm erase">
-            <p>
-              This permanently deletes every health record NutriTrack holds for your account on our servers. It
-              cannot be undone. Your data in Health Connect on this phone is not changed.
-            </p>
+          <div ref={eraseDialog} role="alertdialog" aria-modal="true" aria-label="Confirm erase" onKeyDown={onDialogKey}>
+            <p>{ERASE_COPY}</p>
             <button type="button" className="button-danger" onClick={() => void erase()} disabled={erasing}>
               Yes, erase my health data
             </button>{' '}
-            <button type="button" className="button-secondary" onClick={() => setConfirming(false)} disabled={erasing}>
+            <button
+              ref={eraseCancel}
+              type="button"
+              className="button-secondary"
+              onClick={() => setConfirming(false)}
+              disabled={erasing}
+            >
               Cancel
             </button>
           </div>
