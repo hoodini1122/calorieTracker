@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUSY, withTypeLock } from './healthSyncLock'
+import { BUSY, CANCELLED, withTypeLock } from './healthSyncLock'
 
 /** A task that holds the slot until released. */
 function holder(): { task: () => Promise<string>; release: () => void } {
@@ -37,7 +37,7 @@ describe('withTypeLock', () => {
     const b = await withTypeLock('STEPS', async () => {
       ran = true
       return 'b'
-    }, 5)
+    }, { timeoutMs: 5 })
 
     expect(b).toBe(BUSY)
     expect(ran).toBe(false)
@@ -61,12 +61,62 @@ describe('withTypeLock', () => {
   it('a timed-out waiter does not block the runs queued behind it', async () => {
     const first = holder()
     const a = withTypeLock('STEPS', first.task)
-    const timedOut = await withTypeLock('STEPS', async () => 'never', 5)
+    const timedOut = await withTypeLock('STEPS', async () => 'never', { timeoutMs: 5 })
     const third = withTypeLock('STEPS', async () => 'third')
 
     first.release()
     expect(timedOut).toBe(BUSY)
     expect(await third).toBe('third')
     await a
+  })
+
+  it('reports the queue position when a run has to wait, and when it is granted', async () => {
+    const first = holder()
+    const a = withTypeLock('STEPS', first.task)
+    const positions: number[] = []
+    let granted = false
+    const b = withTypeLock('STEPS', async () => 'b', {
+      onQueued: (p) => positions.push(p),
+      onGranted: () => {
+        granted = true
+      },
+    })
+
+    expect(positions).toEqual([1])
+    expect(granted).toBe(false)
+    first.release()
+    expect(await b).toBe('b')
+    expect(granted).toBe(true)
+    await a
+  })
+
+  it('an aborted wait resolves CANCELLED, never runs the task, and leaves the queue to the next run', async () => {
+    const first = holder()
+    const a = withTypeLock('STEPS', first.task)
+    const controller = new AbortController()
+    let ran = false
+    const waiting = withTypeLock('STEPS', async () => {
+      ran = true
+      return 'x'
+    }, { signal: controller.signal })
+    const after = withTypeLock('STEPS', async () => 'after')
+
+    controller.abort()
+    expect(await waiting).toBe(CANCELLED)
+    first.release()
+    expect(await after).toBe('after')
+    expect(ran).toBe(false)
+    await a
+  })
+
+  it('an already-aborted signal cancels without queueing', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    let ran = false
+    const result = await withTypeLock('STEPS', async () => {
+      ran = true
+    }, { signal: controller.signal })
+    expect(result).toBe(CANCELLED)
+    expect(ran).toBe(false)
   })
 })
