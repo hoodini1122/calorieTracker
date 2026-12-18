@@ -69,7 +69,7 @@ console output for every check you ran. A value that differs from the expected o
 | 8 | Phone with a backfill of more than one page | Settings → Health → Sync now | the status shows the page count; Cancel stops it; nothing is committed on cancel | [ ] PASS [ ] FAIL [ ] NOT RUN |
 | 9 | Phone with a pass already running | Sync now while a pass runs | the status shows the queued position or "Another sync is running", not a spinner that never ends | [ ] PASS [ ] FAIL [ ] NOT RUN |
 | 10 | Phone with synced data | Settings → Health → Erase my health data, confirm | the confirmation says it cannot be undone and that Health Connect is not changed; on success the message says the data was erased from our servers; the dashboard stays empty afterwards | [ ] PASS [ ] FAIL [ ] NOT RUN |
-| 11 | Phone with the policy URL set | Settings → Health → Privacy policy link | opens the policy page | [ ] PASS [ ] FAIL [ ] NOT RUN |
+| 11 | Phone, after `PRIVACY_POLICY_URL` is set to the live policy URL (see below) | Settings → Health → Privacy policy link, and the privacy button on the Health Connect rationale screen | opens the policy page | [ ] PASS [ ] FAIL [ ] NOT RUN |
 | 12 | Any phone | `'locks' in navigator` and `navigator.locks !== undefined` | `true`. If `false`, Health sync is unavailable and the Health page says so | [ ] PASS [ ] FAIL [ ] NOT RUN |
 
 ### Check 11 is expected to fail on the first pass
@@ -79,6 +79,8 @@ The privacy-policy URL is an M0 placeholder: `PRIVACY_POLICY_URL` in `frontend/s
 empty URL, the Settings page says the link is not available yet, and the rationale screen shows the text with
 no link button. **Check 11 will show FAIL until the URL is filled in. That is the expected result, not a bug.**
 Check 5 has the same cause and will also fail until the URL is set.
+
+The URL has one source: `PRIVACY_POLICY_URL` in `frontend/src/health/healthConfig.ts`. `npm run cap:sync` writes it into `health_privacy_policy_url` in `strings.xml`, which the rationale screen reads. `privacyUrl.test.ts` fails if the two differ. The policy text is `docs/privacy-policy.md`. Its placeholders (release date, operator, contact, postal address if required, response time) are not filled in, and check 11 passes only once the constant holds the real, served URL.
 
 ### Known state (say this when you report back)
 

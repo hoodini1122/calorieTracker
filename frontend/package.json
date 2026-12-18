@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "cap:sync": "CAPACITOR_BUILD=1 npm run build && npx cap sync android",
+    "cap:sync": "node scripts/sync-privacy-url.mjs && CAPACITOR_BUILD=1 npm run build && npx cap sync android",
     "android:open": "npx cap open android",
     "android:sync": "npx cap sync android"
   },
