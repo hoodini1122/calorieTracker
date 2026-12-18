@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { HcChangesPage, HcDailyTotal, HcPermissions, HcStatus, HcType, HcUpsert } from '../platform/healthConnect'
+import type { HcChangesPage, HcDailyTotal, HcPermissions, HcRangePage, HcStatus, HcType, HcUpsert } from '../platform/healthConnect'
 import { withTypeLock } from '../platform/healthSyncLock'
-import { MemoryPendingStore } from './pendingStore'
+import { MapBackedStore, StorageUnavailable, type PendingStore } from './pendingStore'
 import {
   backfillFromMs,
   fillWindow,
@@ -58,24 +58,37 @@ const expiredPage = (token: string): HcChangesPage => ({
   backfillRequired: true,
 })
 
+const rangePage = (records: HcUpsert[], nextPageToken: string | null): HcRangePage => ({
+  records,
+  nextPageToken,
+  done: nextPageToken === null,
+})
+
 interface Harness {
   deps: SyncDeps
   bodies: { type: HcType; body: BatchBody; status: number }[]
   commits: { type: HcType; token: string }[]
-  readRanges: { fromIso: string; toIso: string }[]
+  readRanges: { fromIso: string; toIso: string; pageToken?: string }[]
   readDailyTotals: ReturnType<typeof vi.fn>
   readChanges: ReturnType<typeof vi.fn>
-  store: MemoryPendingStore
+  store: PendingStore
   setNow(ms: number): void
 }
 
-/** Per-type page queues. A type with no queue returns an empty, terminal page (no commit). */
+/**
+ * Per-type page queues. A type with no queue returns an empty, terminal page (no commit). Pass the same
+ * `backing` map to a new harness to simulate a restart over the same durable storage.
+ */
 function harness(opts: {
   pages?: Partial<Record<HcType, HcChangesPage[]>>
+  rangePages?: HcRangePage[]
   status?: HcStatus['availability']
   permissions?: HcPermissions
   postStatus?: (type: HcType, body: BatchBody, attempt: number) => number
+  postThrows?: (body: BatchBody) => boolean
   totals?: HcDailyTotal[]
+  backing?: Map<string, string>
+  store?: PendingStore
 }): Harness {
   let now = NOW
   let id = 0
@@ -85,9 +98,10 @@ function harness(opts: {
   const queues = new Map<HcType, HcChangesPage[]>(
     Object.entries(opts.pages ?? {}).map(([t, pages]) => [t as HcType, [...(pages ?? [])]]),
   )
+  const rangeQueue = [...(opts.rangePages ?? [])]
   const readChanges = vi.fn(async (type: HcType, _from?: string) => queues.get(type)?.shift() ?? page([], null, false))
   const readDailyTotals = vi.fn(async (_type: HcType, _from: string, _to: string) => opts.totals ?? [])
-  const store = new MemoryPendingStore()
+  const store = opts.store ?? new MapBackedStore(opts.backing)
   const attempts = new Map<string, number>()
   const deps: SyncDeps = {
     now: () => now,
@@ -97,14 +111,15 @@ function harness(opts: {
     getPermissions: async () => opts.permissions ?? allGranted(),
     readChanges,
     readRange: async (args) => {
-      readRanges.push({ fromIso: args.fromIso, toIso: args.toIso })
-      return { records: [], nextPageToken: null, done: true }
+      readRanges.push({ fromIso: args.fromIso, toIso: args.toIso, pageToken: args.pageToken })
+      return rangeQueue.shift() ?? rangePage([], null)
     },
     readDailyTotals,
     commit: async (type, token) => {
       commits.push({ type, token })
     },
     postBatch: async (type, body) => {
+      if (opts.postThrows?.(body)) throw new TypeError('Failed to fetch')
       const key = `${type}:${body.batchId}`
       const attempt = (attempts.get(key) ?? 0) + 1
       attempts.set(key, attempt)
@@ -149,17 +164,18 @@ describe('commit rule (R4)', () => {
     expect(h.commits).toEqual([])
   })
 
-  it('does not commit after a network error, and keeps the batch owed', async () => {
-    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page([upsert('a')], 'T1', false)] } })
-    h.deps.postBatch = async () => {
-      throw new TypeError('Failed to fetch')
-    }
+  it('does not commit after a network error, and keeps the batch owed in durable state', async () => {
+    const h = harness({
+      permissions: grantOnly('HEART_RATE'),
+      pages: { HEART_RATE: [page([upsert('a')], 'T1', false)] },
+      postThrows: () => true,
+    })
 
     const result = await runHealthSyncPass(h.deps)
 
     expect(result.types.HEART_RATE).toMatchObject({ status: 'failed', reason: 'network' })
     expect(h.commits).toEqual([])
-    expect(h.store.load('HEART_RATE')?.batches.length).toBeGreaterThan(0)
+    expect((await h.store.load('HEART_RATE'))?.batches.length).toBeGreaterThan(0)
   })
 
   it('commits the final token after a 200', async () => {
@@ -228,7 +244,6 @@ describe('the first aggregate and the stamp (R1, R2)', () => {
     expect(totalsBodies[1]!.body.totalsReadAt).toBe(totalsBodies[0]!.body.totalsReadAt)
     expect(totalsBodies[1]!.body.batchId).toBe(totalsBodies[0]!.body.batchId)
     expect(totalsBodies[0]!.body.totalsReadAt).toBe(new Date(NOW).toISOString())
-    // Read once, in the first pass: the retry resent the owed batch, it did not re-aggregate.
     expect(h.readDailyTotals).toHaveBeenCalledTimes(1)
   })
 
@@ -259,9 +274,8 @@ describe('the first aggregate and the stamp (R1, R2)', () => {
 
 describe('token expiry and backfill (R4, window at grant)', () => {
   it('tokenExpired re-reads from max(lastSuccess - 24h, now - 30d) with a fresh token', async () => {
-    // First read: tokenExpired. The backfill's prepare reads again inside the slot for the fresh token.
     const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [expiredPage('FRESH'), expiredPage('FRESH')] } })
-    h.store.setLastSuccessAt('HEART_RATE', NOW - 2 * DAY)
+    await h.store.setLastSuccessAt('HEART_RATE', NOW - 2 * DAY)
 
     const result = await runHealthSyncPass(h.deps)
 
@@ -277,7 +291,121 @@ describe('token expiry and backfill (R4, window at grant)', () => {
   })
 })
 
-describe('busy, partial failure and permissions (R5, R6, R7)', () => {
+describe('durable backfill: partial page failure and restart (R7)', () => {
+  /** Page 1 holds two requests (15000 samples each cannot share a 20000-sample request). */
+  const bigA = upsert('rA', 15_000)
+  const bigB = upsert('rB', 15_000)
+
+  it('a second request that fails resumes from the persisted state, without resending the accepted one', async () => {
+    const backing = new Map<string, string>()
+    const first = harness({
+      permissions: grantOnly('HEART_RATE'),
+      pages: { HEART_RATE: [expiredPage('FRESH'), expiredPage('FRESH')] },
+      rangePages: [rangePage([bigA, bigB], 'P2')],
+      postStatus: (_t, body) => (body.upserts[0]?.id === 'rB' ? 500 : 200),
+      backing,
+    })
+
+    const failed = await runHealthSyncPass(first.deps)
+    expect(failed.types.HEART_RATE).toMatchObject({ status: 'failed', reason: 'server' })
+    expect(first.commits).toEqual([])
+    expect(first.readRanges).toHaveLength(1)
+
+    // Restart: a new harness over the same durable backing. The owed request must come from storage.
+    const second = harness({
+      permissions: grantOnly('HEART_RATE'),
+      rangePages: [rangePage([], null)],
+      postStatus: () => 200,
+      backing,
+    })
+    const resumed = await runHealthSyncPass(second.deps)
+
+    expect(resumed.types.HEART_RATE).toMatchObject({ status: 'synced' })
+    // The first page is not read again: the second pass continues from the next page token.
+    expect(second.readRanges.map((r) => r.pageToken)).toEqual(['P2'])
+    // rA was accepted once, in the first pass, and is never sent again.
+    const sentA = [...first.bodies, ...second.bodies].filter((b) => b.body.upserts.some((u) => u.id === 'rA') && b.status === 200)
+    expect(sentA).toHaveLength(1)
+    // rB was accepted exactly once, after the restart.
+    const acceptedB = [...first.bodies, ...second.bodies].filter((b) => b.body.upserts.some((u) => u.id === 'rB') && b.status === 200)
+    expect(acceptedB).toHaveLength(1)
+    // The cursor advances only now, to the token that was fixed when the backfill started.
+    expect(second.commits).toEqual([{ type: 'HEART_RATE', token: 'FRESH' }])
+  })
+
+  it('a restart between the accepted request and the failed one replays the stored batch, not a recomputed one', async () => {
+    const backing = new Map<string, string>()
+    const first = harness({
+      permissions: grantOnly('HEART_RATE'),
+      pages: { HEART_RATE: [expiredPage('FRESH'), expiredPage('FRESH')] },
+      rangePages: [rangePage([bigA, bigB], null)],
+      postThrows: (body) => body.upserts[0]?.id === 'rB',
+      backing,
+    })
+    await runHealthSyncPass(first.deps)
+
+    // The owed batch is in durable storage, with the batchId it was first attempted under.
+    const stored = await first.store.load('HEART_RATE')
+    const owed = stored?.backfill?.owed ?? []
+    expect(owed).toHaveLength(1)
+    expect(owed[0]!.upserts[0]!.id).toBe('rB')
+    const storedBatchId = owed[0]!.batchId
+
+    const second = harness({ permissions: grantOnly('HEART_RATE'), rangePages: [], postStatus: () => 200, backing })
+    await runHealthSyncPass(second.deps)
+
+    const replay = second.bodies.find((b) => b.body.upserts[0]?.id === 'rB')
+    expect(replay?.body.batchId).toBe(storedBatchId)
+    expect(second.readRanges).toHaveLength(0) // the page is not re-read; its owed batch is replayed
+  })
+
+  it('a backfill is never overtaken by an incremental commit (the older token cannot land after a newer one)', async () => {
+    const backing = new Map<string, string>()
+    const first = harness({
+      permissions: grantOnly('HEART_RATE'),
+      pages: { HEART_RATE: [expiredPage('FRESH'), expiredPage('FRESH')] },
+      rangePages: [rangePage([bigA], null)],
+      postStatus: () => 500,
+      backing,
+    })
+    await runHealthSyncPass(first.deps)
+
+    // The next pass finds the backfill pending: it resumes the backfill, not an incremental read.
+    const second = harness({
+      permissions: grantOnly('HEART_RATE'),
+      pages: { HEART_RATE: [page([upsert('new')], 'NEWER', false)] },
+      postStatus: () => 200,
+      backing,
+    })
+    await runHealthSyncPass(second.deps)
+    // The pending backfill resumes first: no incremental read happens in that pass.
+    expect(second.readChanges).not.toHaveBeenCalled()
+    expect(second.commits.map((c) => c.token)).toEqual(['FRESH'])
+  })
+})
+
+describe('storage failure (R7)', () => {
+  it('an unavailable store fails the type explicitly: nothing is uploaded and nothing is committed', async () => {
+    const broken: PendingStore = {
+      load: async () => null,
+      save: async () => {
+        throw new StorageUnavailable('quota')
+      },
+      clear: async () => {},
+      lastSuccessAt: async () => null,
+      setLastSuccessAt: async () => {},
+    }
+    const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page([upsert('a')], 'T1', false)] }, store: broken })
+
+    const result = await runHealthSyncPass(h.deps)
+
+    expect(result.types.HEART_RATE).toMatchObject({ status: 'failed', reason: 'storage' })
+    expect(h.bodies).toEqual([])
+    expect(h.commits).toEqual([])
+  })
+})
+
+describe('busy, partial failure and permissions (R5, R6, R8)', () => {
   it('a busy type ends for this pass: no read, no commit, no spin', async () => {
     const h = harness({ permissions: grantOnly('HEART_RATE'), pages: { HEART_RATE: [page([upsert('a')], 'T1', false)] } })
     h.deps.lockTimeoutMs = 5

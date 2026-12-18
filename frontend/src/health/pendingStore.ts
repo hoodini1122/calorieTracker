@@ -2,103 +2,157 @@ import type { HcType } from '../platform/healthConnect'
 import type { SyncBatch } from './syncHealth'
 
 /**
- * What one type's sync is still owed, kept across app restarts. Written before each network call and
- * cleared only when the pass commits, so a crash replays the same batches with the same totalsReadAt.
+ * What one type's sync still owes, kept durably so a restart resumes instead of recomputing.
+ *
+ * - `batches` / `cursor` / `passOpen`: the incremental pass. Owed batches flush first, then the
+ *   uncommitted cursor advances. The token is committed only after the whole pass is accepted.
+ * - `backfill`: a backfill in progress. It holds the token and window taken at its start, the next
+ *   page token, and the owed batches of the current page. Each accepted request is removed from `owed`
+ *   and the state is saved, so a failure resumes at the failed request, not at the start of the page.
+ *
+ * Every batch is saved before it is uploaded, with its batchId and payload, so a replay after a crash
+ * sends the same bytes and the server's idempotence on record ids makes the replay safe.
  */
+export interface BackfillState {
+  token: string
+  fromIso: string
+  toIso: string
+  /** Null until the first page is read; then the next page's token, or null when the last page is read. */
+  nextPageToken: string | null
+  started: boolean
+  pagesDone: number
+  /** Batches of the current page that are not yet accepted, in order. */
+  owed: SyncBatch[]
+}
+
 export interface PendingState {
-  /** Batches not yet accepted, in order. Each keeps its batchId and its original totalsReadAt. */
   batches: SyncBatch[]
-  /** The uncommitted cursor the pass continues from; committed only when the whole pass is accepted. */
   cursor: string | null
-  /** True while a pass is open (its totals batch was created and the pass is not finished). */
   passOpen: boolean
+  backfill: BackfillState | null
+}
+
+/** A fresh empty state. Never share one object: its arrays are mutated as work is done. */
+export function emptyPending(): PendingState {
+  return { batches: [], cursor: null, passOpen: false, backfill: null }
+}
+
+/** Thrown when durable storage cannot be used. The pass fails explicitly; nothing is committed on a guess. */
+export class StorageUnavailable extends Error {
+  constructor(message: string) {
+    super(`health sync storage unavailable: ${message}`)
+    this.name = 'StorageUnavailable'
+  }
 }
 
 export interface PendingStore {
-  load(type: HcType): PendingState | null
-  save(type: HcType, state: PendingState): void
-  clear(type: HcType): void
-  lastSuccessAt(type: HcType): number | null
-  setLastSuccessAt(type: HcType, ms: number): void
+  load(type: HcType): Promise<PendingState | null>
+  save(type: HcType, state: PendingState): Promise<void>
+  clear(type: HcType): Promise<void>
+  lastSuccessAt(type: HcType): Promise<number | null>
+  setLastSuccessAt(type: HcType, ms: number): Promise<void>
 }
-
-/** In-memory store, for tests and as the fallback when storage is unavailable. */
-export class MemoryPendingStore implements PendingStore {
-  private pending = new Map<HcType, PendingState>()
-  private success = new Map<HcType, number>()
-
-  load(type: HcType) {
-    return this.pending.get(type) ?? null
-  }
-  save(type: HcType, state: PendingState) {
-    this.pending.set(type, state)
-  }
-  clear(type: HcType) {
-    this.pending.delete(type)
-  }
-  lastSuccessAt(type: HcType) {
-    return this.success.get(type) ?? null
-  }
-  setLastSuccessAt(type: HcType, ms: number) {
-    this.success.set(type, ms)
-  }
-}
-
-const KEY = 'nutritrack.healthSync.v1'
 
 /**
- * localStorage-backed store. Every read and write is guarded: when storage is missing, full or blocked,
- * the store falls back to memory for that call, so a sync still runs (it just cannot resume after a
- * restart).
+ * A store over a shared string map. Every value is JSON round-tripped, as a durable store would do, so
+ * tests that build a second store over the same backing simulate a restart exactly.
  */
-export class LocalPendingStore implements PendingStore {
-  private memory = new MemoryPendingStore()
+export class MapBackedStore implements PendingStore {
+  private readonly backing: Map<string, string>
 
-  private read(): Record<string, { pending?: PendingState; lastSuccessAt?: number }> {
-    try {
-      const raw = globalThis.localStorage?.getItem(KEY)
-      return raw ? JSON.parse(raw) : {}
-    } catch {
-      return {}
+  constructor(backing: Map<string, string> = new Map()) {
+    this.backing = backing
+  }
+
+  private put(key: string, value: unknown | null) {
+    if (value === null) this.backing.delete(key)
+    else this.backing.set(key, JSON.stringify(value))
+  }
+
+  private get<T>(key: string): T | null {
+    const raw = this.backing.get(key)
+    return raw === undefined ? null : (JSON.parse(raw) as T)
+  }
+
+  async load(type: HcType) {
+    return this.get<PendingState>(`${type}:pending`)
+  }
+  async save(type: HcType, state: PendingState) {
+    this.put(`${type}:pending`, state)
+  }
+  async clear(type: HcType) {
+    this.put(`${type}:pending`, null)
+  }
+  async lastSuccessAt(type: HcType) {
+    return this.get<number>(`${type}:success`)
+  }
+  async setLastSuccessAt(type: HcType, ms: number) {
+    this.put(`${type}:success`, ms)
+  }
+}
+
+/**
+ * IndexedDB-backed durable store. It opens lazily. If IndexedDB is missing or cannot be opened, every
+ * call throws StorageUnavailable: the sync does not fall back to memory, because a token committed on
+ * the strength of state that was never saved would be a silent loss.
+ */
+export class IndexedDbPendingStore implements PendingStore {
+  private dbPromise: Promise<IDBDatabase> | null = null
+  private readonly name: string
+
+  constructor(name = 'nutritrack-health-sync') {
+    this.name = name
+  }
+
+  private db(): Promise<IDBDatabase> {
+    if (!this.dbPromise) {
+      this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+        if (typeof indexedDB === 'undefined') {
+          reject(new StorageUnavailable('indexedDB is not available'))
+          return
+        }
+        const request = indexedDB.open(this.name, 1)
+        request.onupgradeneeded = () => request.result.createObjectStore('state')
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(new StorageUnavailable('open failed'))
+        request.onblocked = () => reject(new StorageUnavailable('open blocked'))
+      }).catch((error) => {
+        this.dbPromise = null
+        throw error
+      })
     }
+    return this.dbPromise
   }
 
-  private write(data: Record<string, unknown>): void {
-    try {
-      globalThis.localStorage?.setItem(KEY, JSON.stringify(data))
-    } catch {
-      // Storage unavailable: memory keeps the state for this session.
-    }
+  private async run<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+    const db = await this.db()
+    return new Promise<T>((resolve, reject) => {
+      const tx = db.transaction('state', mode)
+      const request = op(tx.objectStore('state'))
+      tx.oncomplete = () => resolve(request.result)
+      tx.onerror = () => reject(new StorageUnavailable('transaction failed'))
+      tx.onabort = () => reject(new StorageUnavailable('transaction aborted'))
+    })
   }
 
-  load(type: HcType) {
-    return this.read()[type]?.pending ?? this.memory.load(type)
+  private async read<T>(key: string): Promise<T | null> {
+    const value = await this.run<unknown>('readonly', (s) => s.get(key))
+    return value === undefined ? null : (value as T)
   }
 
-  save(type: HcType, state: PendingState) {
-    this.memory.save(type, state)
-    const data = this.read()
-    data[type] = { ...data[type], pending: state }
-    this.write(data)
+  async load(type: HcType) {
+    return this.read<PendingState>(`${type}:pending`)
   }
-
-  clear(type: HcType) {
-    this.memory.clear(type)
-    const data = this.read()
-    if (data[type]) {
-      delete data[type].pending
-      this.write(data)
-    }
+  async save(type: HcType, state: PendingState) {
+    await this.run('readwrite', (s) => s.put(state, `${type}:pending`))
   }
-
-  lastSuccessAt(type: HcType) {
-    return this.read()[type]?.lastSuccessAt ?? this.memory.lastSuccessAt(type)
+  async clear(type: HcType) {
+    await this.run('readwrite', (s) => s.delete(`${type}:pending`))
   }
-
-  setLastSuccessAt(type: HcType, ms: number) {
-    this.memory.setLastSuccessAt(type, ms)
-    const data = this.read()
-    data[type] = { ...data[type], lastSuccessAt: ms }
-    this.write(data)
+  async lastSuccessAt(type: HcType) {
+    return this.read<number>(`${type}:success`)
+  }
+  async setLastSuccessAt(type: HcType, ms: number) {
+    await this.run('readwrite', (s) => s.put(ms, `${type}:success`))
   }
 }

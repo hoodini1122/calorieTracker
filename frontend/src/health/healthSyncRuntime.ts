@@ -1,10 +1,10 @@
 import * as hc from '../platform/healthConnect'
 import { browserTimeZone, postHealthBatch } from '../api/client'
-import { LocalPendingStore } from './pendingStore'
+import { IndexedDbPendingStore } from './pendingStore'
 import { syncHealthIfDue, type PassResult, type SyncDeps } from './syncHealth'
 
 /** One store for the app's lifetime: owed batches and the last-success time survive restarts. */
-const store = new LocalPendingStore()
+const store = new IndexedDbPendingStore()
 
 /** The production wiring of SyncDeps: the facade, the API client, the device clock and zone. */
 export function productionSyncDeps(): SyncDeps {
