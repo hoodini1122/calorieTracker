@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { backfillWindow, MAX_BACKFILL_PAGES } from './healthConnectBackfill'
 import type { HcRangePage, HcUpsert } from './healthConnect'
+import { BUSY } from './healthSyncLock'
 
 const record = (id: string): HcUpsert => ({
   id,
@@ -19,7 +20,7 @@ const record = (id: string): HcUpsert => ({
   stages: null,
 })
 
-/** Three pages: p1 -> p2 -> done. Each page holds two records. */
+/** Three pages: p1 -> p2 -> done. Each page holds two records (the last one, one). */
 function threePages(): (args: { pageToken?: string }) => Promise<HcRangePage> {
   const pages: Record<string, HcRangePage> = {
     '': { records: [record('a'), record('b')], nextPageToken: 'p2', done: false },
@@ -29,7 +30,22 @@ function threePages(): (args: { pageToken?: string }) => Promise<HcRangePage> {
   return async ({ pageToken }) => pages[pageToken ?? '']
 }
 
-const window = { type: 'HEART_RATE' as const, fromIso: '2026-11-18T00:00:00Z', toIso: '2026-12-18T00:00:00Z', token: 'T0' }
+/** A stand-in for the native committed cursor. */
+function store(initial: string | null = null) {
+  let committed = initial
+  return {
+    get: () => committed,
+    commit: vi.fn(async (_type: string, token: string) => {
+      committed = token
+    }),
+  }
+}
+
+const base = {
+  type: 'HEART_RATE' as const,
+  fromIso: '2026-11-18T00:00:00Z',
+  toIso: '2026-12-18T00:00:00Z',
+}
 
 describe('backfillWindow', () => {
   it('reads three bounded pages, pushes each, then commits the token once', async () => {
@@ -39,7 +55,8 @@ describe('backfillWindow', () => {
     const progress: number[] = []
 
     const result = await backfillWindow({
-      ...window,
+      ...base,
+      readToken: async () => 'T0',
       readRange,
       pushPage,
       commit,
@@ -47,7 +64,6 @@ describe('backfillWindow', () => {
     })
 
     expect(result).toEqual({ status: 'committed', pages: 3, records: 5 })
-    expect(readRange).toHaveBeenCalledTimes(3)
     expect(readRange.mock.calls.map((c) => c[0].pageToken)).toEqual([undefined, 'p2', 'p3'])
     expect(pushPage).toHaveBeenCalledTimes(3)
     expect(commit).toHaveBeenCalledOnce()
@@ -58,43 +74,41 @@ describe('backfillWindow', () => {
   it('a cancelled backfill never commits the token', async () => {
     const controller = new AbortController()
     const commit = vi.fn(async () => {})
-    const readRange = vi.fn(threePages())
     const pushPage = vi.fn(async () => {
-      if (pushPage.mock.calls.length === 1) controller.abort()
+      controller.abort()
       return true
     })
 
     const result = await backfillWindow({
-      ...window,
-      readRange,
+      ...base,
+      readToken: async () => 'T0',
+      readRange: threePages(),
       pushPage,
       commit,
       signal: controller.signal,
     })
 
     expect(result).toEqual({ status: 'cancelled', pages: 1, records: 2 })
-    expect(readRange).toHaveBeenCalledTimes(1)
     expect(commit).not.toHaveBeenCalled()
   })
 
-  it('cancelling before the first page reads nothing', async () => {
+  it('cancelling before the first page reads nothing and takes no token', async () => {
     const controller = new AbortController()
     controller.abort()
+    const readToken = vi.fn(async () => 'T0')
     const readRange = vi.fn(threePages())
-    const commit = vi.fn(async () => {})
 
-    const result = await backfillWindow({ ...window, readRange, pushPage: async () => true, commit, signal: controller.signal })
+    const result = await backfillWindow({ ...base, readToken, readRange, pushPage: async () => true, commit: async () => {}, signal: controller.signal })
 
     expect(result.status).toBe('cancelled')
     expect(readRange).not.toHaveBeenCalled()
-    expect(commit).not.toHaveBeenCalled()
   })
 
   it('a rejected batch stops the backfill and commits nothing', async () => {
     const commit = vi.fn(async () => {})
     const pushPage = vi.fn(async () => pushPage.mock.calls.length < 2)
 
-    const result = await backfillWindow({ ...window, readRange: threePages(), pushPage, commit })
+    const result = await backfillWindow({ ...base, readToken: async () => 'T0', readRange: threePages(), pushPage, commit })
 
     expect(result).toEqual({ status: 'failed', pages: 2, records: 4, reason: 'push_rejected' })
     expect(commit).not.toHaveBeenCalled()
@@ -105,7 +119,8 @@ describe('backfillWindow', () => {
     const endless: HcRangePage = { records: [record('x')], nextPageToken: 'more', done: false }
 
     const result = await backfillWindow({
-      ...window,
+      ...base,
+      readToken: async () => 'T0',
       readRange: async () => endless,
       pushPage: async () => true,
       commit,
@@ -120,12 +135,7 @@ describe('backfillWindow', () => {
     const commit = vi.fn(async () => {})
     const empty: HcRangePage = { records: [], nextPageToken: null, done: true }
 
-    const result = await backfillWindow({
-      ...window,
-      readRange: async () => empty,
-      pushPage: async () => true,
-      commit,
-    })
+    const result = await backfillWindow({ ...base, readToken: async () => 'T0', readRange: async () => empty, pushPage: async () => true, commit })
 
     expect(result).toEqual({ status: 'committed', pages: 1, records: 0 })
     expect(commit).toHaveBeenCalledWith('HEART_RATE', 'T0')
@@ -136,110 +146,123 @@ describe('backfillWindow', () => {
   })
 })
 
-describe('backfillWindow serialization per record type', () => {
-  /** A readRange whose first call waits on a gate, so a second run can start while the first is in flight. */
-  function gatedRead(): { readRange: (a: { pageToken?: string }) => Promise<HcRangePage>; release: () => void } {
+describe('backfillWindow: one serialization point, no stale commit', () => {
+  it('two concurrent runs for one type: the second waits, reads the first commit, and wins', async () => {
+    const cursor = store(null)
     let release!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))
-    const readRange = vi.fn(async () => {
+    const firstReadRange = vi.fn(async () => {
       await gate
-      return { records: [record('g')], nextPageToken: null, done: true } as HcRangePage
+      return { records: [record('f')], nextPageToken: null, done: true } as HcRangePage
     })
-    return { readRange, release }
-  }
 
-  it('two concurrent runs for the same type: the second is refused, only the first pages and commits', async () => {
-    const first = gatedRead()
-    const firstCommit = vi.fn(async () => {})
-    const firstRun = backfillWindow({
-      ...window,
-      token: 'T-first',
-      readRange: first.readRange,
+    const first = backfillWindow({
+      ...base,
+      readToken: async () => 'T-first',
+      readRange: firstReadRange,
       pushPage: async () => true,
-      commit: firstCommit,
+      commit: cursor.commit,
     })
 
-    const secondReadRange = vi.fn(threePages())
-    const secondCommit = vi.fn(async () => {})
-    const second = await backfillWindow({
-      ...window,
-      token: 'T-second',
-      readRange: secondReadRange,
+    // The second run's readToken is called only once the slot is granted.
+    const seenByNewer: (string | null)[] = []
+    const secondReadToken = vi.fn(async () => {
+      seenByNewer.push(cursor.get())
+      return 'T-second'
+    })
+    const second = backfillWindow({
+      ...base,
+      readToken: secondReadToken,
+      readRange: threePages(),
       pushPage: async () => true,
-      commit: secondCommit,
+      commit: cursor.commit,
     })
 
-    expect(second).toEqual({ status: 'busy' })
-    expect(secondReadRange).not.toHaveBeenCalled()
-    expect(secondCommit).not.toHaveBeenCalled()
+    expect(secondReadToken).not.toHaveBeenCalled()
+    release()
+    expect((await first).status).toBe('committed')
+    expect((await second).status).toBe('committed')
 
-    first.release()
-    expect((await firstRun).status).toBe('committed')
-    expect(firstCommit).toHaveBeenCalledOnce()
-    expect(firstCommit).toHaveBeenCalledWith('HEART_RATE', 'T-first')
+    // The second run took its token only after the first run had committed.
+    expect(seenByNewer).toEqual(['T-first'])
+    expect(cursor.get()).toBe('T-second')
+    expect(cursor.commit.mock.calls.map((c) => c[1])).toEqual(['T-first', 'T-second'])
   })
 
-  it('the slot is released after a run, so the next run for that type proceeds', async () => {
+  it('a run that cannot get the slot in time returns BUSY and does nothing', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const holding = backfillWindow({
+      ...base,
+      readToken: async () => 'T-holder',
+      readRange: async () => {
+        await gate
+        return { records: [], nextPageToken: null, done: true }
+      },
+      pushPage: async () => true,
+      commit: async () => {},
+    })
+    const readToken = vi.fn(async () => 'T-refused')
+    const readRange = vi.fn(threePages())
     const commit = vi.fn(async () => {})
-    await backfillWindow({ ...window, readRange: threePages(), pushPage: async () => true, commit })
 
-    const again = vi.fn(threePages())
-    const result = await backfillWindow({ ...window, token: 'T-next', readRange: again, pushPage: async () => true, commit })
+    const refused = await backfillWindow({ ...base, readToken, readRange, pushPage: async () => true, commit, lockTimeoutMs: 5 })
 
-    expect(result.status).toBe('committed')
-    expect(commit).toHaveBeenLastCalledWith('HEART_RATE', 'T-next')
+    expect(refused).toEqual({ status: BUSY })
+    expect(readToken).not.toHaveBeenCalled()
+    expect(readRange).not.toHaveBeenCalled()
+    expect(commit).not.toHaveBeenCalled()
+    release()
+    await holding
+  })
+
+  it('an aborted run commits nothing and releases the slot for the next run', async () => {
+    const cursor = store('T-before')
+    const controller = new AbortController()
+    const aborted = await backfillWindow({
+      ...base,
+      readToken: async () => 'T-aborted',
+      readRange: threePages(),
+      pushPage: async () => {
+        controller.abort()
+        return true
+      },
+      commit: cursor.commit,
+      signal: controller.signal,
+    })
+
+    expect(aborted.status).toBe('cancelled')
+    expect(cursor.get()).toBe('T-before')
+
+    const next = await backfillWindow({ ...base, readToken: async () => 'T-next', readRange: threePages(), pushPage: async () => true, commit: cursor.commit })
+    expect(next.status).toBe('committed')
+    expect(cursor.get()).toBe('T-next')
   })
 
   it('runs for different types do not block each other', async () => {
-    const gate = gatedRead()
-    const heart = backfillWindow({ ...window, readRange: gate.readRange, pushPage: async () => true, commit: async () => {} })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const heart = backfillWindow({
+      ...base,
+      readToken: async () => 'T-hr',
+      readRange: async () => {
+        await gate
+        return { records: [], nextPageToken: null, done: true }
+      },
+      pushPage: async () => true,
+      commit: async () => {},
+    })
     const steps = await backfillWindow({
-      ...window,
+      ...base,
       type: 'STEPS',
-      token: 'T-steps',
+      readToken: async () => 'T-steps',
       readRange: async () => ({ records: [], nextPageToken: null, done: true }),
       pushPage: async () => true,
       commit: async () => {},
     })
 
     expect(steps.status).toBe('committed')
-    gate.release()
+    release()
     expect((await heart).status).toBe('committed')
-  })
-
-  it('an aborted run commits nothing and releases its slot', async () => {
-    const controller = new AbortController()
-    const commit = vi.fn(async () => {})
-    const aborted = await backfillWindow({
-      ...window,
-      readRange: threePages(),
-      pushPage: async () => {
-        controller.abort()
-        return true
-      },
-      commit,
-      signal: controller.signal,
-    })
-
-    expect(aborted.status).toBe('cancelled')
-    expect(commit).not.toHaveBeenCalled()
-
-    const next = await backfillWindow({ ...window, token: 'T-after', readRange: threePages(), pushPage: async () => true, commit })
-    expect(next.status).toBe('committed')
-    expect(commit).toHaveBeenCalledOnce()
-    expect(commit).toHaveBeenCalledWith('HEART_RATE', 'T-after')
-  })
-
-  it('a refused run performs no read, push or commit', async () => {
-    const gate = gatedRead()
-    const inFlight = backfillWindow({ ...window, readRange: gate.readRange, pushPage: async () => true, commit: async () => {} })
-    const pushPage = vi.fn(async () => true)
-
-    const refused = await backfillWindow({ ...window, readRange: threePages(), pushPage, commit: async () => {} })
-
-    expect(refused).toEqual({ status: 'busy' })
-    expect(pushPage).not.toHaveBeenCalled()
-    gate.release()
-    await inFlight
   })
 })

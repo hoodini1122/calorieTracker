@@ -1,4 +1,4 @@
-import type { HcType, HcUpsert } from './healthConnect'
+import type { HcUpsert } from './healthConnect'
 
 /**
  * Request packing for one sync (plan §4.3 caps). Pure functions: M5's sync driver uses them, and
@@ -8,8 +8,8 @@ import type { HcType, HcUpsert } from './healthConnect'
  *   split, and their order is kept. Each record is upserted whole, so a request can be retried.
  * - A single record with more samples than SAMPLE_BUDGET cannot be packed. The Kotlin mapper
  *   downsamples heart-rate envelopes to the budget first, so this throws only on a contract bug.
- * - The change token is committed only after every request in the page was accepted. One rejected
- *   request means no commit, and the whole page is sent again next time.
+ * - Token commits are not made here: healthSyncIncremental.ts and healthConnectBackfill.ts own them,
+ *   inside the per-type lock.
  */
 
 export const SAMPLE_BUDGET = 20_000
@@ -40,31 +40,4 @@ export function packRequests(
   }
   if (current.length > 0) requests.push(current)
   return requests
-}
-
-export type SyncPageResult =
-  | { status: 'committed'; requests: number }
-  | { status: 'failed'; requestsAccepted: number }
-
-/**
- * Sends the requests of one page in order and commits the page's token only after the last one was
- * accepted. A rejected request stops the page and commits nothing.
- */
-export async function pushPageThenCommit(opts: {
-  type: HcType
-  token: string
-  records: HcUpsert[]
-  pushRequest: (records: HcUpsert[]) => Promise<boolean>
-  commit: (type: HcType, token: string) => Promise<void>
-}): Promise<SyncPageResult> {
-  const requests = packRequests(opts.records)
-  let accepted = 0
-  for (const request of requests) {
-    if (!(await opts.pushRequest(request))) {
-      return { status: 'failed', requestsAccepted: accepted }
-    }
-    accepted += 1
-  }
-  await opts.commit(opts.type, opts.token)
-  return { status: 'committed', requests: requests.length }
 }

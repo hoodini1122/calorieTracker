@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { packRequests, pushPageThenCommit, RECORD_BUDGET, SAMPLE_BUDGET } from './healthSyncBatches'
+import { describe, expect, it } from 'vitest'
+import { packRequests, RECORD_BUDGET, SAMPLE_BUDGET } from './healthSyncBatches'
 import type { HcUpsert } from './healthConnect'
 
 const record = (id: string, samples: number): HcUpsert => ({
@@ -49,40 +49,5 @@ describe('packRequests', () => {
   it('the record budget also splits requests', () => {
     const page = Array.from({ length: RECORD_BUDGET + 1 }, (_, i) => record(`r${i}`, 0))
     expect(packRequests(page)).toHaveLength(2)
-  })
-})
-
-describe('pushPageThenCommit', () => {
-  it('commits the page token once, after both requests were accepted', async () => {
-    const page = Array.from({ length: 100 }, (_, i) => record(`r${i}`, 300))
-    const pushRequest = vi.fn(async () => true)
-    const commit = vi.fn(async () => {})
-
-    const result = await pushPageThenCommit({ type: 'HEART_RATE', token: 'T1', records: page, pushRequest, commit })
-
-    expect(result).toEqual({ status: 'committed', requests: 2 })
-    expect(pushRequest).toHaveBeenCalledTimes(2)
-    expect(commit).toHaveBeenCalledOnce()
-    expect(commit).toHaveBeenCalledWith('HEART_RATE', 'T1')
-  })
-
-  it('a rejected second request means no commit', async () => {
-    const page = Array.from({ length: 100 }, (_, i) => record(`r${i}`, 300))
-    let calls = 0
-    const commit = vi.fn(async () => {})
-
-    const result = await pushPageThenCommit({
-      type: 'HEART_RATE',
-      token: 'T1',
-      records: page,
-      pushRequest: async () => {
-        calls += 1
-        return calls === 1
-      },
-      commit,
-    })
-
-    expect(result).toEqual({ status: 'failed', requestsAccepted: 1 })
-    expect(commit).not.toHaveBeenCalled()
   })
 })
