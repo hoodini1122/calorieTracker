@@ -1,5 +1,6 @@
 package com.nutritrack.health.persistence;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.nutritrack.health.domain.HealthMetric;
 import com.nutritrack.health.domain.HealthRecordType;
 import java.math.BigDecimal;
@@ -351,7 +352,16 @@ public class HealthReadRepository {
       BigDecimal lightMinutes,
       BigDecimal awakeMinutes) {}
 
-  public record SleepStageDetailRow(Instant startTime, Instant endTime, short stage) {}
+  public record SleepStageDetailRow(
+      Instant startTime,
+      Instant endTime,
+      @Schema(
+              description =
+                  "Sleep stage code. Counted in the stage totals: 1 awake, 4 light, 5 deep, 6 REM. "
+                      + "Codes 2 (sleeping, unspecified) and 3 (out of bed) are stored but not counted in the stage totals.",
+              allowableValues = {"0", "1", "2", "3", "4", "5", "6"},
+              example = "5")
+          short stage) {}
 
   public record HeartRateBucketRow(
       Instant t, int min, BigDecimal avg, int max, int count) {}

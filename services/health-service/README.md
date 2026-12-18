@@ -65,3 +65,50 @@ after every page is accepted and before it commits, so a partial resync removes 
 one sweep batch are queued on the device and sent on later syncs; a queued claim leaves the queue when the server accepts
 it, when the record is uploaded or deleted again, or when erase clears the queue. Nothing is dropped by age, size or
 restart. v1 targets one device per user; a second device is not supported.
+
+## Contract: names, units, stage codes, and `totalsReadAt`
+
+### Record types and read metrics
+
+The sync endpoint takes record types (`POST /api/health/sync/{RECORD_TYPE}`). The read endpoints take metric
+names in the `metrics` parameter of `GET /api/health/daily`. The two sets differ. This table is the mapping.
+
+| Record type (sync path) | Metric name (read API) | Unit | Notes |
+|---|---|---|---|
+| `STEPS` | `STEPS` | steps | Daily total: the device total when one is sent, else the sum of records |
+| `DISTANCE` | `DISTANCE_M` | metres | |
+| `ACTIVE_CALORIES` | `ACTIVE_KCAL` | kcal | |
+| `EXERCISE_SESSION` | `EXERCISE_MIN` | minutes | Sessions are also listed by `GET /api/health/exercise` |
+| `SLEEP_SESSION` | `SLEEP_MIN` | minutes | Session duration, start to end, awake time included (the four stage metrics add up to it) |
+| `SLEEP_SESSION` (stages) | `SLEEP_DEEP_MIN`, `SLEEP_REM_MIN`, `SLEEP_LIGHT_MIN`, `SLEEP_AWAKE_MIN` | minutes | From the stage codes below |
+| `HEART_RATE` | `HR` | bpm | Samples; intraday buckets from `GET /api/health/heart-rate/intraday` |
+| `RESTING_HEART_RATE` | `RESTING_HR` | bpm | Also `GET /api/health/vitals?type=RESTING_HEART_RATE` |
+| `HRV_RMSSD` | `HRV_RMSSD` | ms | |
+| `OXYGEN_SATURATION` | `SPO2` | % | |
+| `RESPIRATORY_RATE` | `RESP_RATE` | breaths/min | |
+| `BODY_TEMPERATURE` | `BODY_TEMP` | °C | |
+| `BLOOD_PRESSURE` | `BP_SYSTOLIC`, `BP_DIASTOLIC` | mmHg | Sent as `value` (systolic) and `value2` (diastolic) |
+
+A day with no data is `null` for that metric, never `0`. A 0 is a real zero.
+
+### Sleep stage codes
+
+| Code | Meaning | Counted in the stage totals |
+|---|---|---|
+| 0 | unknown | no |
+| 1 | awake | yes (`SLEEP_AWAKE_MIN`) |
+| 2 | sleeping, unspecified | no (stored) |
+| 3 | out of bed | no (stored) |
+| 4 | light | yes (`SLEEP_LIGHT_MIN`) |
+| 5 | deep | yes (`SLEEP_DEEP_MIN`) |
+| 6 | REM | yes (`SLEEP_REM_MIN`) |
+
+These codes are also in the OpenAPI description of `GET /api/health/sleep/{id}/stages` and of the `stage` field.
+
+### `totalsReadAt`
+
+`totalsReadAt` is a batch-level field. It is **required whenever `dailyTotals` is not empty**. Send the time the
+device read its daily totals as an ISO-8601 UTC instant, for example `"2026-12-18T19:02:00Z"`. It may be up to
+24 hours ahead of the server clock. The server stores it as the time the totals were read, and a newer
+`totalsReadAt` replaces an older total for the same date. The validation error names the field, the condition and
+the format.
