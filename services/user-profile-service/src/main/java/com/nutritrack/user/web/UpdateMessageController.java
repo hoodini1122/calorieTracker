@@ -70,7 +70,7 @@ public class UpdateMessageController {
   }
 
   private void requireInternalKey(String apiKey) {
-    if (apiKey == null || !apiKey.equals(properties.internalApiKey())) {
+    if (!com.nutritrack.user.config.InternalApiKey.matches(properties.internalApiKey(), apiKey)) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid internal API key");
     }
   }
