@@ -19,6 +19,7 @@ import {
   type PendingState,
   type PendingStore,
 } from './pendingStore'
+import { pruneUploads, recordUploads, removeEntries, staleEntries, type UploadedMap } from './uploadedRecords'
 
 /**
  * The sync orchestrator (plan §4.3, §6.2). It turns the plugin's pages into accepted batches and
@@ -47,6 +48,8 @@ export const MIN_PASS_INTERVAL_MS = 15 * 60 * 1000
 export const MAX_ITEMS_PER_BATCH = 1000
 export const MAX_SAMPLES_PER_BATCH = 20_000
 export const MAX_BACKFILL_PAGES = 500
+/** Most records one resync sweep may remove. The rest stay recorded and are swept by a later resync. */
+export const MAX_SWEEP_CLAIMS = MAX_ITEMS_PER_BATCH
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Types whose daily totals the server accepts (dailyTotals is rejected for the rest). */
@@ -57,12 +60,19 @@ export const AGGREGATED_TYPES: ReadonlySet<HcType> = new Set<HcType>([
   'SLEEP_SESSION',
 ])
 
+/** A record this app uploaded earlier, with the lastModified it sent. The server removes it only if that still matches. */
+export interface StaleClaim {
+  id: string
+  lastModified: string
+}
+
 export interface SyncBatch {
   batchId: string
   upserts: HcUpsert[]
   deletions: string[]
   dailyTotals?: HcDailyTotal[]
   totalsReadAt?: string
+  staleIds?: StaleClaim[]
 }
 
 export interface BatchBody {
@@ -72,10 +82,22 @@ export interface BatchBody {
   deletions: string[]
   dailyTotals?: HcDailyTotal[]
   totalsReadAt?: string
+  staleIds?: StaleClaim[]
 }
 
 export type TypeOutcome =
-  | { status: 'synced'; batches: number; records: number; deletions: number; dailyTotalDays: number }
+  | {
+      status: 'synced'
+      batches: number
+      records: number
+      deletions: number
+      dailyTotalDays: number
+      /** Uploaded-record entries dropped because they were older than the window. */
+      pruned?: number
+      /** Records a resync sweep was asked to remove, and those deferred to a later resync (over the cap). */
+      swept?: number
+      sweepDeferred?: number
+    }
   | { status: 'denied' }
   | { status: 'busy' }
   | { status: 'cancelled' }
@@ -194,6 +216,7 @@ function bodyOf(batch: SyncBatch, zone: string): BatchBody {
     upserts: batch.upserts,
     deletions: batch.deletions,
     ...(batch.dailyTotals !== undefined ? { dailyTotals: batch.dailyTotals, totalsReadAt: batch.totalsReadAt } : {}),
+    ...(batch.staleIds !== undefined ? { staleIds: batch.staleIds } : {}),
   }
 }
 
@@ -208,6 +231,22 @@ async function send(type: HcType, batch: SyncBatch, deps: SyncDeps): Promise<Out
   if (httpStatus === 413) return { kind: 'too_large' }
   if (httpStatus >= 400 && httpStatus < 500) return { kind: 'rejected', httpStatus }
   return { kind: 'failed', httpStatus }
+}
+
+/** Keeps the uploaded-record map in step with what the server accepted (uploads recorded, deletions dropped). */
+async function recordAccepted(type: HcType, batch: SyncBatch, store: PendingStore): Promise<void> {
+  if (batch.upserts.length === 0 && batch.deletions.length === 0) return
+  let map: UploadedMap = await store.uploaded(type)
+  map = recordUploads(map, batch.upserts)
+  map = removeEntries(map, batch.deletions)
+  await store.saveUploaded(type, map)
+}
+
+/** Drops uploaded-record entries older than the backfill window. Returns how many were dropped. */
+async function pruneUploaded(type: HcType, deps: SyncDeps): Promise<number> {
+  const { map, pruned } = pruneUploads(await deps.store.uploaded(type), deps.now() - BACKFILL_MAX_DAYS * DAY_MS)
+  if (pruned > 0) await deps.store.saveUploaded(type, map)
+  return pruned
 }
 
 /**
@@ -227,6 +266,7 @@ async function flushOwed(
     await save() // the batch is durable before it is uploaded
     const outcome = await send(type, batch, deps)
     if (outcome.kind === 'accepted') {
+      await recordAccepted(type, batch, deps.store)
       owed.shift()
       await save()
       continue
@@ -274,6 +314,7 @@ async function incremental(type: HcType, deps: SyncDeps): Promise<Section> {
   const state: PendingState = (await deps.store.load(type)) ?? emptyPending()
   const save = () => deps.store.save(type, state)
   let synced = { batches: 0, records: 0, deletions: 0, dailyTotalDays: 0 }
+  const pruned = await pruneUploaded(type, deps)
 
   // R7: owed batches first, with their original stamps.
   let flushed = await flushOwed(type, state.batches, save, deps)
@@ -334,7 +375,7 @@ async function incremental(type: HcType, deps: SyncDeps): Promise<Section> {
   if (state.cursor !== null) await commitToken(type, state.cursor, deps)
   await deps.store.clear(type)
   await deps.store.setLastSuccessAt(type, deps.now())
-  return { kind: 'done', outcome: { status: 'synced', ...synced } }
+  return { kind: 'done', outcome: { status: 'synced', ...synced, pruned } }
 }
 
 /**
@@ -366,6 +407,7 @@ async function backfillStep(type: HcType, deps: SyncDeps): Promise<TypeOutcome> 
       started: false,
       pagesDone: 0,
       owed: [],
+      seen: [],
     }
     await save()
   }
@@ -392,10 +434,26 @@ async function backfillStep(type: HcType, deps: SyncDeps): Promise<TypeOutcome> 
     })
     backfill.started = true
     backfill.pagesDone += 1
+    backfill.seen.push(...page.records.map((r) => r.id))
     backfill.owed = batchesForChanges(page.records, [], deps.newId)
     records += page.records.length
     backfill.nextPageToken = page.nextPageToken
     await save() // the page's batches are durable before the first upload
+  }
+
+  // Resync sweep (every page is accepted, nothing is committed yet). Remove the records this app uploaded
+  // earlier, inside the window, that Health Connect did not report. Each is named with the lastModified it
+  // uploaded, so the server removes only the row this app wrote. The sweep is one batch, sent before the commit:
+  // if it fails, nothing is committed and the backfill resumes here.
+  const pruned = await pruneUploaded(type, deps)
+  const stale = staleEntries(await deps.store.uploaded(type), backfill.fromIso, backfill.toIso, new Set(backfill.seen))
+  const claims = stale.slice(0, MAX_SWEEP_CLAIMS)
+  const sweepDeferred = stale.length - claims.length
+  if (claims.length > 0) {
+    backfill.owed = [{ batchId: deps.newId(), upserts: [], deletions: [], staleIds: claims }]
+    const swept = await flushOwed(type, backfill.owed, save, deps)
+    if (!swept.ok) return toFailure(swept.outcome)
+    await deps.store.saveUploaded(type, removeEntries(await deps.store.uploaded(type), claims.map((c) => c.id)))
   }
 
   // Every page is accepted. Commit the token that was fixed when the backfill started.
@@ -403,7 +461,16 @@ async function backfillStep(type: HcType, deps: SyncDeps): Promise<TypeOutcome> 
   await deps.store.setLastSuccessAt(type, deps.now())
   const current = (await deps.store.load(type)) ?? emptyPending()
   await deps.store.save(type, { ...current, backfill: null })
-  return { status: 'synced', batches: 0, records, deletions: 0, dailyTotalDays: 0 }
+  return {
+    status: 'synced',
+    batches: 0,
+    records,
+    deletions: 0,
+    dailyTotalDays: 0,
+    pruned,
+    swept: claims.length,
+    sweepDeferred,
+  }
 }
 
 async function runLocked(
