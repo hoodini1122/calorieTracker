@@ -1,11 +1,13 @@
 package com.nutritrack.health.web;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -13,7 +15,8 @@ public record SyncBatchRequest(
     UUID batchId,
     @NotBlank String zone,
     List<@NotNull @Valid UpsertItem> upserts,
-    List<@NotNull @NotBlank @Size(max = 64) String> deletions) {
+    List<@NotNull @NotBlank @Size(max = 64) String> deletions,
+    List<@NotNull @Valid DailyTotalItem> dailyTotals) {
 
   public record UpsertItem(
       @NotBlank @Size(max = 64) String id,
@@ -34,4 +37,7 @@ public record SyncBatchRequest(
   public record SampleItem(@NotNull Instant t, @NotNull Integer bpm) {}
 
   public record StageItem(@NotNull Instant start, @NotNull Instant end, @NotNull Short stage) {}
+
+  public record DailyTotalItem(
+      @NotNull LocalDate date, @NotNull @DecimalMin("0") BigDecimal value) {}
 }
