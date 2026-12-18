@@ -87,9 +87,10 @@ export interface HcRangePage {
   done: boolean
 }
 
+/** One entry per date in the window. value null means no data for that day, not zero. */
 export interface HcDailyTotal {
   date: string
-  value: number
+  value: number | null
 }
 
 interface HealthConnectNative {

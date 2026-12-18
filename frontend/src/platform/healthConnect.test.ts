@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { HcDailyTotal } from './healthConnect'
 
 const nativeMock = {
   getStatus: vi.fn(),
@@ -134,5 +135,14 @@ describe('healthConnect facade', () => {
       await hc.readChanges('SLEEP_SESSION')
       expect(nativeMock.readChanges).toHaveBeenLastCalledWith({ type: 'SLEEP_SESSION', fromToken: undefined })
     })
+  })
+})
+
+describe('daily totals contract', () => {
+  it('a day with no data is null, and zero is a real zero', () => {
+    const noData: HcDailyTotal = { date: '2026-12-16', value: null }
+    const zero: HcDailyTotal = { date: '2026-12-15', value: 0 }
+    expect(noData.value).toBeNull()
+    expect(zero.value).toBe(0)
   })
 })
