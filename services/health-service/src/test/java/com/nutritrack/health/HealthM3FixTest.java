@@ -553,4 +553,99 @@ class HealthM3FixTest {
     }
     return total;
   }
+
+  // ---- "no data" is a value: a null device total ends a day as empty -----------------------
+
+  @Test
+  void nullTotalLaterMakesTheDayNoDataNotTheOldNumber() throws Exception {
+    LocalDate d = LocalDate.now(ZoneOffset.UTC).minusDays(3);
+    postTotals(d, "8000", Instant.now().minus(60, ChronoUnit.MINUTES));
+    assertThat(rollupValue("STEPS", d)).isEqualByComparingTo("8000");
+
+    postTotals(d, "null", Instant.now().minus(10, ChronoUnit.MINUTES));
+
+    assertThat(storedTotalIsNull(d)).isTrue();
+    // Empty state: no rollup row at all, so the read API serves null for this day.
+    assertThat(rollupValue("STEPS", d)).isNull();
+  }
+
+  @Test
+  void nullDeviceRowBeatsNonEmptyRawRollup() throws Exception {
+    LocalDate d = LocalDate.now(ZoneOffset.UTC).minusDays(4);
+    postRawSteps(d, "s-raw", 3000);
+    assertThat(rollupValue("STEPS", d)).isEqualByComparingTo("3000");
+
+    postTotals(d, "null", Instant.now().minus(5, ChronoUnit.MINUTES));
+
+    // The device row (null) wins by presence: the raw 3000 must not come back.
+    assertThat(rollupValue("STEPS", d)).isNull();
+  }
+
+  @Test
+  void negativeDailyTotalIsRejectedEvenWhenNullIsAllowed() throws Exception {
+    LocalDate d = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+    mockMvc
+        .perform(
+            post("/api/health/sync/STEPS")
+                .header("Authorization", "Bearer token-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"zone":"UTC","upserts":[],"dailyTotals":[{"date":"%s","value":-1}],
+                     "totalsReadAt":"%s"}
+                    """
+                        .formatted(d, Instant.now().minus(1, ChronoUnit.MINUTES))))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void staleNullLosesToNewerNumber() throws Exception {
+    LocalDate d = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+    postTotals(d, "8000", Instant.now().minus(10, ChronoUnit.MINUTES));
+
+    MvcResult stale = postTotals(d, "null", Instant.now().minus(60, ChronoUnit.MINUTES));
+
+    assertThat(storedTotal(d)).isEqualByComparingTo("8000");
+    assertThat(stale.getResponse().getContentAsString()).contains("\"supersededDailyTotals\":[\"" + d + "\"]");
+    assertThat(rollupValue("STEPS", d)).isEqualByComparingTo("8000");
+  }
+
+  /** True when the device row exists and its value is null ("no data"). */
+  private boolean storedTotalIsNull(LocalDate d) {
+    Integer nulls = jdbcClient
+        .sql("SELECT COUNT(*) FROM hc_device_daily_total WHERE user_id = :u AND metric = 'STEPS'"
+            + " AND local_date = :d AND value_sum IS NULL")
+        .param("u", USER_A)
+        .param("d", d)
+        .query(Integer.class)
+        .single();
+    return nulls == 1;
+  }
+
+  private BigDecimal rollupValue(String metric, LocalDate d) {
+    return jdbcClient
+        .sql("SELECT value_sum FROM health_daily_rollup WHERE user_id = :u AND metric = :m AND local_date = :d")
+        .param("u", USER_A)
+        .param("m", metric)
+        .param("d", d)
+        .query((rs, n) -> rs.getBigDecimal(1))
+        .optional()
+        .orElse(null);
+  }
+
+  private void postRawSteps(LocalDate d, String id, long count) throws Exception {
+    Instant t = d.atTime(9, 0).toInstant(ZoneOffset.UTC);
+    mockMvc
+        .perform(
+            post("/api/health/sync/STEPS")
+                .header("Authorization", "Bearer token-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"zone":"UTC","upserts":[{"id":"%s","lastModified":"%s","dataOrigin":"com.google.android.apps.fitness",
+                      "start":"%s","end":"%s","startOffsetSec":0,"endOffsetSec":0,"value":%d}]}
+                    """
+                        .formatted(id, t.plusSeconds(60), t, t.plusSeconds(60), count)))
+        .andExpect(status().isOk());
+  }
 }
