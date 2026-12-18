@@ -27,6 +27,7 @@ import PreviewDiaryPage from './pages/preview/PreviewDiaryPage'
 import PreviewAnalyticsPage from './pages/preview/PreviewAnalyticsPage'
 import PreviewLookupPage from './pages/preview/PreviewLookupPage'
 import UpdateMessageHost from './updates/UpdateMessageHost'
+import HealthSyncOnResume from './health/HealthSyncOnResume'
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   if (!isLoggedIn()) {
@@ -70,6 +71,7 @@ function RequireOnboardingComplete({ children }: { children: React.ReactNode }) 
   return (
     <>
       <UpdateMessageHost />
+      <HealthSyncOnResume />
       {children}
     </>
   )
