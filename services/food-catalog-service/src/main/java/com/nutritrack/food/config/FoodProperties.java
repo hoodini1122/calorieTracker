@@ -45,11 +45,11 @@ public record FoodProperties(
   public record Enrichment(
       @DefaultValue("false") boolean enabled,
       @DefaultValue("http://localhost:8086") String baseUrl,
-      @DefaultValue("dev-internal-key") String internalApiKey,
+      @DefaultValue("") String internalApiKey,
       @DefaultValue("3s") Duration timeout) {}
 
   public record Nevo(
       @DefaultValue("false") boolean enabled,
       @DefaultValue("http://localhost:8085") String serviceUrl,
-      @DefaultValue("dev-internal-key") String internalApiKey) {}
+      @DefaultValue("") String internalApiKey) {}
 }
