@@ -17,6 +17,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import com.nutritrack.health.domain.HealthRecordType;
+import com.nutritrack.health.persistence.HcRecordRepository;
+import com.nutritrack.health.web.SyncBatchRequest.StaleItem;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Timestamp;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -42,6 +51,8 @@ class HealthM3ResyncSweepTest {
 
   @Autowired private MockMvc mockMvc;
   @Autowired private JdbcClient jdbcClient;
+  @Autowired private JdbcTemplate jdbcTemplate;
+  @Autowired private HcRecordRepository hcRecordRepository;
 
   @MockitoBean private JwtDecoder jwtDecoder;
 
@@ -165,5 +176,76 @@ class HealthM3ResyncSweepTest {
         .andExpect(status().isBadRequest());
 
     assertThat(rows(USER_A, "s-gone")).as("nothing in a refused batch is applied").isEqualTo(1);
+  }
+
+  /** Claims for ids s-0..s-(n-1), each with a distinct stamp. */
+  private static List<StaleItem> claims(int n) {
+    List<StaleItem> out = new java.util.ArrayList<>();
+    for (int i = 0; i < n; i++) {
+      out.add(new StaleItem("s-" + i, Instant.parse("2026-12-01T09:00:00Z").plusSeconds(i)));
+    }
+    return out;
+  }
+
+  private void seedClaimRows(UUID user, int n) {
+    for (int i = 0; i < n; i++) {
+      jdbcClient
+          .sql(
+              "INSERT INTO hc_record (user_id, hc_record_id, record_type, start_time, end_time, local_date, data_origin, last_modified, received_at) "
+                  + "VALUES (:u, :id, 'STEPS', now() - interval '3 days', now() - interval '3 days' + interval '1 minute', CURRENT_DATE, 'x', :lm, now())")
+          .param("u", user)
+          .param("id", "s-" + i)
+          .param("lm", Timestamp.from(Instant.parse("2026-12-01T09:00:00Z").plusSeconds(i)))
+          .update();
+    }
+  }
+
+  @Test
+  void theClaimLookupAtTheCapResolvesInOneStatementAndMatchesEveryRow() {
+    seedClaimRows(USER_A, 1000);
+
+    List<String> matched = hcRecordRepository.findIdsMatchingClaims(USER_A, HealthRecordType.STEPS, claims(1000));
+
+    assertThat(matched).hasSize(1000);
+  }
+
+  @Test
+  void theClaimLookupUsesAnIndexNotAScanOfTheTable() {
+    // Enough rows that the planner has a real choice; the claim set is the cap.
+    for (int i = 0; i < 3000; i++) {
+      jdbcClient
+          .sql(
+              "INSERT INTO hc_record (user_id, hc_record_id, record_type, start_time, end_time, local_date, data_origin, last_modified, received_at) "
+                  + "VALUES (:u, :id, 'STEPS', now() - interval '3 days', now() - interval '3 days' + interval '1 minute', CURRENT_DATE, 'x', now(), now())")
+          .param("u", USER_B)
+          .param("id", "bulk-" + i)
+          .update();
+    }
+    jdbcClient.sql("ANALYZE hc_record").update();
+    List<StaleItem> claims = claims(1000);
+    String plan =
+        jdbcTemplate.execute(
+            (ConnectionCallback<String>)
+                con -> {
+                  String[] ids = claims.stream().map(StaleItem::id).toArray(String[]::new);
+                  Timestamp[] stamps =
+                      claims.stream().map(c -> Timestamp.from(c.lastModified())).toArray(Timestamp[]::new);
+                  try (PreparedStatement ps = con.prepareStatement("EXPLAIN " + HcRecordRepository.CLAIMS_SQL)) {
+                    ps.setArray(1, con.createArrayOf("text", ids));
+                    ps.setArray(2, con.createArrayOf("timestamptz", stamps));
+                    ps.setObject(3, USER_A);
+                    ps.setString(4, HealthRecordType.STEPS.name());
+                    ps.setArray(5, con.createArrayOf("text", ids));
+                    StringBuilder out = new StringBuilder();
+                    try (ResultSet rs = ps.executeQuery()) {
+                      while (rs.next()) {
+                        out.append(rs.getString(1)).append('\n');
+                      }
+                    }
+                    return out.toString();
+                  }
+                });
+    assertThat(plan).contains("Index").contains("hc_record");
+    assertThat(plan).as("no sequential scan of hc_record").doesNotContain("Seq Scan on hc_record");
   }
 }

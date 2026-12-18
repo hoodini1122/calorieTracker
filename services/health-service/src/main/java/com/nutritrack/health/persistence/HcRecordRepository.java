@@ -5,6 +5,7 @@ import com.nutritrack.health.web.SyncBatchRequest.StaleItem;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -14,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -45,31 +47,51 @@ public class HcRecordRepository {
   }
 
   /**
+   * The one statement that resolves resync claims. Public so the plan test can EXPLAIN the same text. The
+   * join matches on the claimed id and lastModified together; the = ANY predicate on hc_record_id lets the
+   * unique (user_id, hc_record_id) index serve the lookup. Both express the same four-way match.
+   */
+  public static final String CLAIMS_SQL =
+      """
+      SELECT DISTINCT r.hc_record_id
+      FROM hc_record r
+      JOIN unnest(?::text[], ?::timestamptz[]) AS c(id, stamp)
+        ON r.hc_record_id = c.id AND r.last_modified = c.stamp
+      WHERE r.user_id = ?
+        AND r.record_type = ?
+        AND r.hc_record_id = ANY(?::text[])
+      """;
+
+  /**
    * The claimed ids whose stored row still has the lastModified the claim names. Exact match on user, type,
    * id and lastModified: a row another device has since written (a different lastModified) never matches.
+   * One statement for the whole claim set, in the caller's transaction and on its connection.
    */
   public List<String> findIdsMatchingClaims(UUID userId, HealthRecordType type, List<StaleItem> claims) {
-    List<String> matched = new ArrayList<>();
-    for (StaleItem claim : claims) {
-      matched.addAll(
-          jdbcClient
-              .sql(
-                  """
-                  SELECT hc_record_id
-                  FROM hc_record
-                  WHERE user_id = :userId
-                    AND record_type = :type
-                    AND hc_record_id = :id
-                    AND last_modified = :lastModified
-                  """)
-              .param("userId", userId)
-              .param("type", type.name())
-              .param("id", claim.id())
-              .param("lastModified", Timestamp.from(claim.lastModified()))
-              .query(String.class)
-              .list());
+    if (claims.isEmpty()) {
+      return List.of();
     }
-    return matched;
+    String[] ids = claims.stream().map(StaleItem::id).toArray(String[]::new);
+    Timestamp[] stamps =
+        claims.stream().map(claim -> Timestamp.from(claim.lastModified())).toArray(Timestamp[]::new);
+    return jdbcTemplate.execute(
+        (ConnectionCallback<List<String>>)
+            con -> {
+              try (PreparedStatement ps = con.prepareStatement(CLAIMS_SQL)) {
+                ps.setArray(1, con.createArrayOf("text", ids));
+                ps.setArray(2, con.createArrayOf("timestamptz", stamps));
+                ps.setObject(3, userId);
+                ps.setString(4, type.name());
+                ps.setArray(5, con.createArrayOf("text", ids));
+                List<String> matched = new ArrayList<>();
+                try (ResultSet rs = ps.executeQuery()) {
+                  while (rs.next()) {
+                    matched.add(rs.getString(1));
+                  }
+                }
+                return matched;
+              }
+            });
   }
 
   public Map<String, ExistingRecord> findExistingByRecordIds(UUID userId, List<String> recordIds) {
