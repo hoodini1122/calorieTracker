@@ -36,4 +36,5 @@ springdoc:
 
 nutritrack:
   user:
-    internal-api-key: ${INTERNAL_API_KEY:dev-internal-key}
+    # Fails closed when empty: the upsert endpoint then refuses every caller. Dev compose sets it.
+    internal-api-key: ${INTERNAL_API_KEY:}

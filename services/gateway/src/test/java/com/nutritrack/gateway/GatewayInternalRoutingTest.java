@@ -120,6 +120,38 @@ class GatewayInternalRoutingTest {
     assertThat(UPSTREAM_HITS.get()).isZero();
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(
+      strings = {
+        "/api/users/%69nternal/upsert",
+        "/api/users/%2569nternal/upsert",
+        "/api/users/%2Finternal/upsert",
+        "/api//internal/upsert",
+        "/api/users/./internal/upsert",
+        "/api/users/x/../internal/upsert",
+        "/api/users/internal;jsessionid=1/upsert",
+        "/api/users/internal./upsert",
+        "/api/users/INTERNAL/upsert?x=1",
+        "/internal/users/00000000-0000-0000-0000-00000000c001/data"
+      })
+  void encodedNormalisedAndCaseVariantsNeverReachAnUpstream(String path) {
+    UPSTREAM_HITS.set(0);
+    authenticateAs("token-variant");
+    // 404 comes from InternalPathBlockFilter. 400 comes from the request firewall, which refuses encoded slashes,
+    // double encoding, '//', '/./', '/../' and ';' before any route is matched. Both are refusals at the edge.
+    var result =
+        client()
+            .method(org.springframework.http.HttpMethod.POST)
+            .uri(java.net.URI.create("http://127.0.0.1:" + port + path))
+            .header("Authorization", "Bearer token-variant")
+            .exchange()
+            .returnResult(String.class);
+    int status = result.getStatus().value();
+    System.out.println("VARIANT " + path + " -> " + status + " " + result.getResponseBody().blockFirst());
+    assertThat(status).as("refused at the edge: " + path).isIn(400, 404);
+    assertThat(UPSTREAM_HITS.get()).as("upstream hits for " + path).isZero();
+  }
+
   @Test
   void aPublicUserRouteStillReachesUserProfile() {
     UPSTREAM_HITS.set(0);

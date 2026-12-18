@@ -45,6 +45,24 @@ class InternalPathBlockFilterTest {
     }
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(
+      strings = {
+        "/api/users/%69nternal/upsert",
+        "/api/users/%2569nternal/upsert",
+        "/api/users/%2Finternal/upsert",
+        "/api//internal/upsert",
+        "/api/users/./internal/upsert",
+        "/api/users/x/../internal/upsert",
+        "/api/users/internal;jsessionid=1/upsert",
+        "/api/users/internal./upsert",
+        "/api/users/INTERNAL/upsert",
+        "/api/users/%ZZ/upsert"
+      })
+  void encodedAndNormalisedVariantsAreBlocked(String path) {
+    assertThat(InternalPathBlockFilter.hasInternalSegment(path)).as(path).isTrue();
+  }
+
   @Test
   void segmentMatchIsExactNotASubstring() {
     assertThat(InternalPathBlockFilter.hasInternalSegment("/api/internalish/x")).isFalse();
