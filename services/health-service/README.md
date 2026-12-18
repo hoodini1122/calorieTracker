@@ -33,13 +33,21 @@ starting the stack.
   Deletes run in chunks of 10,000, and each chunk autocommits. An interruption can leave a
   partly purged dataset. A rerun finishes the job, because the deletes are idempotent. No
   day-level or whole-run transaction is promised.
-- **Index build.** `V3` creates `idx_hc_record_hr_end_time` with a plain `CREATE INDEX`, which is
-  safe because M3 has never been deployed. On a populated `hc_record`, build it out of band with
-  `CREATE INDEX CONCURRENTLY` during a maintenance window. Flyway's non-transactional run of
-  `CONCURRENTLY` hung in the test container, so it is not used in the startup path. If a build
-  fails, it leaves an INVALID index: run `DROP INDEX CONCURRENTLY idx_hc_record_hr_end_time`,
-  then rebuild.
+- **Index build.** `V3` creates `idx_hc_record_hr_end_time` with `CREATE INDEX CONCURRENTLY`, so
+  reads and writes on `hc_record` continue during the build. It runs outside a transaction
+  (`V3__hr_retention_index.sql.conf`), and Flyway uses a session-level lock (`FlywayConfig`).
+  The earlier hang was Flyway's default transaction-level lock: it kept a transaction open on the
+  migration connection, and `CONCURRENTLY` waited on that transaction's snapshot forever. If a
+  build fails, it leaves an INVALID index: run `DROP INDEX CONCURRENTLY idx_hc_record_hr_end_time`
+  and restart the service.
+- **Schema.** `V2` creates `hc_device_daily_total`; `V4` adds `captured_at`, backfilled from
+  `updated_at`, then sets it NOT NULL. A database that already has `V2` runs only `V4`.
 - **Daily totals.** `POST /api/health/sync/{type}` with `dailyTotals` requires a batch-level
-  `totalsReadAt` (an ISO instant, the device's read time). A stored total is replaced only by a
-  batch with an equal or newer `totalsReadAt`. The response lists stale dates in
-  `staleDailyTotals`.
+  `totalsReadAt` (an ISO instant, the device's read time). A stored total is replaced by a batch
+  with an equal or newer `totalsReadAt`; an equal time is a tie and the incoming value is stored.
+  Dates where the server already holds a total read at a later device time are listed in
+  `supersededDailyTotals`. That is a normal result of out-of-order delivery, not an error.
+- Daily totals are ordered by the device's own read time (clamped to server time), which the
+  server trusts only to order one device's readings: a clock running fast cannot pin a value, and a
+  clock set backward delays corrections by the size of the jump, after which the next sync's
+  re-read takes over.
