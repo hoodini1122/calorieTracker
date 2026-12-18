@@ -10,10 +10,25 @@ import type { HcRangePage, HcType, HcUpsert } from './healthConnect'
  *    rejected or over-long backfill commits nothing, so the next sync backfills again. Pages already
  *    pushed are harmless: the server dedupes by record id.
  * 4. The page count is hard-capped, so a runaway window cannot loop forever.
+ * 5. Serialized per record type. While a run for a type is in flight, a second run for that type is
+ *    refused with BUSY and does nothing: no read, no push, no commit. Queuing was rejected on purpose.
+ *    A queued run would have read its cursor before the in-flight run committed, and would then
+ *    commit a token that rolls the committed position back. The caller re-reads the committed token
+ *    and tries again. Different types run independently.
+ *
+ * Limit: AbortSignal is checked between page reads and between pushes and commits. A native read that
+ * is already in flight cannot be interrupted from here, so cancellation stops the next step, not the
+ * wait. Aborting inside a native call needs plugin work, which M5 owns if the wait matters. Either way,
+ * an aborted run commits nothing.
  */
 
 /** Hard cap on pages per backfill. At 100 heart-rate records per page this is 50,000 records. */
 export const MAX_BACKFILL_PAGES = 500
+
+/** Returned instead of running when another run for the same type is in flight. */
+export const BUSY = 'busy' as const
+
+const typesInFlight = new Set<HcType>()
 
 export interface BackfillProgress {
   pagesDone: number
@@ -26,6 +41,7 @@ export type BackfillResult =
   | { status: 'committed'; pages: number; records: number }
   | { status: 'cancelled'; pages: number; records: number }
   | { status: 'failed'; pages: number; records: number; reason: 'push_rejected' | 'page_limit' }
+  | { status: typeof BUSY }
 
 export interface BackfillOptions {
   type: HcType
@@ -47,7 +63,28 @@ export interface BackfillOptions {
   maxPages?: number
 }
 
+/**
+ * Runs one exclusive task per record type. Returns BUSY without running the task when the type
+ * already has a task in flight. The slot is released in all cases, including errors and aborts.
+ */
+export async function runExclusive<T>(type: HcType, task: () => Promise<T>): Promise<T | typeof BUSY> {
+  if (typesInFlight.has(type)) return BUSY
+  typesInFlight.add(type)
+  try {
+    return await task()
+  } finally {
+    typesInFlight.delete(type)
+  }
+}
+
+/** Backfills one window and commits its token only when every page was accepted. */
 export async function backfillWindow(opts: BackfillOptions): Promise<BackfillResult> {
+  return runExclusive(opts.type, () => runBackfill(opts)).then((result) =>
+    result === BUSY ? { status: BUSY } : result,
+  )
+}
+
+async function runBackfill(opts: BackfillOptions): Promise<BackfillResult> {
   const maxPages = opts.maxPages ?? MAX_BACKFILL_PAGES
   let pages = 0
   let records = 0
