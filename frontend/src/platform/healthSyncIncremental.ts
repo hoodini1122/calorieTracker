@@ -1,6 +1,6 @@
 import type { HcChangesPage, HcType, HcUpsert } from './healthConnect'
 import { packRequests } from './healthSyncBatches'
-import { BUSY, CANCELLED, withTypeLock } from './healthSyncLock'
+import { BUSY, CANCELLED, UNSUPPORTED, withTypeLock } from './healthSyncLock'
 
 /**
  * Incremental sync for one type: pages of changes from the committed cursor, serialized with backfill
@@ -25,6 +25,7 @@ export type IncrementalResult =
   | { status: 'failed'; pages: number; reason: 'push_rejected' | 'page_limit' }
   | { status: 'cancelled'; pages: number }
   | { status: typeof BUSY }
+  | { status: 'unsupported' }
 
 export interface IncrementalOptions {
   type: HcType
@@ -46,6 +47,7 @@ export async function syncIncremental(opts: IncrementalOptions): Promise<Increme
   })
   if (result === BUSY) return { status: BUSY }
   if (result === CANCELLED) return { status: 'cancelled', pages: 0 }
+  if (result === UNSUPPORTED) return { status: 'unsupported' }
   return result
 }
 

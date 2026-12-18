@@ -18,7 +18,9 @@ Object.defineProperty(window, 'crypto', {
   },
 })
 
-// Unit tests run in one context: the in-context FIFO is what is under test. Cross-context behaviour has
-// its own test (health/healthCrossContext.test.ts) and sets its own lease per simulated context.
-import { MemoryLock, setDurableLock } from '../platform/healthDurableLock'
-setDurableLock(new MemoryLock())
+
+// Web Locks for every unit test. jsdom has no navigator.locks, so an in-memory LockManager stands in. It
+// keeps Web Locks semantics: exclusive mode, FIFO queueing, release when the callback settles, AbortSignal
+// cancelling a pending request. Module instances that share it act like contexts sharing the origin.
+import { installFakeLockManager } from './fakeLockManager'
+installFakeLockManager()

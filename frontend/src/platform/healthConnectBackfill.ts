@@ -1,5 +1,5 @@
 import type { HcRangePage, HcType, HcUpsert } from './healthConnect'
-import { BUSY, CANCELLED, withTypeLock } from './healthSyncLock'
+import { BUSY, CANCELLED, UNSUPPORTED, withTypeLock } from './healthSyncLock'
 
 /**
  * Backfill protocol for one type and one window (plan §4.3 resume rule). M5's sync code calls this
@@ -42,6 +42,7 @@ export type BackfillResult =
   | { status: 'cancelled'; pages: number; records: number }
   | { status: 'failed'; pages: number; records: number; reason: 'push_rejected' | 'page_limit' }
   | { status: typeof BUSY }
+  | { status: 'unsupported' }
 
 /** The window and the token, derived inside the slot. */
 export interface BackfillWindow {
@@ -79,6 +80,7 @@ export async function backfillWindow(opts: BackfillOptions): Promise<BackfillRes
   })
   if (result === BUSY) return { status: BUSY }
   if (result === CANCELLED) return { status: 'cancelled', pages: 0, records: 0 }
+  if (result === UNSUPPORTED) return { status: 'unsupported' }
   return result
 }
 
