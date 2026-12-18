@@ -60,7 +60,11 @@ export default function HealthPage() {
         <div>
           <p className="sheet-kicker">Health</p>
           <h2>Today</h2>
-          <p className="product-meta">Read from Health Connect on this phone and synced to your account.</p>
+          <p className="product-meta">
+            {access.data?.availability === 'not_native'
+              ? 'Synced to your account from the NutriTrack Android app.'
+              : 'Read from Health Connect on this phone and synced to your account.'}
+          </p>
         </div>
       </div>
 

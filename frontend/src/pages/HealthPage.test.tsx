@@ -78,7 +78,6 @@ afterEach(() => {
 
 describe('HealthPage degradation and empty-versus-zero', () => {
   it.each([
-    ['not_native', 'Health data is available in the NutriTrack Android app.'],
     ['unsupported', 'Health Connect is not available on this phone.'],
     ['install_required', 'Health Connect is not installed on this phone.'],
     ['update_required', 'Health Connect needs an update before NutriTrack can read it.'],
@@ -91,6 +90,42 @@ describe('HealthPage degradation and empty-versus-zero', () => {
     expect(client.fetchHealthDaily).not.toHaveBeenCalled()
     expect(client.fetchSleep).not.toHaveBeenCalled()
     expect(client.fetchLatestVitals).not.toHaveBeenCalled()
+  })
+
+  it('in a browser (not_native) the cards show the server-synced data, not the Android-only copy', async () => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'not_native', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(allDenied)
+    withData(8000, 72, 412)
+    renderPage()
+
+    expect(await screen.findByText('8,000')).toBeInTheDocument()
+    expect(await screen.findByText('72 bpm')).toBeInTheDocument()
+    expect(await screen.findByText('412 min')).toBeInTheDocument()
+    expect(screen.getByText('Synced to your account from the NutriTrack Android app.')).toBeInTheDocument()
+    expect(screen.queryByText('Health data is available in the NutriTrack Android app.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Not shared/)).not.toBeInTheDocument()
+  })
+
+  it('in a browser, no server data renders the empty states, and a failed read the error', async () => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'not_native', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(allDenied)
+    withData(null, null, null)
+    vi.mocked(client.fetchLatestVitals).mockRejectedValueOnce(new Error('network'))
+    renderPage()
+
+    expect(await screen.findByText('No steps recorded today.')).toBeInTheDocument()
+    expect(screen.getByText('No sleep recorded for last night.')).toBeInTheDocument()
+    expect(await screen.findByText('Could not load this from the server. It is not an empty day.')).toBeInTheDocument()
+  })
+
+  it('on a phone, the subtitle still names Health Connect', async () => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'available', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(granted)
+    withData(8000, 72, 412)
+    renderPage()
+
+    expect(await screen.findByText('8,000')).toBeInTheDocument()
+    expect(screen.getByText('Read from Health Connect on this phone and synced to your account.')).toBeInTheDocument()
   })
 
   it('update_required shows the call to action to the Play listing', async () => {

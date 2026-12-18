@@ -28,9 +28,16 @@ export function useHealthAccess() {
   return query
 }
 
-/** The degraded state for a type's card, or null when the card may show data. */
+/**
+ * The degraded state for a type's card, or null when the card may show data.
+ *
+ * In a browser (`not_native`) there is no Health Connect to gate on, so the cards read the data already
+ * synced to the account from the Android app. On a phone the availability and per-type permission rules
+ * apply unchanged.
+ */
 export function typeAccessState(access: HealthAccess | undefined, type: hc.HcType): CardState | null {
   if (!access) return { kind: 'loading' }
+  if (access.availability === 'not_native') return null
   return accessState({
     availability: access.availability,
     runtime: access.runtime,
