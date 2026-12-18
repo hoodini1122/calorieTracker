@@ -28,6 +28,12 @@ public class EnrichmentClientConfig {
   EnrichmentClient enrichmentClient(
       FoodProperties properties, CircuitBreaker enrichmentCircuitBreaker) {
     FoodProperties.Enrichment enrichment = properties.enrichment();
+    // Enrichment is optional, but when it is on, a blank key would be sent to the enrichment service, be refused
+    // with 401, and be swallowed by the client as an empty result. Refuse to start instead.
+    if (enrichment.enabled() && (enrichment.internalApiKey() == null || enrichment.internalApiKey().isBlank())) {
+      throw new IllegalStateException(
+          "ENRICHMENT_ENABLED=true requires INTERNAL_API_KEY on food-catalog-service (the key sent to nutrient-enrichment-service)");
+    }
     JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
     factory.setReadTimeout(enrichment.timeout());
     RestClient client =

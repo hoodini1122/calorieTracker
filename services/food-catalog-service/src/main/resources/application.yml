@@ -72,9 +72,11 @@ nutritrack:
     enrichment:
       enabled: ${ENRICHMENT_ENABLED:false}
       base-url: ${ENRICHMENT_SERVICE_URL:http://localhost:8086}
-      internal-api-key: ${INTERNAL_API_KEY:dev-internal-key}
+      # Blank by default. Enabling enrichment with a blank key refuses to start (EnrichmentClientConfig).
+      internal-api-key: ${INTERNAL_API_KEY:}
       timeout: ${ENRICHMENT_TIMEOUT:3s}
     nevo:
       enabled: ${NEVO_ESTIMATE_ENABLED:false}
       service-url: ${NEVO_SERVICE_URL:http://localhost:8085}
-      internal-api-key: ${INTERNAL_API_KEY:dev-internal-key}
+      # Blank by default. Enabling NEVO with a blank key refuses to start (NevoClientConfig).
+      internal-api-key: ${INTERNAL_API_KEY:}
