@@ -45,6 +45,9 @@ starting the stack.
 - **Daily totals.** `POST /api/health/sync/{type}` with `dailyTotals` requires a batch-level
   `totalsReadAt` (an ISO instant, the device's read time). A stored total is replaced by a batch
   with an equal or newer `totalsReadAt`; an equal time is a tie and the incoming value is stored.
+  Idempotency is value-level, not zero-write: a replay of the same batch leaves the stored value and
+  `captured_at` unchanged, while `updated_at` may move. The server accepts `totalsReadAt` up to
+  exactly 24h (PT24H, the max future skew) ahead of its clock; 24h plus 1ms is rejected with 400.
   Dates where the server already holds a total read at a later device time are listed in
   `supersededDailyTotals`. That is a normal result of out-of-order delivery, not an error.
 - Daily totals are ordered by the device's own read time (clamped to server time), which the
