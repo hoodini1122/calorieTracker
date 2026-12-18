@@ -145,24 +145,27 @@ public class HealthReadRepository {
         .list();
   }
 
+  /** Intraday heart-rate buckets for one day. Named parameters: bucket, startOfDay, startOfNextDay, userId. */
+  public static final String HEART_RATE_INTRADAY_SQL =
+      """
+      SELECT
+        date_bin(CAST(:bucket AS interval), sample_time, :startOfDay) AS bucket_time,
+        MIN(bpm) AS min_bpm,
+        ROUND(AVG(bpm)::numeric, 2) AS avg_bpm,
+        MAX(bpm) AS max_bpm,
+        COUNT(*) AS sample_count
+      FROM hc_heart_rate_sample
+      WHERE user_id = :userId
+        AND sample_time >= :startOfDay
+        AND sample_time < :startOfNextDay
+      GROUP BY bucket_time
+      ORDER BY bucket_time ASC
+      """;
+
   public List<HeartRateBucketRow> findHeartRateIntraday(
       UUID userId, Instant startOfDay, Instant startOfNextDay, String bucketIso) {
     return jdbcClient
-        .sql(
-            """
-            SELECT
-              date_bin(CAST(:bucket AS interval), sample_time, :startOfDay) AS bucket_time,
-              MIN(bpm) AS min_bpm,
-              ROUND(AVG(bpm)::numeric, 2) AS avg_bpm,
-              MAX(bpm) AS max_bpm,
-              COUNT(*) AS sample_count
-            FROM hc_heart_rate_sample
-            WHERE user_id = :userId
-              AND sample_time >= :startOfDay
-              AND sample_time < :startOfNextDay
-            GROUP BY bucket_time
-            ORDER BY bucket_time ASC
-            """)
+        .sql(HEART_RATE_INTRADAY_SQL)
         .param("bucket", bucketIso)
         .param("startOfDay", Timestamp.from(startOfDay))
         .param("startOfNextDay", Timestamp.from(startOfNextDay))

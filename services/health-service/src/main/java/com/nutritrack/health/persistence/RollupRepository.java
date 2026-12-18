@@ -7,6 +7,8 @@ import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -332,6 +334,45 @@ public class RollupRepository {
         });
   }
 
+  /**
+   * Heart-rate samples attributed to a local date, as the CTE {@code sample_days}. Parameters, in
+   * order: user id, window start, window end (both on {@code sample_time}), user id, local dates.
+   *
+   * <p>The window is the union of every date's sample range, widened by 18h on each side because a
+   * zone offset is at most ±18h. Samples are bounded on {@code sample_time} so the primary key
+   * {@code (user_id, sample_time, record_pk)} narrows the scan to the affected envelopes; a
+   * per-date predicate on the computed date would scan the user's whole history.
+   */
+  public static final String HR_SAMPLE_DAYS_CTE =
+      """
+      sample_days AS (
+        SELECT
+          (s.sample_time AT TIME ZONE 'UTC' + make_interval(secs => r.start_offset_sec))::date AS sample_date,
+          s.bpm::numeric AS bpm
+        FROM hc_heart_rate_sample s
+        JOIN hc_record r ON r.id = s.record_pk AND r.user_id = s.user_id
+        WHERE s.user_id = ?
+          AND s.sample_time >= ?
+          AND s.sample_time < ?
+          AND r.record_type = 'HEART_RATE'
+          AND r.start_offset_sec IS NOT NULL
+        UNION ALL
+        SELECT
+          r.local_date AS sample_date,
+          s.bpm::numeric AS bpm
+        FROM hc_record r
+        JOIN hc_heart_rate_sample s
+          ON s.user_id = r.user_id
+         AND s.sample_time >= r.start_time
+         AND s.sample_time <= r.end_time
+         AND s.record_pk = r.id
+        WHERE r.user_id = ?
+          AND r.record_type = 'HEART_RATE'
+          AND r.start_offset_sec IS NULL
+          AND r.local_date = ANY(?)
+      )
+      """;
+
   public void recomputeHeartRate(UUID userId, List<LocalDate> dates, Instant now) {
     if (dates.isEmpty()) {
       return;
@@ -340,21 +381,18 @@ public class RollupRepository {
 
     Date[] sqlDates = toSqlDates(dates);
     Timestamp updatedTs = Timestamp.from(now);
+    LocalDate minDate = dates.stream().min(LocalDate::compareTo).orElseThrow();
+    LocalDate maxDate = dates.stream().max(LocalDate::compareTo).orElseThrow();
+    Timestamp minSampleTs =
+        Timestamp.from(minDate.atStartOfDay(ZoneOffset.UTC).toInstant().minus(18, ChronoUnit.HOURS));
+    Timestamp maxSampleTs =
+        Timestamp.from(
+            maxDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().plus(18, ChronoUnit.HOURS));
+
     String sql =
-        """
-        WITH sample_days AS (
-          SELECT
-            CASE
-              WHEN r.start_offset_sec IS NOT NULL
-              THEN (s.sample_time AT TIME ZONE 'UTC' + make_interval(secs => r.start_offset_sec))::date
-              ELSE r.local_date
-            END AS sample_date,
-            s.bpm::numeric AS bpm
-          FROM hc_heart_rate_sample s
-          JOIN hc_record r ON r.id = s.record_pk AND r.user_id = s.user_id
-          WHERE s.user_id = ?
-            AND r.record_type = 'HEART_RATE'
-        )
+        "WITH "
+            + HR_SAMPLE_DAYS_CTE
+            + """
         INSERT INTO health_daily_rollup (
           user_id, metric, local_date, value_sum, value_min, value_max, value_count, updated_at
         )
@@ -376,9 +414,13 @@ public class RollupRepository {
         con -> {
           PreparedStatement ps = con.prepareStatement(sql);
           ps.setObject(1, userId);
-          ps.setObject(2, userId);
-          ps.setTimestamp(3, updatedTs);
-          ps.setArray(4, con.createArrayOf("date", sqlDates));
+          ps.setTimestamp(2, minSampleTs);
+          ps.setTimestamp(3, maxSampleTs);
+          ps.setObject(4, userId);
+          ps.setArray(5, con.createArrayOf("date", sqlDates));
+          ps.setObject(6, userId);
+          ps.setTimestamp(7, updatedTs);
+          ps.setArray(8, con.createArrayOf("date", sqlDates));
           return ps;
         });
   }

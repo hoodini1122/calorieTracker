@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.nutritrack.health.persistence.HealthReadRepository;
 import com.nutritrack.health.service.RetentionJob;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -543,11 +544,24 @@ class HealthM3Test {
     assertThat(oldRollupCount).isEqualTo(1);
   }
 
+  private static final List<String> ERASURE_TABLES =
+      List.of(
+          "hc_record",
+          "hc_heart_rate_sample",
+          "hc_sleep_stage",
+          "health_daily_rollup",
+          "hc_device_daily_total",
+          "hc_sync_state");
+
   @Test
   void deleteAllDataErasesCallerRowsAndLeavesOtherUserUntouched() throws Exception {
     LocalDate day = LocalDate.now(ZoneOffset.UTC).minusDays(2);
     Instant t1 = day.atTime(9, 0).toInstant(ZoneOffset.UTC);
     Instant t2 = day.atTime(9, 30).toInstant(ZoneOffset.UTC);
+    Instant hrStart = day.atTime(10, 0).toInstant(ZoneOffset.UTC);
+    Instant hrEnd = day.atTime(10, 5).toInstant(ZoneOffset.UTC);
+    Instant sleepStart = day.minusDays(1).atTime(23, 0).toInstant(ZoneOffset.UTC);
+    Instant sleepEnd = day.atTime(7, 0).toInstant(ZoneOffset.UTC);
 
     String stepsBody =
         """
@@ -572,44 +586,93 @@ class HealthM3Test {
         """
             .formatted(t2, t1, t2, day);
 
+    String hrBody =
+        """
+        {
+          "zone": "UTC",
+          "upserts": [
+            {
+              "id": "hr-erase",
+              "lastModified": "%s",
+              "dataOrigin": "com.samsung.android.wear",
+              "start": "%s",
+              "end": "%s",
+              "startOffsetSec": 0,
+              "endOffsetSec": 0,
+              "samples": [
+                { "t": "%s", "bpm": 70 },
+                { "t": "%s", "bpm": 72 }
+              ]
+            }
+          ]
+        }
+        """
+            .formatted(hrEnd, hrStart, hrEnd, hrStart, hrEnd);
+
+    String sleepBody =
+        """
+        {
+          "zone": "UTC",
+          "upserts": [
+            {
+              "id": "sleep-erase",
+              "lastModified": "%s",
+              "dataOrigin": "com.samsung.android.wear",
+              "start": "%s",
+              "end": "%s",
+              "startOffsetSec": 0,
+              "endOffsetSec": 0,
+              "stages": [
+                { "start": "%s", "end": "%s", "stage": 5 }
+              ]
+            }
+          ]
+        }
+        """
+            .formatted(
+                sleepEnd, sleepStart, sleepEnd, sleepStart, sleepStart.plus(2, ChronoUnit.HOURS));
+
     for (String token : List.of("token-a", "token-b")) {
-      mockMvc
-          .perform(
-              post("/api/health/sync/STEPS")
-                  .header("Authorization", "Bearer " + token)
-                  .contentType(MediaType.APPLICATION_JSON)
-                  .content(stepsBody))
-          .andExpect(status().isOk());
+      postSync(token, "STEPS", stepsBody);
+      postSync(token, "HEART_RATE", hrBody);
+      postSync(token, "SLEEP_SESSION", sleepBody);
+    }
+
+    // Both users must hold rows in every table before the erasure, so the assertions below prove
+    // deletion rather than absence.
+    for (String table : ERASURE_TABLES) {
+      assertThat(countRows(table, USER_A)).as("seeded A rows in " + table).isPositive();
+      assertThat(countRows(table, USER_B)).as("seeded B rows in " + table).isPositive();
     }
 
     mockMvc
         .perform(delete("/api/health/data").header("Authorization", "Bearer token-a"))
         .andExpect(status().isNoContent());
 
-    for (String table :
-        List.of(
-            "hc_record",
-            "hc_heart_rate_sample",
-            "health_daily_rollup",
-            "hc_device_daily_total",
-            "hc_sync_state")) {
-      Integer aRows =
-          jdbcClient
-              .sql("SELECT COUNT(*) FROM " + table + " WHERE user_id = :u")
-              .param("u", USER_A)
-              .query(Integer.class)
-              .single();
-      Integer bRows =
-          jdbcClient
-              .sql("SELECT COUNT(*) FROM " + table + " WHERE user_id = :u")
-              .param("u", USER_B)
-              .query(Integer.class)
-              .single();
-      assertThat(aRows).as("User A rows in " + table).isZero();
-      if (!table.equals("hc_heart_rate_sample")) {
-        assertThat(bRows).as("User B rows in " + table).isGreaterThan(0);
-      }
+    for (String table : ERASURE_TABLES) {
+      assertThat(countRows(table, USER_A)).as("User A rows in " + table).isZero();
+      assertThat(countRows(table, USER_B)).as("User B rows in " + table).isPositive();
     }
+  }
+
+  private void postSync(String token, String type, String body) throws Exception {
+    mockMvc
+        .perform(
+            post("/api/health/sync/" + type)
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+        .andExpect(status().isOk());
+  }
+
+  private int countRows(String table, UUID userId) {
+    // hc_sleep_stage has no user_id; it is scoped through its envelope.
+    String sql =
+        "hc_sleep_stage".equals(table)
+            ? "SELECT COUNT(*) FROM hc_sleep_stage s JOIN hc_record r ON r.id = s.record_pk"
+                + " WHERE r.user_id = :u"
+            : "SELECT COUNT(*) FROM " + table + " WHERE user_id = :u";
+    return jdbcClient.sql(sql).param("u", userId).query(Integer.class).single();
   }
 
   @Test
@@ -645,13 +708,7 @@ class HealthM3Test {
         """
             .formatted(end, start, end, samplesJson);
 
-    mockMvc
-        .perform(
-            post("/api/health/sync/HEART_RATE")
-                .header("Authorization", "Bearer token-a")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body))
-        .andExpect(status().isOk());
+    postSync("token-a", "HEART_RATE", body);
 
     // Populate enough rows for another user so the planner prefers the PK index over Seq Scan
     jdbcClient
@@ -667,24 +724,11 @@ class HealthM3Test {
 
     jdbcClient.sql("ANALYZE hc_heart_rate_sample").update();
 
+    // The production query itself, with its :bucket parameter bound, not a copy with a literal.
     List<String> planLines =
         jdbcClient
-            .sql(
-                """
-                EXPLAIN (FORMAT TEXT)
-                SELECT
-                  date_bin(CAST('PT5M' AS interval), sample_time, :startOfDay) AS bucket_time,
-                  MIN(bpm) AS min_bpm,
-                  ROUND(AVG(bpm)::numeric, 2) AS avg_bpm,
-                  MAX(bpm) AS max_bpm,
-                  COUNT(*) AS sample_count
-                FROM hc_heart_rate_sample
-                WHERE user_id = :userId
-                  AND sample_time >= :startOfDay
-                  AND sample_time < :startOfNextDay
-                GROUP BY bucket_time
-                ORDER BY bucket_time ASC
-                """)
+            .sql("EXPLAIN (FORMAT TEXT) " + HealthReadRepository.HEART_RATE_INTRADAY_SQL)
+            .param("bucket", "PT5M")
             .param("startOfDay", Timestamp.from(start))
             .param("startOfNextDay", Timestamp.from(start.plus(1, ChronoUnit.DAYS)))
             .param("userId", USER_A)
@@ -693,6 +737,7 @@ class HealthM3Test {
 
     String fullPlan = String.join("\n", planLines);
     assertThat(fullPlan).contains("hc_heart_rate_sample_pkey");
+    assertThat(fullPlan).doesNotContain("Seq Scan on hc_heart_rate_sample");
   }
 
   @Test
