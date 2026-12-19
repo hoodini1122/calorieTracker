@@ -66,7 +66,36 @@ export function namespaceKey(sub: string, suffix: string): string {
 
 /** A key that predates namespacing: no separator, and not the marker. */
 export function isLegacyKey(key: string): boolean {
-  return key !== NAMESPACE_MARKER && !key.includes(SEP)
+  // Every `meta:` key is device-wide bookkeeping (the migration marker, a pending local reset), never legacy state.
+  return !key.startsWith('meta:') && !key.includes(SEP)
+}
+
+/**
+ * A local reset that was asked for and has not finished: the user's id, written before the reset starts and removed when
+ * it completes. It lives in the health database so it survives a closed browser, and the next open finishes the cleanup.
+ */
+export const PENDING_RESET_KEY = 'meta:pendingReset'
+
+export async function setPendingLocalReset(sub: string): Promise<void> {
+  assertSub(sub)
+  await withStore<void>(STATE_STORE, 'readwrite', (store, done) => {
+    store.put(sub, PENDING_RESET_KEY)
+    done(undefined)
+  })
+}
+
+export async function getPendingLocalReset(): Promise<string | null> {
+  return withStore<string | null>(STATE_STORE, 'readonly', (store, done) => {
+    const request = store.get(PENDING_RESET_KEY)
+    request.onsuccess = () => done(typeof request.result === 'string' ? request.result : null)
+  })
+}
+
+export async function clearPendingLocalReset(): Promise<void> {
+  await withStore<void>(STATE_STORE, 'readwrite', (store, done) => {
+    store.delete(PENDING_RESET_KEY)
+    done(undefined)
+  })
 }
 
 export interface MigrationPlan {

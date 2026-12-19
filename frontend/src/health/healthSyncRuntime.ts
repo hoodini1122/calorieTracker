@@ -1,7 +1,14 @@
 import * as hc from '../platform/healthConnect'
 import { currentSub } from '../auth/tokenStorage'
 import { browserTimeZone, deleteHealthData, postHealthBatch } from '../api/client'
-import { IndexedDbPendingStore, migrateIndexedDbToNamespace, type PendingStore } from './pendingStore'
+import {
+  IndexedDbPendingStore,
+  clearPendingLocalReset,
+  getPendingLocalReset,
+  migrateIndexedDbToNamespace,
+  type PendingStore,
+} from './pendingStore'
+import { BUSY, CANCELLED, UNSUPPORTED, withTypeLock, type LockOptions } from '../platform/healthSyncLock'
 import {
   isPassRunning,
   syncHealthIfDue,
@@ -174,14 +181,19 @@ export async function eraseHealthData(): Promise<void> {
     cancelHealthSync()
     await waitForInFlightPass()
     await deleteHealthData()
-    const store = storeFor(sub)
-    await store.setErasedAt(Date.now())
-    for (const type of hc.HC_TYPES) {
-      await store.clear(type)
-      await store.clearLastSuccess(type)
-      await store.saveUploaded(type, {})
-      await store.saveDeferred(type, [])
-    }
+    // The local clears sit inside every type's lock, so no upload in another context can race them.
+    const outcome = await withEveryTypeLock(async () => {
+      const store = storeFor(sub)
+      await store.setErasedAt(Date.now())
+      for (const type of hc.HC_TYPES) {
+        await store.clear(type)
+        await store.clearLastSuccess(type)
+        await store.saveUploaded(type, {})
+        await store.saveDeferred(type, [])
+      }
+      return true
+    })
+    if (outcome !== true) throw new LocalResetIncomplete(outcome)
   } finally {
     erasing = false
   }
@@ -198,10 +210,61 @@ export async function resetLocalHealthState(sub: string): Promise<void> {
   try {
     cancelHealthSync()
     await waitForInFlightPass()
-    await storeFor(sub).clearNamespace()
-    await hc.clearChangeTokens(sub)
+    // Fenced across contexts: every type's lock is held while the state is cleared, so a pass in another tab or
+    // WebView that is between reading and uploading finishes first, and none can start until the clear is done.
+    const outcome = await withEveryTypeLock(async () => {
+      await storeFor(sub).clearNamespace()
+      await hc.clearChangeTokens(sub)
+      return true
+    }, { timeoutMs: RESET_LOCK_TIMEOUT_MS })
+    if (outcome !== true) throw new LocalResetIncomplete(outcome)
     await hc.revokeAllPermissions()
   } finally {
     erasing = false
+  }
+}
+
+/** Raised when a reset or erase could not take every type's lock in time. The local state is not fully cleared. */
+export class LocalResetIncomplete extends Error {
+  constructor(readonly reason: string) {
+    super(`local health reset did not complete: ${reason}`)
+    this.name = 'LocalResetIncomplete'
+  }
+}
+
+/**
+ * Per-type locks, held together, in the fixed order of hc.HC_TYPES. A pass takes one type's lock at a time, so taking
+ * them in a fixed order cannot deadlock with it. Returns the task's result, or the outcome of the first lock that could
+ * not be taken (busy, cancelled, or runtime_unsupported), in which case the task did not run.
+ */
+export async function withEveryTypeLock<T>(
+  task: () => Promise<T>,
+  opts: LockOptions = {},
+): Promise<T | typeof BUSY | typeof CANCELLED | typeof UNSUPPORTED> {
+  const types = [...hc.HC_TYPES]
+  const hold = (index: number): Promise<T | typeof BUSY | typeof CANCELLED | typeof UNSUPPORTED> =>
+    index === types.length
+      ? task()
+      : withTypeLock(types[index], () => hold(index + 1), opts)
+  return hold(0)
+}
+
+/** The reset waits for passes that hold a type's lock. Each type's wait is bounded; past it the reset reports busy. */
+export const RESET_LOCK_TIMEOUT_MS = 120_000
+
+/**
+ * Finishes a local reset that did not complete: the marker written before the reset is still there, so the reset is
+ * run again. Called when the app opens. It needs only the user's id, not a token, so it runs after sign-out and after
+ * the browser was closed. The marker is removed only when the reset completes.
+ */
+export async function resumePendingLocalReset(): Promise<'none' | 'done' | 'failed'> {
+  const sub = await getPendingLocalReset()
+  if (!sub) return 'none'
+  try {
+    await resetLocalHealthState(sub)
+    await clearPendingLocalReset()
+    return 'done'
+  } catch {
+    return 'failed'
   }
 }

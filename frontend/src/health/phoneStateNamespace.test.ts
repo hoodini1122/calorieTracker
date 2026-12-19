@@ -212,6 +212,16 @@ describe('the one-time migration of pre-namespace state', () => {
     expect(await rawIdbKeys()).toContain('HEART_RATE:pending')
   })
 
+  it('keeps device-wide meta keys, including a pending local reset, through the migration', async () => {
+    await rawIdbWrite({ 'HEART_RATE:pending': owed('legacy'), 'meta:pendingReset': 'user-a' })
+
+    await migrateIndexedDbToNamespace('user-m')
+
+    const keys = await rawIdbKeys()
+    expect(keys).toContain('meta:pendingReset')
+    expect(keys).not.toContain('HEART_RATE:pending')
+  })
+
   it('does not overwrite a floor the user already has', () => {
     const plan = planMigration(['erasedAt', 'user-m|erasedAt'], [999, 5000], 'user-m')
     expect(plan.erasedAtFor).toBeNull()

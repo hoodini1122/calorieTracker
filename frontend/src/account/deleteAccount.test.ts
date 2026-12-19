@@ -14,8 +14,14 @@ function deps(overrides: Partial<DeleteAccountDeps> = {}) {
     requestDeletion: vi.fn(async () => {
       calls.push('requestDeletion')
     }),
+    markLocalResetPending: vi.fn(async (sub: string) => {
+      calls.push(`mark:${sub}`)
+    }),
     resetLocalHealthState: vi.fn(async (sub: string) => {
       calls.push(`reset:${sub}`)
+    }),
+    clearLocalResetPending: vi.fn(async () => {
+      calls.push('clearMark')
     }),
     clearTokens: vi.fn(async () => {
       calls.push('clearTokens')
@@ -23,8 +29,8 @@ function deps(overrides: Partial<DeleteAccountDeps> = {}) {
     clearQueries: vi.fn(() => {
       calls.push('clearQueries')
     }),
-    navigateToDeleted: vi.fn(() => {
-      calls.push('navigate')
+    navigateToDeleted: vi.fn((outcome: { localResetComplete: boolean }) => {
+      calls.push(`navigate:${outcome.localResetComplete}`)
     }),
     ...overrides,
   }
@@ -42,13 +48,21 @@ describe('the typed confirmation', () => {
 })
 
 describe('the deletion flow', () => {
-  it('on 202: reads the id first, resets this user, clears tokens and the query cache, then leaves', async () => {
+  it('on 202: marks the reset owed, resets this user, clears the mark, clears tokens and the cache, then leaves', async () => {
     const { value, calls } = deps()
 
     const result = await deleteAccount(value)
 
-    expect(result).toEqual({ ok: true, localResetFailed: false })
-    expect(calls).toEqual(['requestDeletion', 'reset:user-a', 'clearTokens', 'clearQueries', 'navigate'])
+    expect(result).toEqual({ ok: true, localResetComplete: true })
+    expect(calls).toEqual([
+      'requestDeletion',
+      'mark:user-a',
+      'reset:user-a',
+      'clearMark',
+      'clearTokens',
+      'clearQueries',
+      'navigate:true',
+    ])
   })
 
   it('when the server refuses or cannot be reached: nothing local is touched and the user stays signed in', async () => {
@@ -62,6 +76,7 @@ describe('the deletion flow', () => {
 
     expect(result).toEqual({ ok: false, message: NOT_STARTED_MESSAGE })
     expect(calls).toEqual([])
+    expect(value.markLocalResetPending).not.toHaveBeenCalled()
     expect(value.resetLocalHealthState).not.toHaveBeenCalled()
     expect(value.clearTokens).not.toHaveBeenCalled()
     expect(value.navigateToDeleted).not.toHaveBeenCalled()
@@ -76,16 +91,38 @@ describe('the deletion flow', () => {
     expect(value.requestDeletion).not.toHaveBeenCalled()
   })
 
-  it('when the server accepted but the local reset throws: still signs out, and reports the local failure', async () => {
+  it('when the local reset does not complete: signs out, keeps the mark, and leaves saying so', async () => {
     const { value, calls } = deps({
       resetLocalHealthState: vi.fn(async () => {
+        throw new Error('a pass in another window did not finish')
+      }),
+    })
+
+    const result = await deleteAccount(value)
+
+    expect(result).toEqual({ ok: true, localResetComplete: false })
+    // The mark is not cleared, so the next app open finishes the reset.
+    expect(value.clearLocalResetPending).not.toHaveBeenCalled()
+    expect(calls).toEqual([
+      'requestDeletion',
+      'mark:user-a',
+      'clearTokens',
+      'clearQueries',
+      'navigate:false',
+    ])
+  })
+
+  it('when the mark cannot be written: the reset is not attempted, and the page says the reset did not complete', async () => {
+    const { value } = deps({
+      markLocalResetPending: vi.fn(async () => {
         throw new Error('storage unavailable')
       }),
     })
 
     const result = await deleteAccount(value)
 
-    expect(result).toEqual({ ok: true, localResetFailed: true })
-    expect(calls).toEqual(['requestDeletion', 'clearTokens', 'clearQueries', 'navigate'])
+    expect(result).toEqual({ ok: true, localResetComplete: false })
+    expect(value.resetLocalHealthState).not.toHaveBeenCalled()
+    expect(value.navigateToDeleted).toHaveBeenCalledWith({ localResetComplete: false })
   })
 })

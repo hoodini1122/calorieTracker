@@ -33,7 +33,8 @@ vi.mock('./syncHealth', async (importOriginal) => {
 
 import * as hc from '../platform/healthConnect'
 import { IndexedDbPendingStore, emptyPending } from './pendingStore'
-import { resetLocalHealthState } from './healthSyncRuntime'
+import { resetLocalHealthState, withEveryTypeLock } from './healthSyncRuntime'
+import { BUSY } from '../platform/healthSyncLock'
 import { HEALTH_DB_NAME, STATE_STORE } from './healthDb'
 
 async function clearStateDb(): Promise<void> {
@@ -89,5 +90,52 @@ describe('resetLocalHealthState', () => {
 
     expect(order).toEqual(['waitForInFlightPass', 'clearChangeTokens', 'revokeAllPermissions'])
     expect(order.indexOf('waitForInFlightPass')).toBeLessThan(order.indexOf('clearChangeTokens'))
+  })
+
+  /**
+   * Another tab or WebView holds one type's lock: it is between reading and uploading for that type. The reset must not
+   * clear while that holder runs, and must clear once the holder releases.
+   */
+  it('waits for a holder in another context, clears nothing while it holds, and clears after it releases', async () => {
+    const a = new IndexedDbPendingStore('user-a')
+    await a.save('HEART_RATE', { ...emptyPending(), cursor: 'before-the-reset' })
+
+    let release!: () => void
+    // Started, not awaited: the holder keeps the lock until release() is called.
+    void navigator.locks.request(
+      'nutritrack-health-sync:HEART_RATE',
+      { mode: 'exclusive' },
+      () => new Promise<void>((done) => (release = done)),
+    )
+    await new Promise((done) => setTimeout(done, 0))
+
+    const reset = resetLocalHealthState('user-a')
+    await new Promise((done) => setTimeout(done, 50))
+
+    expect((await a.load('HEART_RATE'))?.cursor).toBe('before-the-reset')
+    expect(hc.clearChangeTokens).not.toHaveBeenCalled()
+
+    release()
+    await reset
+
+    expect(await a.load('HEART_RATE')).toBeNull()
+    expect(hc.clearChangeTokens).toHaveBeenCalledWith('user-a')
+  })
+
+  it('reports busy and does not run the task when a type lock cannot be taken in time', async () => {
+    let release!: () => void
+    void navigator.locks.request(
+      'nutritrack-health-sync:STEPS',
+      { mode: 'exclusive' },
+      () => new Promise<void>((done) => (release = done)),
+    )
+    await new Promise((done) => setTimeout(done, 0))
+    const task = vi.fn(async () => true)
+
+    const outcome = await withEveryTypeLock(task, { timeoutMs: 30 })
+
+    expect(outcome).toBe(BUSY)
+    expect(task).not.toHaveBeenCalled()
+    release()
   })
 })
