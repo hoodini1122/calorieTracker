@@ -30,6 +30,9 @@ import org.springframework.test.web.servlet.MvcResult;
 /**
  * Sign-in and refresh against a stand-in user-profile that answers upsert and the state check. Every token-minting path
  * is exercised over HTTP: the callback (dev login is the callback's dev code) and refresh.
+ *
+ * STUB ONLY: the user-profile here is a hand-written stub, so these tests show the mapping, not the deployed behaviour.
+ * The deployed behaviour for the callback 409 is proven in the stack run; the refresh 409 is not reachable there.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -134,8 +137,13 @@ class AuthAccountDeletionTest {
     assertThat(result.getResponse().getHeader("Set-Cookie")).as("no refresh cookie").isNull();
   }
 
+  /**
+   * STUB ONLY. This is not integration proof. The stub stands in for user-profile, and in a real deployment the
+   * synchronous revoke at deletion removes the refresh token first, so a client sees 401 here, not this 409. The 409
+   * can only happen in the window before that revoke lands (see the report on M-D3). The stack run covers the real path.
+   */
   @Test
-  void refreshForAPendingAccountIsRefusedAndTheTokenIsKept() throws Exception {
+  void stubOnly_refreshForAPendingAccountIsRefusedWithTheCodeAndTheTokenIsKept() throws Exception {
     String refreshToken = signIn();
     STATE_BODY.set(PENDING_BODY);
 
@@ -174,8 +182,9 @@ class AuthAccountDeletionTest {
     assertThat(refresh(refreshToken).getResponse().getStatus()).isEqualTo(401);
   }
 
+  /** STUB ONLY: see stubOnly_refreshForAPendingAccountIsRefused... The real client sees 401 after the revoke. */
   @Test
-  void theAccessTokenOfAPendingAccountIsNotExtendedByRefresh() throws Exception {
+  void stubOnly_theAccessTokenOfAPendingAccountIsNotExtendedByRefresh() throws Exception {
     String refreshToken = signIn();
     STATE_BODY.set(PENDING_BODY);
 
