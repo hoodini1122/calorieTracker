@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { accessState, degradedCopy, formatMetric, healthConnectCta } from './healthView'
+import {
+  REVOKED_BY_DELETION_SENTENCE,
+  accessState,
+  degradedCopy,
+  formatMetric,
+  healthConnectCta,
+  setRevokedByDeletion,
+} from './healthView'
 import { HEALTH_CONNECT_PLAY_URL } from './healthConfig'
 
 describe('formatMetric: null is empty, 0 is zero, a number is the number', () => {
@@ -49,6 +56,24 @@ describe('call to action and copy', () => {
   it('install_required offers the install call to action', () => {
     expect(healthConnectCta({ kind: 'install_required' })?.label).toBe('Install Health Connect')
   })
+  it('a denied card explains the deletion only while a deletion-driven revoke is outstanding', () => {
+    setRevokedByDeletion(false)
+    expect(degradedCopy({ kind: 'denied' })).not.toContain(REVOKED_BY_DELETION_SENTENCE)
+
+    setRevokedByDeletion(true)
+    expect(degradedCopy({ kind: 'denied' })).toContain(REVOKED_BY_DELETION_SENTENCE)
+    expect(degradedCopy({ kind: 'denied' })).toContain('Allow this type in Health Connect')
+
+    setRevokedByDeletion(false)
+  })
+
+  it('the explanation names the deletion, the app-wide removal and the next sign-in, and has no digit', () => {
+    expect(REVOKED_BY_DELETION_SENTENCE).toMatch(/deleted on this device/)
+    expect(REVOKED_BY_DELETION_SENTENCE).toMatch(/for everyone on it/)
+    expect(REVOKED_BY_DELETION_SENTENCE).toMatch(/whoever signs in next grants it again/)
+    expect(REVOKED_BY_DELETION_SENTENCE).not.toMatch(/\d/)
+  })
+
   it('degraded copy never contains a digit, so no value can leak into it', () => {
     for (const kind of ['denied', 'install_required', 'update_required', 'unsupported', 'not_native', 'runtime_unsupported'] as const) {
       expect(degradedCopy({ kind })).not.toMatch(/\d/)

@@ -114,6 +114,27 @@ export async function getPendingLocalReset(): Promise<PendingReset | null> {
   })
 }
 
+/**
+ * True while a deletion on this device has revoked Health Connect access and no permission has been granted since. Device
+ * bookkeeping, so it survives a restart and drives the one-sentence explanation on the health screen.
+ */
+export const REVOKED_BY_DELETION_KEY = 'meta:revokedByDeletion'
+
+export async function setRevokedByDeletionFlag(value: boolean): Promise<void> {
+  await withStore<void>(STATE_STORE, 'readwrite', (store, done) => {
+    if (value) store.put(true, REVOKED_BY_DELETION_KEY)
+    else store.delete(REVOKED_BY_DELETION_KEY)
+    done(undefined)
+  })
+}
+
+export async function getRevokedByDeletionFlag(): Promise<boolean> {
+  return withStore<boolean>(STATE_STORE, 'readonly', (store, done) => {
+    const request = store.get(REVOKED_BY_DELETION_KEY)
+    request.onsuccess = () => done(request.result === true)
+  })
+}
+
 export async function clearPendingLocalReset(): Promise<void> {
   await withStore<void>(STATE_STORE, 'readwrite', (store, done) => {
     store.delete(PENDING_RESET_KEY)
