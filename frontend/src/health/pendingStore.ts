@@ -46,6 +46,9 @@ export function emptyPending(): PendingState {
 /**
  * Every durable health key belongs to one user: `${sub}|${suffix}`. The separator is not a character a type name
  * or a Google id contains, so a namespace is a clean prefix. A namespace is never read by another user's key.
+ *
+ * This is application-level separation of data on one device. It is not a security boundary against script that already
+ * runs in the app, or against a rooted device, which can read the whole origin's storage.
  */
 const SEP = '|'
 /** Set once the legacy (unnamespaced) keys have been migrated. Its own key, so it is not in any user's namespace. */

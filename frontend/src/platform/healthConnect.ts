@@ -111,6 +111,7 @@ interface HealthConnectNative {
   }): Promise<{ totals: HcDailyTotal[] }>
   commit(options: { type: HcType; token: string; sub: string }): Promise<void>
   clearChangeTokens(options: { sub: string }): Promise<void>
+  revokeAllPermissions(): Promise<void>
   openHealthConnectSettings(): Promise<void>
   openPlayStoreForProvider(): Promise<void>
 }
@@ -205,6 +206,15 @@ export async function commit(type: HcType, token: string, sub: string): Promise<
 export async function clearChangeTokens(sub: string): Promise<void> {
   if (!isNativePlatform()) return
   await native.clearChangeTokens({ sub })
+}
+
+/**
+ * Revokes every Health Connect permission this app holds. Health Connect applies it fully only after the app restarts,
+ * so the screen that calls this must say so. Nothing in Health Connect's own data is changed.
+ */
+export async function revokeAllPermissions(): Promise<void> {
+  if (!isNativePlatform()) return
+  await native.revokeAllPermissions()
 }
 
 export async function openHealthConnectSettings(): Promise<void> {

@@ -16,9 +16,17 @@ import {
  * erase, and the per-user boundary. Nothing here logs; health values, ids and tokens never leave this module except to
  * the API and the facade.
  *
- * Per-user boundary: every pass is bound to the user whose token it started with. Its store is that user's namespace,
- * and every upload and native token call checks that the signed-in user is still that user. A pass that finds another
- * account signed in stops before it posts, so one user's owed batches are never sent under another user's token.
+ * Per-user boundary, precisely. A pass is bound to the user whose token it started with. Its store is that user's
+ * namespace. The calls that carry user state are guarded at call time: the change-token read (readChanges), the
+ * change-token commit (commit), and the upload (postBatch). Each refuses with AccountChanged once the signed-in user is
+ * no longer the pass's user, so no batch is sent under another user's token.
+ *
+ * readRange and readDailyTotals are not guarded and take no user id, on purpose. They are device-wide Health Connect
+ * reads: they never touch the per-user token files, and what they return only leaves the device through postBatch,
+ * which is guarded. A guard on them would protect nothing.
+ *
+ * This is application-level separation. It is not a security boundary against script that already runs in the app, or
+ * against a rooted device.
  */
 
 export type HealthSyncProgress =
@@ -180,8 +188,10 @@ export async function eraseHealthData(): Promise<void> {
 }
 
 /**
- * Clears one user's local health state: their namespace and their native change tokens. It stops a running pass first.
- * Other users' state is not touched. This is the local half of account deletion; the caller revokes permissions.
+ * The local half of account deletion, and the only reset path. It stops a running pass and waits for it to settle,
+ * then clears this user's namespace and native change tokens, then revokes the app's Health Connect permissions. Other
+ * users' state is not touched. Health Connect may keep showing the permissions until the app restarts, so the screen
+ * that calls this must say so.
  */
 export async function resetLocalHealthState(sub: string): Promise<void> {
   erasing = true
@@ -190,6 +200,7 @@ export async function resetLocalHealthState(sub: string): Promise<void> {
     await waitForInFlightPass()
     await storeFor(sub).clearNamespace()
     await hc.clearChangeTokens(sub)
+    await hc.revokeAllPermissions()
   } finally {
     erasing = false
   }
