@@ -15,6 +15,7 @@ import HealthPage from './pages/HealthPage'
 import SleepDetailPage from './pages/health/SleepDetailPage'
 import VitalsDetailPage from './pages/health/VitalsDetailPage'
 import PrivacyPage from './pages/PrivacyPage'
+import AccountDeletedPage from './pages/AccountDeletedPage'
 import TrendsPage from './pages/health/TrendsPage'
 import AuthCallbackPage from './pages/AuthCallbackPage'
 import LookupPage from './pages/LookupPage'
@@ -313,6 +314,7 @@ export default function App() {
           }
         />
         <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/account-deleted" element={<AccountDeletedPage />} />
         <Route
           path="/health/trends"
           element={

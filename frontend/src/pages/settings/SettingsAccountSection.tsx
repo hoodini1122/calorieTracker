@@ -1,12 +1,17 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchMe } from '../../api/client'
+import AccountDeletionDialog from '../../account/AccountDeletionDialog'
+import { productionDeleteDeps } from '../../account/productionDeleteDeps'
 import { clearTokens } from '../../auth/tokenStorage'
 import { stopHealthSyncForSignOut } from '../../health/healthSyncRuntime'
 import { SettingsSectionShell } from './SettingsSectionShell'
 
 export default function SettingsAccountSection() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [deleting, setDeleting] = useState(false)
   const meQuery = useQuery({
     queryKey: ['me'],
     queryFn: fetchMe,
@@ -40,6 +45,19 @@ export default function SettingsAccountSection() {
             Sign out
           </button>
         </div>
+      </section>
+
+      <section className="dashboard-card">
+        {!deleting ? (
+          <button className="btn btn-danger" type="button" onClick={() => setDeleting(true)}>
+            Delete account
+          </button>
+        ) : (
+          <AccountDeletionDialog
+            deps={productionDeleteDeps((to) => navigate(to, { replace: true }), queryClient)}
+            onClose={() => setDeleting(false)}
+          />
+        )}
       </section>
     </SettingsSectionShell>
   )
