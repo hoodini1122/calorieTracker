@@ -43,8 +43,14 @@ class ChangeTokenStore(private val store: KeyValueStore) {
 
 /**
  * One [ChangeTokenStore] per signed-in user. The user's id names the store, so a cursor committed for one user is
- * never read for another. The id must be a plain identifier (the JWT `sub`); anything else is refused, and the refusal
- * never echoes the id.
+ * never read for another. The id must be a plain identifier (the JWT `sub`); anything else is refused before any file
+ * is opened, and the refusal never echoes the id.
+ *
+ * This is app-level isolation: separate preference files inside the app's private storage. It is not a security
+ * boundary against code that already runs in the app, or against a rooted device.
+ *
+ * Which plugin calls carry a user id: readChanges, commit and clearChangeTokens. readRange and readDailyTotals do not.
+ * They read device-wide Health Connect data and never touch these files.
  */
 class ChangeTokenRegistry(private val openStore: (fileName: String) -> KeyValueStore) {
 
