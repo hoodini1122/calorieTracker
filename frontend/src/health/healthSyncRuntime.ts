@@ -131,6 +131,11 @@ export function productionSyncDeps(sub: string, signal?: AbortSignal, onStatus?:
  */
 export function requestHealthSync(opts: { force?: boolean } = {}): Promise<PassResult> | null {
   if (erasing) return null
+  // No pass while a pending reset is still running (or not yet started): see startPendingLocalResetRecovery.
+  if (!recoveryFinished) {
+    void startPendingLocalResetRecovery()
+    return null
+  }
   const sub = currentSub()
   if (!sub) return null
   void ensureMigrated(sub)
@@ -210,15 +215,16 @@ export async function resetLocalHealthState(sub: string): Promise<void> {
   try {
     cancelHealthSync()
     await waitForInFlightPass()
-    // Fenced across contexts: every type's lock is held while the state is cleared, so a pass in another tab or
-    // WebView that is between reading and uploading finishes first, and none can start until the clear is done.
+    // Fenced across contexts, through the revoke. Every type's lock is held from the clear to the end of the revoke, so
+    // a pass in another tab or WebView that is waiting for a type cannot acquire it, read, backfill or upload until the
+    // device is settled. The revoke is inside the fence because it is part of the reset, not a step after it.
     const outcome = await withEveryTypeLock(async () => {
       await storeFor(sub).clearNamespace()
       await hc.clearChangeTokens(sub)
+      await hc.revokeAllPermissions()
       return true
     }, { timeoutMs: RESET_LOCK_TIMEOUT_MS })
     if (outcome !== true) throw new LocalResetIncomplete(outcome)
-    await hc.revokeAllPermissions()
   } finally {
     erasing = false
   }
@@ -257,14 +263,49 @@ export const RESET_LOCK_TIMEOUT_MS = 120_000
  * run again. Called when the app opens. It needs only the user's id, not a token, so it runs after sign-out and after
  * the browser was closed. The marker is removed only when the reset completes.
  */
-export async function resumePendingLocalReset(): Promise<'none' | 'done' | 'failed'> {
-  const sub = await getPendingLocalReset()
-  if (!sub) return 'none'
+export type PendingResetRecovery = 'none' | 'intent' | 'done' | 'failed'
+
+/**
+ * Settles a pending reset from the durable marker. Only an `accepted` marker (the server said 202) runs the reset and
+ * the Health Connect revoke. An `intent` marker (the request may or may not have arrived) runs nothing: it is settled
+ * by a successful sign-in as the same user, which proves the account is still active and the deletion was not accepted.
+ * Until then it is kept, and nothing on this device is cleared or revoked on its strength.
+ */
+export async function resumePendingLocalReset(): Promise<PendingResetRecovery> {
+  const pending = await getPendingLocalReset()
+  if (!pending) return 'none'
+  if (pending.state === 'intent') {
+    if (currentSub() === pending.sub) {
+      await clearPendingLocalReset()
+      return 'none'
+    }
+    return 'intent'
+  }
   try {
-    await resetLocalHealthState(sub)
+    await resetLocalHealthState(pending.sub)
     await clearPendingLocalReset()
     return 'done'
   } catch {
     return 'failed'
   }
+}
+
+let recovery: Promise<PendingResetRecovery> | null = null
+let recoveryFinished = false
+
+/**
+ * Starts the recovery once, and returns its promise. Passes do not start until it has finished, so a new account's sync
+ * cannot run in the middle of a previous account's reset. The first request after the app opens is therefore skipped;
+ * the next foreground or forced sync runs.
+ */
+export function startPendingLocalResetRecovery(): Promise<PendingResetRecovery> {
+  if (!recovery) {
+    recovery = resumePendingLocalReset()
+      .catch((): PendingResetRecovery => 'failed')
+      .then((result) => {
+        recoveryFinished = true
+        return result
+      })
+  }
+  return recovery
 }

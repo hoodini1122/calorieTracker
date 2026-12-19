@@ -1,18 +1,20 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import AccountDeletionDialog, { DELETE_DIALOG_COPY } from './AccountDeletionDialog'
-import { NOT_STARTED_MESSAGE, type DeleteAccountDeps } from './deleteAccount'
+import { UNKNOWN_OUTCOME_MESSAGE, type DeleteAccountDeps } from './deleteAccount'
 
 function deps(requestDeletion = vi.fn(async () => {})): DeleteAccountDeps {
   return {
     currentSub: () => 'user-a',
     requestDeletion,
-    markLocalResetPending: vi.fn(async () => {}),
+    markIntent: vi.fn(async () => {}),
+    markAccepted: vi.fn(async () => {}),
+    clearPending: vi.fn(async () => {}),
     resetLocalHealthState: vi.fn(async () => {}),
-    clearLocalResetPending: vi.fn(async () => {}),
     clearTokens: vi.fn(async () => {}),
     clearQueries: vi.fn(),
     navigateToDeleted: vi.fn(),
+    isRefusal: () => false,
   }
 }
 
@@ -59,6 +61,8 @@ describe('AccountDeletionDialog', () => {
 
     fireEvent.submit(screen.getByLabelText(/type delete to confirm/i).closest('form')!)
     fireEvent.submit(screen.getByLabelText(/type delete to confirm/i).closest('form')!)
+    // The flow writes its intent first, so the request is sent a little later.
+    await waitFor(() => expect(requestDeletion).toHaveBeenCalledTimes(1))
     resolve()
 
     await waitFor(() => expect(requestDeletion).toHaveBeenCalledTimes(1))
@@ -73,7 +77,8 @@ describe('AccountDeletionDialog', () => {
 
     fireEvent.submit(screen.getByLabelText(/type delete to confirm/i).closest('form')!)
 
-    expect(await screen.findByText(NOT_STARTED_MESSAGE)).toBeInTheDocument()
+    // A network failure is an unknown outcome: the dialog says so, and does not claim nothing started.
+    expect(await screen.findByText(UNKNOWN_OUTCOME_MESSAGE)).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })
