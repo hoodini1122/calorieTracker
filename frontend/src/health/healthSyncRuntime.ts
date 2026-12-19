@@ -1,10 +1,13 @@
 import * as hc from '../platform/healthConnect'
 import { currentSub } from '../auth/tokenStorage'
 import { browserTimeZone, deleteHealthData, postHealthBatch } from '../api/client'
+import { setRevokedByDeletion } from './healthView'
 import {
   IndexedDbPendingStore,
   clearPendingLocalReset,
   getPendingLocalReset,
+  getRevokedByDeletionFlag,
+  setRevokedByDeletionFlag,
   migrateIndexedDbToNamespace,
   type PendingStore,
 } from './pendingStore'
@@ -156,7 +159,13 @@ export function requestHealthSync(opts: { force?: boolean } = {}): Promise<PassR
 
 /** Asks the device for every type. Resolves the per-type grants, so a denied type stays DENIED. */
 export async function connectHealthPermissions(): Promise<hc.HcPermissions> {
-  return hc.requestPermissions([...hc.HC_TYPES])
+  const permissions = await hc.requestPermissions([...hc.HC_TYPES])
+  // Any grant ends the deletion-driven state: the explanation is no longer true for this device.
+  if (Object.values(permissions).includes('GRANTED')) {
+    setRevokedByDeletion(false)
+    await setRevokedByDeletionFlag(false).catch(() => undefined)
+  }
+  return permissions
 }
 
 /** True while an erase or a reset runs: no new pass starts, and that operation owns the owed state. */
@@ -225,6 +234,9 @@ export async function resetLocalHealthState(sub: string): Promise<void> {
       return true
     }, { timeoutMs: RESET_LOCK_TIMEOUT_MS })
     if (outcome !== true) throw new LocalResetIncomplete(outcome)
+    // The revoke happened: the screens now owe the user the explanation until someone grants access again.
+    setRevokedByDeletion(true)
+    await setRevokedByDeletionFlag(true)
   } finally {
     erasing = false
   }
@@ -272,6 +284,8 @@ export type PendingResetRecovery = 'none' | 'intent' | 'done' | 'failed'
  * Until then it is kept, and nothing on this device is cleared or revoked on its strength.
  */
 export async function resumePendingLocalReset(): Promise<PendingResetRecovery> {
+  // Load the explanation's state first, so a restart shows it for a revoke that already happened.
+  setRevokedByDeletion(await getRevokedByDeletionFlag().catch(() => false))
   const pending = await getPendingLocalReset()
   if (!pending) return 'none'
   if (pending.state === 'intent') {

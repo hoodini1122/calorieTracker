@@ -12,6 +12,7 @@ vi.mock('../platform/healthConnect', async (importOriginal) => {
     ...actual,
     clearChangeTokens: vi.fn(async () => {}),
     revokeAllPermissions: vi.fn(async () => {}),
+    requestPermissions: vi.fn(async () => ({})),
   }
 })
 
@@ -39,9 +40,11 @@ import {
   clearPendingLocalReset,
   emptyPending,
   getPendingLocalReset,
+  getRevokedByDeletionFlag,
   setPendingLocalReset,
 } from './pendingStore'
-import { resumePendingLocalReset } from './healthSyncRuntime'
+import { connectHealthPermissions, resumePendingLocalReset } from './healthSyncRuntime'
+import { REVOKED_BY_DELETION_SENTENCE, degradedCopy, setRevokedByDeletion } from './healthView'
 import { HEALTH_DB_NAME, STATE_STORE } from './healthDb'
 
 /** A token whose sub is the given user, as auth issues it (the user's id). */
@@ -89,6 +92,21 @@ describe('resumePendingLocalReset', () => {
     expect(hc.clearChangeTokens).toHaveBeenCalledWith('user-a')
     expect(hc.revokeAllPermissions).toHaveBeenCalledTimes(1)
     expect(await getPendingLocalReset()).toBeNull()
+  })
+
+  it('after a deletion revoke, a restart still explains it on the denied cards, until a grant', async () => {
+    await setPendingLocalReset('user-a', 'accepted')
+    await resumePendingLocalReset()
+    // A restart: the in-memory explanation is gone, and the stored flag brings it back.
+    setRevokedByDeletion(false)
+    expect(await resumePendingLocalReset()).toBe('none')
+    expect(degradedCopy({ kind: 'denied' })).toContain(REVOKED_BY_DELETION_SENTENCE)
+
+    vi.mocked(hc.requestPermissions).mockResolvedValueOnce({ HEART_RATE: 'GRANTED' } as hc.HcPermissions)
+    await connectHealthPermissions()
+    expect(degradedCopy({ kind: 'denied' })).not.toContain(REVOKED_BY_DELETION_SENTENCE)
+    expect(await getRevokedByDeletionFlag()).toBe(false)
+    setRevokedByDeletion(false)
   })
 
   it('an intent marker runs nothing: nothing is cleared and nothing is revoked', async () => {
