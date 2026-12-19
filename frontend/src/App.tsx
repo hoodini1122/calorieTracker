@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { isLoggedIn } from './auth/tokenStorage'
 import { startPendingLocalResetRecovery } from './health/healthSyncRuntime'
+import PendingResetNotice from './health/PendingResetNotice'
 import { fetchMe, fetchWeightHistory } from './api/client'
 import { needsOnboarding } from './onboarding/needsOnboarding'
 import LoginPage from './pages/LoginPage'
@@ -127,6 +128,8 @@ export default function App() {
   return (
     <div className="app-shell">
       <AppNavigation loggedIn={loggedIn} canModerate={canModerate} />
+      {/* Shown on every page when a deletion cleanup failed: health sync is paused, and the user must be able to see why. */}
+      <PendingResetNotice />
       <Routes>
         {showPreview && (
           <>
