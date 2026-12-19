@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { isLoggedIn } from './auth/tokenStorage'
-import { resumePendingLocalReset } from './health/healthSyncRuntime'
+import { startPendingLocalResetRecovery } from './health/healthSyncRuntime'
 import { fetchMe, fetchWeightHistory } from './api/client'
 import { needsOnboarding } from './onboarding/needsOnboarding'
 import LoginPage from './pages/LoginPage'
@@ -113,9 +113,9 @@ function RequireNeedsOnboarding({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   const loggedIn = isLoggedIn()
-  // A local reset owed by an earlier, interrupted account deletion finishes here, before anything else runs.
+  // A local reset owed by an earlier, interrupted account deletion starts here. Health sync waits for it to finish.
   useEffect(() => {
-    void resumePendingLocalReset()
+    void startPendingLocalResetRecovery()
   }, [])
   const me = useQuery({
     queryKey: ['me'],

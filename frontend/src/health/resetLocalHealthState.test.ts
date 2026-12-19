@@ -34,7 +34,7 @@ vi.mock('./syncHealth', async (importOriginal) => {
 import * as hc from '../platform/healthConnect'
 import { IndexedDbPendingStore, emptyPending } from './pendingStore'
 import { resetLocalHealthState, withEveryTypeLock } from './healthSyncRuntime'
-import { BUSY } from '../platform/healthSyncLock'
+import { BUSY, withTypeLock } from '../platform/healthSyncLock'
 import { HEALTH_DB_NAME, STATE_STORE } from './healthDb'
 
 async function clearStateDb(): Promise<void> {
@@ -137,5 +137,36 @@ describe('resetLocalHealthState', () => {
     expect(outcome).toBe(BUSY)
     expect(task).not.toHaveBeenCalled()
     release()
+  })
+
+  /**
+   * The boundary the review named: the clear is done, the revoke is still running, and a pass that was waiting for a
+   * type's lock is first in line. It must not upload. It runs only after the revoke has finished.
+   */
+  it('a pass queued at the boundary cannot upload until the Health Connect revoke has finished', async () => {
+    let finishRevoke!: () => void
+    vi.mocked(hc.revokeAllPermissions).mockImplementationOnce(
+      () => new Promise<void>((done) => (finishRevoke = done)),
+    )
+    const events: string[] = []
+
+    const reset = resetLocalHealthState('user-a')
+    await new Promise((done) => setTimeout(done, 50))
+    // The reset is now in the revoke, holding every type's lock.
+    const queuedPass = withTypeLock(
+      'HEART_RATE',
+      async () => {
+        events.push('upload')
+        return 'uploaded'
+      },
+      { timeoutMs: 5_000 },
+    )
+    await new Promise((done) => setTimeout(done, 50))
+
+    expect(events).toEqual([])
+    finishRevoke()
+    await reset
+    expect(await queuedPass).toBe('uploaded')
+    expect(events).toEqual(['upload'])
   })
 })

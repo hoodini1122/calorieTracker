@@ -338,9 +338,19 @@ export async function requestAccountDeletion(): Promise<void> {
   })
   if (response.status !== 202) {
     const text = await response.text()
+    // A 4xx is a definitive refusal: the server did not accept the request. Anything else (5xx, network) is unknown.
+    if (response.status >= 400 && response.status < 500) throw new AccountDeletionRefused(response.status)
     throw new Error(formatHttpError(response.status, text))
   }
   await response.text()
+}
+
+/** The server refused the deletion with a 4xx. Nothing was deleted, and the device may clear its intent marker. */
+export class AccountDeletionRefused extends Error {
+  constructor(readonly status: number) {
+    super(`deletion refused (${status})`)
+    this.name = 'AccountDeletionRefused'
+  }
 }
 
 export async function fetchMe(): Promise<UserProfile> {

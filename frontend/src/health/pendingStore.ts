@@ -76,18 +76,41 @@ export function isLegacyKey(key: string): boolean {
  */
 export const PENDING_RESET_KEY = 'meta:pendingReset'
 
-export async function setPendingLocalReset(sub: string): Promise<void> {
+/**
+ * `intent`: written before the DELETE request is sent. The server may or may not have accepted it. Nothing is cleared
+ * or revoked on this state alone.
+ * `accepted`: written when the server answered 202. The local reset is owed, and an open of the app finishes it.
+ */
+export type PendingResetState = 'intent' | 'accepted'
+export interface PendingReset {
+  sub: string
+  state: PendingResetState
+}
+
+export async function setPendingLocalReset(sub: string, state: PendingResetState): Promise<void> {
   assertSub(sub)
+  const record: PendingReset = { sub, state }
   await withStore<void>(STATE_STORE, 'readwrite', (store, done) => {
-    store.put(sub, PENDING_RESET_KEY)
+    store.put(record, PENDING_RESET_KEY)
     done(undefined)
   })
 }
 
-export async function getPendingLocalReset(): Promise<string | null> {
-  return withStore<string | null>(STATE_STORE, 'readonly', (store, done) => {
+export async function getPendingLocalReset(): Promise<PendingReset | null> {
+  return withStore<PendingReset | null>(STATE_STORE, 'readonly', (store, done) => {
     const request = store.get(PENDING_RESET_KEY)
-    request.onsuccess = () => done(typeof request.result === 'string' ? request.result : null)
+    request.onsuccess = () => {
+      const value = request.result as unknown
+      // A marker written before this format was a bare user id, and it was only written after a 202.
+      if (typeof value === 'string' && SUB_PATTERN.test(value)) return done({ sub: value, state: 'accepted' })
+      if (value && typeof value === 'object') {
+        const { sub, state } = value as Partial<PendingReset>
+        if (typeof sub === 'string' && SUB_PATTERN.test(sub) && (state === 'intent' || state === 'accepted')) {
+          return done({ sub, state })
+        }
+      }
+      done(null)
+    }
   })
 }
 
