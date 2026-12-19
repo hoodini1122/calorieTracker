@@ -133,7 +133,7 @@ describe('the crash window, with the intent written before the request', () => {
     expect((await getPendingLocalReset())?.state).toBe('intent')
   })
 
-  it('an intent is settled once the same user signs in again, which proves the account is active', async () => {
+  it('an intent is not settled by the same user signing in again: the device keeps it, and clears nothing', async () => {
     await new IndexedDbPendingStore('user-a').save('HEART_RATE', { ...emptyPending(), cursor: 'kept' })
     await deleteAccount(
       realDeps({
@@ -144,8 +144,8 @@ describe('the crash window, with the intent written before the request', () => {
     )
     memory.set('nutritrack.accessToken', `h.${btoa(JSON.stringify({ sub: 'user-a' }))}.s`)
 
-    expect(await resumePendingLocalReset()).toBe('none')
-    expect(await getPendingLocalReset()).toBeNull()
+    expect(await resumePendingLocalReset()).toBe('intent')
+    expect((await getPendingLocalReset())?.state).toBe('intent')
     expect((await new IndexedDbPendingStore('user-a').load('HEART_RATE'))?.cursor).toBe('kept')
   })
 })

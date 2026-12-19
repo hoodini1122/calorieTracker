@@ -121,14 +121,14 @@ describe('resumePendingLocalReset', () => {
     expect((await getPendingLocalReset())?.state).toBe('intent')
   })
 
-  it('an intent marker is settled by a successful sign-in as the same user, which proves the account is active', async () => {
+  it('an intent marker survives a sign-in as the same user: a sign-in does not prove the deletion was not accepted', async () => {
     await new IndexedDbPendingStore('user-a').save('HEART_RATE', { ...emptyPending(), cursor: 'kept' })
     await setPendingLocalReset('user-a', 'intent')
     signInAs('user-a')
 
-    expect(await resumePendingLocalReset()).toBe('none')
+    expect(await resumePendingLocalReset()).toBe('intent')
 
-    expect(await getPendingLocalReset()).toBeNull()
+    expect((await getPendingLocalReset())?.state).toBe('intent')
     expect((await new IndexedDbPendingStore('user-a').load('HEART_RATE'))?.cursor).toBe('kept')
     expect(hc.revokeAllPermissions).not.toHaveBeenCalled()
   })

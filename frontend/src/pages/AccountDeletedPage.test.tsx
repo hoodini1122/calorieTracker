@@ -55,7 +55,8 @@ describe('AccountDeletedPage', () => {
       screen.getByRole('heading', { name: /deleted, but this device was not fully cleared/i }),
     ).toBeInTheDocument()
     expect(screen.getByText(/may still contain some/)).toBeInTheDocument()
-    expect(screen.getByText(/try the clearing again the next time it opens/)).toBeInTheDocument()
+    expect(screen.getByText(/try to finish the clearing the next time it opens/)).toBeInTheDocument()
+    expect(screen.getByText(/clearing this app's data removes it/)).toBeInTheDocument()
     expect(screen.getByText(/uninstall and reinstall NutriTrack/)).toBeInTheDocument()
     expect(screen.queryByText(/\[30\] days/)).toBeNull()
     expect(screen.getByRole('button', { name: /open health connect settings/i })).toBeInTheDocument()

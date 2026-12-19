@@ -134,11 +134,9 @@ export function productionSyncDeps(sub: string, signal?: AbortSignal, onStatus?:
  */
 export function requestHealthSync(opts: { force?: boolean } = {}): Promise<PassResult> | null {
   if (erasing) return null
-  // No pass while a pending reset is still running (or not yet started): see startPendingLocalResetRecovery.
-  if (!recoveryFinished) {
-    void startPendingLocalResetRecovery()
-    return null
-  }
+  // No pass unless the pending reset has finished. An idle gate starts it; a running or failed one stays closed.
+  if (recoveryStatus === 'idle') void startPendingLocalResetRecovery()
+  if (recoveryStatus !== 'finished') return null
   const sub = currentSub()
   if (!sub) return null
   void ensureMigrated(sub)
@@ -288,13 +286,9 @@ export async function resumePendingLocalReset(): Promise<PendingResetRecovery> {
   setRevokedByDeletion(await getRevokedByDeletionFlag().catch(() => false))
   const pending = await getPendingLocalReset()
   if (!pending) return 'none'
-  if (pending.state === 'intent') {
-    if (currentSub() === pending.sub) {
-      await clearPendingLocalReset()
-      return 'none'
-    }
-    return 'intent'
-  }
+  // An intent is kept whoever is signed in. Nothing here decides that the deletion did not happen: that needs the server,
+  // and the device cannot ask it. Only a definitive refusal (the deletion flow) or a completed reset removes the marker.
+  if (pending.state === 'intent') return 'intent'
   try {
     await resetLocalHealthState(pending.sub)
     await clearPendingLocalReset()
@@ -304,22 +298,57 @@ export async function resumePendingLocalReset(): Promise<PendingResetRecovery> {
   }
 }
 
+/**
+ * idle: not started. running: in progress. finished: settled (none, intent or done). failed: an accepted reset did not
+ * complete. Sync is open only when finished, so a failed reset keeps the gate closed until it is retried and succeeds.
+ */
+export type PendingResetStatus = 'idle' | 'running' | 'finished' | 'failed'
+
+let recoveryStatus: PendingResetStatus = 'idle'
 let recovery: Promise<PendingResetRecovery> | null = null
-let recoveryFinished = false
+const statusListeners = new Set<(status: PendingResetStatus) => void>()
+
+function setRecoveryStatus(next: PendingResetStatus) {
+  recoveryStatus = next
+  for (const listener of statusListeners) listener(next)
+}
+
+export function pendingResetStatus(): PendingResetStatus {
+  return recoveryStatus
+}
+
+/** Subscribes to the recovery state, so the UI can show a failure and offer a retry. Called at once with the state. */
+export function subscribePendingResetStatus(listener: (status: PendingResetStatus) => void): () => void {
+  statusListeners.add(listener)
+  listener(recoveryStatus)
+  return () => {
+    statusListeners.delete(listener)
+  }
+}
 
 /**
- * Starts the recovery once, and returns its promise. Passes do not start until it has finished, so a new account's sync
- * cannot run in the middle of a previous account's reset. The first request after the app opens is therefore skipped;
- * the next foreground or forced sync runs.
+ * Runs the recovery. Passes do not start until it has finished, so a new account's sync cannot run in the middle of a
+ * previous account's reset. A failure leaves the gate closed and is surfaced; it is not retried by sync. Only an
+ * explicit retry (retryPendingLocalReset) runs it again.
  */
 export function startPendingLocalResetRecovery(): Promise<PendingResetRecovery> {
-  if (!recovery) {
-    recovery = resumePendingLocalReset()
-      .catch((): PendingResetRecovery => 'failed')
-      .then((result) => {
-        recoveryFinished = true
-        return result
-      })
-  }
+  if (recoveryStatus === 'running' || recoveryStatus === 'finished') return recovery ?? Promise.resolve('none')
+  setRecoveryStatus('running')
+  recovery = resumePendingLocalReset().then(
+    (result) => {
+      setRecoveryStatus(result === 'failed' ? 'failed' : 'finished')
+      return result
+    },
+    () => {
+      setRecoveryStatus('failed')
+      return 'failed' as const
+    },
+  )
   return recovery
+}
+
+/** The explicit retry for a failed recovery: the user asks for it, and only then does the reset run again. */
+export function retryPendingLocalReset(): Promise<PendingResetRecovery> {
+  // From 'failed' the start function runs the reset again; from 'running' or 'finished' it returns the current run.
+  return startPendingLocalResetRecovery()
 }
