@@ -9,8 +9,8 @@ This policy explains what NutriTrack does with the health and fitness data you a
 - NutriTrack reads health data from Health Connect only for the types you allow, and only while you have the app open.
 - That data is sent to NutriTrack's own servers so the app can show it on your dashboard. We do not sell it, show you ads based on it, or share it with anyone else.
 - NutriTrack never writes anything into Health Connect.
-- Raw heart-rate readings are deleted after 90 days. Daily summaries are kept until you erase them.
-- You can erase your health data on our servers at any time from **Settings → Health → Erase my health data**.
+- Raw heart-rate readings are deleted after 90 days. Daily summaries are kept until you erase your health data or delete your account.
+- You can erase your health data on our servers at any time from **Settings → Health → Erase my health data**, or delete your whole account from **Settings → Account → Delete account**.
 
 ## What we read from Health Connect
 
@@ -79,9 +79,9 @@ We do **not**:
 | Data | How long |
 | --- | --- |
 | Raw heart-rate readings (each individual reading and the record it belongs to) | **90 days** from the time of the reading, then deleted automatically. A cleanup job runs once a day. |
-| Daily summaries (for each day and metric: the total, minimum, maximum and number of readings) | Until you erase your health data. Older days keep their summary after the raw heart-rate readings behind them are deleted. |
-| Daily totals sent by your phone (steps, distance, active calories, sleep) | Until you erase your health data. |
-| All other records (steps, distance, calories, exercise, sleep and its stages, resting heart rate, HRV, SpO2, respiratory rate, blood pressure, body temperature) | Until you erase your health data. |
+| Daily summaries (for each day and metric: the total, minimum, maximum and number of readings) | Until you erase your health data or delete your account. Older days keep their summary after the raw heart-rate readings behind them are deleted. |
+| Daily totals sent by your phone (steps, distance, active calories, sleep) | Until you erase your health data or delete your account. |
+| All other records (steps, distance, calories, exercise, sleep and its stages, resting heart rate, HRV, SpO2, respiratory rate, blood pressure, body temperature) | Until you erase your health data or delete your account. |
 
 When you delete or change a record in Health Connect, Health Connect tells the app, and NutriTrack applies that change to its copy directly the next time you open the app and it syncs.
 
@@ -113,7 +113,32 @@ What you should know before you press it:
 
 ### Stopping data collection
 
-To stop NutriTrack from reading Health Connect, remove its permissions in **Health Connect → App permissions → NutriTrack**. Nothing more is read or sent after that. Data already on our servers stays until you erase it.
+To stop NutriTrack from reading Health Connect, remove its permissions in **Health Connect → App permissions → NutriTrack**. Nothing more is read or sent after that. Data already on our servers stays until you erase it or delete your account.
+
+## Deleting your account
+
+**Settings → Account → Delete account** deletes your whole NutriTrack account. You confirm it by typing DELETE, so it cannot happen with a stray tap.
+
+This deletes from our servers:
+
+- your profile: your name, email address, Google account ID, photo link, and the body details and objective you entered;
+- your nutrition goals and weight log;
+- your food diary and water log;
+- feedback you sent us;
+- foods you submitted to the shared food catalogue that are still waiting for review or were not accepted;
+- all of your health data, as described in [Erasing your health data](#erasing-your-health-data).
+
+What you should know before you press it:
+
+- **It cannot be undone.** We cannot recover a deleted account or its data.
+- **Sign-in stops working at once.** You are signed out on this phone, and the account cannot be signed in to again from any device.
+- **Deletion finishes on its own.** Our servers remove the data from each of our services in turn, usually within minutes. If one of them is unavailable, we keep retrying until it succeeds. While that happens your account stays locked; it is never left half-deleted and usable. If signing in still tells you the account is being deleted a day later, email us at the address in [Contact](#contact) and we will complete the deletion.
+- **Some things remain:**
+  - Foods you submitted that we published to the shared food catalogue stay there, without any link to you.
+  - We keep a record that an account ID was deleted and when, with no name, email address or other details.
+  - Copies of deleted data may remain in our database backups and server logs for up to 30 days before they are removed.
+- **Health Connect on your phone is not changed.** Your data in Health Connect, and in the apps that recorded it, stays exactly as it was. To delete it there, use Health Connect or those apps. On this phone, NutriTrack removes its own Health Connect permissions and everything it stored for your account. Android may only show the permissions as removed after the app restarts; you can also remove them in Health Connect's settings.
+- **Signing up again starts from nothing.** If you later sign in with the same Google account, you get a new, empty account. Nothing is read from Health Connect until you allow it again, and then the app can import up to the last 30 days.
 
 ## Security and who can see your data
 
@@ -131,10 +156,10 @@ What we do **not** claim:
 You can ask us at any time to:
 
 - **send you a copy** of the health data we hold for your account;
-- **delete** it (you can also do this yourself, see [Erasing your health data](#erasing-your-health-data));
+- **delete** it (you can also do this yourself, see [Erasing your health data](#erasing-your-health-data) and [Deleting your account](#deleting-your-account));
 - **correct** it. In practice the data comes from Health Connect, so the fastest fix is to correct it in Health Connect or the app that recorded it. NutriTrack picks up the change on the next sync.
 
-Today the app has no button to download your data, and no button to delete your whole NutriTrack account. To get a copy, or to delete your account and everything linked to it, email us at the address below.
+Today the app has no button to download your data. To get a copy, email us at the address below. To delete your whole account, use **Settings → Account → Delete account** (see [Deleting your account](#deleting-your-account)).
 
 ### Contact
 
