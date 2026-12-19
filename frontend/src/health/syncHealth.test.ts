@@ -391,6 +391,7 @@ describe('durable backfill: partial page failure and restart (R7)', () => {
 describe('storage failure (R7)', () => {
   it('an unavailable store fails the type explicitly: nothing is uploaded and nothing is committed', async () => {
     const broken: PendingStore = {
+      clearNamespace: async () => {},
       load: async () => null,
       save: async () => {
         throw new StorageUnavailable('quota')

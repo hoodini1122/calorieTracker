@@ -347,9 +347,11 @@ export async function requestAccountDeletion(): Promise<void> {
 
 /** The server refused the deletion with a 4xx. Nothing was deleted, and the device may clear its intent marker. */
 export class AccountDeletionRefused extends Error {
-  constructor(readonly status: number) {
+  readonly status: number
+  constructor(status: number) {
     super(`deletion refused (${status})`)
     this.name = 'AccountDeletionRefused'
+    this.status = status
   }
 }
 

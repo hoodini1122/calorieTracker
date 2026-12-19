@@ -126,7 +126,7 @@ describe('per-user durable state (IndexedDB)', () => {
     const a = new IndexedDbPendingStore('user-a')
     const b = new IndexedDbPendingStore('user-b')
     await a.save('HEART_RATE', owed('a'))
-    await a.saveUploaded('HEART_RATE', { 'rec-a': 'lm-a' })
+    await a.saveUploaded('HEART_RATE', { 'rec-a': { lastModified: 'lm-a', start: '2026-12-18T06:00:00Z' } })
     await a.setLastSuccessAt('HEART_RATE', 1000)
     await a.saveDeferred('HEART_RATE', [{ id: 'rec-a' } as never])
     await a.setErasedAt(2000)

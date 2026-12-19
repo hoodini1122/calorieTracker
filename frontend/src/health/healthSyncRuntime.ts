@@ -205,7 +205,7 @@ export async function eraseHealthData(): Promise<void> {
       }
       return true
     })
-    if (outcome !== true) throw new LocalResetIncomplete(outcome)
+    if (outcome !== true) throw new LocalResetIncomplete(String(outcome))
   } finally {
     erasing = false
   }
@@ -231,7 +231,7 @@ export async function resetLocalHealthState(sub: string): Promise<void> {
       await hc.revokeAllPermissions()
       return true
     }, { timeoutMs: RESET_LOCK_TIMEOUT_MS })
-    if (outcome !== true) throw new LocalResetIncomplete(outcome)
+    if (outcome !== true) throw new LocalResetIncomplete(String(outcome))
     // The revoke happened: the screens now owe the user the explanation until someone grants access again.
     setRevokedByDeletion(true)
     await setRevokedByDeletionFlag(true)
@@ -242,9 +242,11 @@ export async function resetLocalHealthState(sub: string): Promise<void> {
 
 /** Raised when a reset or erase could not take every type's lock in time. The local state is not fully cleared. */
 export class LocalResetIncomplete extends Error {
-  constructor(readonly reason: string) {
+  readonly reason: string
+  constructor(reason: string) {
     super(`local health reset did not complete: ${reason}`)
     this.name = 'LocalResetIncomplete'
+    this.reason = reason
   }
 }
 
