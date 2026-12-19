@@ -24,7 +24,11 @@ export default function AccountDeletedPage() {
           The deletion is recorded on our servers, so your account cannot be used to sign in while it is in progress. This
           device could not finish clearing NutriTrack&apos;s health data, so it may still contain some.
         </p>
-        <p>NutriTrack will try the clearing again the next time it opens.</p>
+        <p>
+          NutriTrack will try to finish the clearing the next time it opens. If this device still holds health data after
+          that, clearing this app&apos;s data removes it: on Android, open the app&apos;s settings, choose Storage, then Clear
+          data. On the web, clear this site&apos;s data in your browser settings.
+        </p>
         <p>
           {native
             ? 'To remove NutriTrack’s access now, open Health Connect settings and revoke it there. If this message is still here after you reopen the app, uninstall and reinstall NutriTrack to clear the data on this device.'
@@ -51,8 +55,10 @@ export default function AccountDeletedPage() {
         now, open Health Connect settings and revoke it there. Data already in Health Connect is not changed.
       </p>
       <p>
-        If the app or browser closed before this device finished clearing its health data, NutriTrack will finish the
-        clearing the next time it opens.
+        If the app or browser closed before this device finished clearing its health data, NutriTrack will try to finish
+        the clearing the next time it opens. If this device still holds health data after that, clearing this app&apos;s
+        data removes it: on Android, open the app&apos;s settings, choose Storage, then Clear data. On the web, clear this
+        site&apos;s data in your browser settings.
       </p>
       {native && (
         <button className="btn btn-secondary" type="button" onClick={() => void hc.openHealthConnectSettings()}>
