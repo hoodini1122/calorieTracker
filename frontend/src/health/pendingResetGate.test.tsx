@@ -96,6 +96,30 @@ describe('a failed pending reset', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 
+  it('a failed start shows the notice on a page that is not Health, and the retry from there clears it', async () => {
+    const pendingStore = await import('./pendingStore')
+    const hc = await import('../platform/healthConnect')
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query')
+    const { MemoryRouter } = await import('react-router-dom')
+    const { default: App } = await import('../App')
+    memory.delete('nutritrack.accessToken')
+    await pendingStore.setPendingLocalReset('user-a', 'accepted')
+    vi.mocked(hc.clearChangeTokens).mockRejectedValueOnce(new Error('plugin unavailable'))
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/privacy']}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const retry = await screen.findByRole('button', { name: /try the cleanup again/i })
+    fireEvent.click(retry)
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: /try the cleanup again/i })).toBeNull())
+  })
+
   it('the notice is absent when nothing failed', async () => {
     const { default: PendingResetNotice } = await import('./PendingResetNotice')
     render(<PendingResetNotice />)
