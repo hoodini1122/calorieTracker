@@ -5,8 +5,9 @@
  *
  * Failure rules:
  * - the server refuses or cannot be reached: nothing local is touched and the user stays signed in;
- * - the server accepted, but the local reset throws: the account is already locked, so the device still signs out and
- *   reports the local failure, rather than leaving a signed-in device for an account that is being deleted.
+ * - the server accepted, but the local reset did not complete: the device still signs out (the account is already locked
+ *   on the server), the marker stays so the next app open finishes the reset, and the page says plainly that this device
+ *   may still hold health data.
  */
 
 export const DELETE_CONFIRMATION = 'DELETE'
@@ -19,16 +20,20 @@ export interface DeleteAccountDeps {
   currentSub: () => string | null
   /** Asks the server to delete. Resolves on 202; rejects otherwise, with nothing deleted. */
   requestDeletion: () => Promise<void>
+  /** Writes the durable marker that a local reset is owed for this user (survives a closed browser). */
+  markLocalResetPending: (sub: string) => Promise<void>
   /** The local reset (see healthSyncRuntime.resetLocalHealthState). */
   resetLocalHealthState: (sub: string) => Promise<void>
+  /** Removes the marker. Called only when the reset completed. */
+  clearLocalResetPending: () => Promise<void>
   clearTokens: () => Promise<void>
   clearQueries: () => void
-  /** Leaves for the public /account-deleted page. */
-  navigateToDeleted: () => void
+  /** Leaves for the public /account-deleted page, saying whether the local reset completed. */
+  navigateToDeleted: (outcome: { localResetComplete: boolean }) => void
 }
 
 export type DeleteAccountResult =
-  | { ok: true; localResetFailed: boolean }
+  | { ok: true; localResetComplete: boolean }
   | { ok: false; message: string }
 
 /** True only for the exact, case-sensitive confirmation. */
@@ -47,14 +52,16 @@ export async function deleteAccount(deps: DeleteAccountDeps): Promise<DeleteAcco
     return { ok: false, message: NOT_STARTED_MESSAGE }
   }
 
-  let localResetFailed = false
+  let localResetComplete = true
   try {
+    await deps.markLocalResetPending(sub)
     await deps.resetLocalHealthState(sub)
+    await deps.clearLocalResetPending()
   } catch {
-    localResetFailed = true
+    localResetComplete = false
   }
   await deps.clearTokens()
   deps.clearQueries()
-  deps.navigateToDeleted()
-  return { ok: true, localResetFailed }
+  deps.navigateToDeleted({ localResetComplete })
+  return { ok: true, localResetComplete }
 }

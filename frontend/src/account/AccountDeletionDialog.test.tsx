@@ -7,7 +7,9 @@ function deps(requestDeletion = vi.fn(async () => {})): DeleteAccountDeps {
   return {
     currentSub: () => 'user-a',
     requestDeletion,
+    markLocalResetPending: vi.fn(async () => {}),
     resetLocalHealthState: vi.fn(async () => {}),
+    clearLocalResetPending: vi.fn(async () => {}),
     clearTokens: vi.fn(async () => {}),
     clearQueries: vi.fn(),
     navigateToDeleted: vi.fn(),

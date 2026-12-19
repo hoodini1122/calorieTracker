@@ -61,6 +61,12 @@ export default function AccountDeletionDialog({ deps, onClose }: Props) {
             disabled={busy}
           />
         </label>
+        {busy && (
+          <p role="status">
+            Deleting. Clearing this device waits for any health sync running in another window of NutriTrack to finish, which
+            can take a while after a long backfill.
+          </p>
+        )}
         {message && <p className="error" role="alert">{message}</p>}
         <div className="cta-row">
           <button ref={cancel} className="btn btn-secondary" type="button" onClick={onClose} disabled={busy}>
