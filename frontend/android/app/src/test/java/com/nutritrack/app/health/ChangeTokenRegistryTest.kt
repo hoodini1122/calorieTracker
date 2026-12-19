@@ -66,19 +66,41 @@ class ChangeTokenRegistryTest {
         assertEquals(ChangeTokenRegistry.FILE_PREFIX + "user-a", ChangeTokenRegistry.fileFor("user-a"))
     }
 
+    /**
+     * A token read for a missing or malformed user id is refused before any file is opened. The check is on the file
+     * system stand-in: no token file is created, and no read is attempted, for any refused id. The exception alone would
+     * not show that, so the test looks at what was opened and what exists afterwards.
+     */
     @Test
-    fun aMissingOrMalformedUserIdIsRefusedAndNothingIsOpened() {
+    fun aMissingOrMalformedUserIdRefusesTheTokenReadBeforeAnyFileIsOpened() {
         val opened = mutableListOf<String>()
-        val refusing = ChangeTokenRegistry { name ->
+        val recordingRegistry = ChangeTokenRegistry { name ->
             opened.add(name)
-            MemoryStore(HashMap())
+            MemoryStore(files.getOrPut(name) { HashMap() })
+        }
+        val refusedIds = listOf(null, "", "a|b", "../escape", "user a", "x".repeat(129), "dev/sub")
+
+        for (id in refusedIds) {
+            assertThrows("refused: $id", IllegalArgumentException::class.java) {
+                recordingRegistry.forUser(id).committed(HcType.STEPS)
+            }
         }
 
-        assertThrows(IllegalArgumentException::class.java) { refusing.forUser(null) }
-        assertThrows(IllegalArgumentException::class.java) { refusing.forUser("") }
-        assertThrows(IllegalArgumentException::class.java) { refusing.forUser("a|b") }
-        assertThrows(IllegalArgumentException::class.java) { refusing.forUser("../escape") }
-        assertTrue("no file is opened for a refused id", opened.isEmpty())
+        assertTrue("no read is attempted for a refused id", opened.isEmpty())
+        assertTrue("no token file is created for a refused id", files.isEmpty())
+    }
+
+    @Test
+    fun aValidUserIdOpensExactlyOneNamedFile() {
+        val opened = mutableListOf<String>()
+        val recordingRegistry = ChangeTokenRegistry { name ->
+            opened.add(name)
+            MemoryStore(files.getOrPut(name) { HashMap() })
+        }
+
+        recordingRegistry.forUser("103948576").committed(HcType.STEPS)
+
+        assertEquals(listOf(ChangeTokenRegistry.FILE_PREFIX + "103948576"), opened)
     }
 
     @Test
