@@ -250,6 +250,19 @@ class HealthConnectPlugin : Plugin() {
         call.resolve()
     }
 
+    /**
+     * Revokes every Health Connect permission this app holds. Health Connect applies the revocation fully only after the
+     * app restarts, so the screen that calls this must say so, and must offer the Health Connect settings link. The data
+     * already in Health Connect is not changed.
+     */
+    @PluginMethod
+    fun revokeAllPermissions(call: PluginCall) {
+        ifAvailable(call, fallback = { call.resolve() }) { client ->
+            client.permissionController.revokeAllPermissions()
+            call.resolve()
+        }
+    }
+
     @PluginMethod
     fun openHealthConnectSettings(call: PluginCall) {
         activity.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
