@@ -151,6 +151,21 @@ services:
       user-profile-service:
         condition: service_started
 
+  health-service:
+    profiles: ["full"]
+    build: ./services/health-service
+    environment:
+      PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/health
+      SPRING_DATASOURCE_USERNAME: nutritrack
+      SPRING_DATASOURCE_PASSWORD: nutritrack
+      JWKS_URI: http://auth-service:8080/.well-known/jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+
   gateway:
     profiles: ["full"]
     build: ./services/gateway
@@ -162,6 +177,7 @@ services:
       USER_SERVICE_URL: http://user-profile-service:8080
       FOOD_SERVICE_URL: http://food-catalog-service:8080
       DIARY_SERVICE_URL: http://diary-service:8080
+      HEALTH_SERVICE_URL: http://health-service:8080
       NEVO_SERVICE_URL: http://nevo-service:8080
       RECO_SERVICE_URL: http://recommendation-service:8080
       JWKS_URI: http://auth-service:8080/.well-known/jwks.json
@@ -172,6 +188,7 @@ services:
       - user-profile-service
       - food-catalog-service
       - diary-service
+      - health-service
       - nevo-service
       - nutrient-enrichment-service
 
