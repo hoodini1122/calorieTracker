@@ -69,7 +69,7 @@ async function context(name: string): Promise<Context> {
   const locks = await import('../platform/healthSyncLock')
   const sync = await import('./syncHealth')
   const pending = await import('./pendingStore')
-  return { name, locks, sync, store: new pending.IndexedDbPendingStore() }
+  return { name, locks, sync, store: new pending.IndexedDbPendingStore('cross-user') }
 }
 
 interface Native {

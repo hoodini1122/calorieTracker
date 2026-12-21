@@ -102,7 +102,7 @@ function harness(opts: {
   const rangeQueue = [...(opts.rangePages ?? [])]
   const readChanges = vi.fn(async (type: HcType, _from?: string) => queues.get(type)?.shift() ?? page([], null, false))
   const readDailyTotals = vi.fn(async (_type: HcType, _from: string, _to: string) => opts.totals ?? [])
-  const store = opts.store ?? new MapBackedStore(opts.backing)
+  const store = opts.store ?? new MapBackedStore('sync-user', opts.backing)
   const attempts = new Map<string, number>()
   const deps: SyncDeps = {
     now: () => now,
@@ -391,6 +391,7 @@ describe('durable backfill: partial page failure and restart (R7)', () => {
 describe('storage failure (R7)', () => {
   it('an unavailable store fails the type explicitly: nothing is uploaded and nothing is committed', async () => {
     const broken: PendingStore = {
+      clearNamespace: async () => {},
       load: async () => null,
       save: async () => {
         throw new StorageUnavailable('quota')

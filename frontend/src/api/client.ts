@@ -295,6 +295,17 @@ async function authenticatedFetch(input: string, init: RequestInit = {}): Promis
   })
 }
 
+/** Sign-in refused because the account is being deleted. No tokens were issued. */
+export const ACCOUNT_DELETION_PENDING_MESSAGE =
+  'This account is being deleted. You can sign up again once that has finished.'
+
+export class AccountDeletionPendingError extends Error {
+  constructor() {
+    super(ACCOUNT_DELETION_PENDING_MESSAGE)
+    this.name = 'AccountDeletionPendingError'
+  }
+}
+
 export async function exchangeGoogleCode(input: {
   code: string
   codeVerifier?: string
@@ -306,7 +317,42 @@ export async function exchangeGoogleCode(input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   })
+  if (response.status === 409) {
+    // Only the code is read: the body carries nothing else about the account.
+    const text = await response.text()
+    if (text.includes('ACCOUNT_DELETION_PENDING')) throw new AccountDeletionPendingError()
+    throw new Error(formatHttpError(response.status, text))
+  }
   return parseJson<TokenBundle>(response)
+}
+
+/**
+ * Requests deletion of the signed-in account. 202 means it is recorded and the account is locked; the request is
+ * idempotent, so a retry after a network error is safe. Any other outcome throws and nothing has been deleted.
+ */
+export async function requestAccountDeletion(): Promise<void> {
+  const response = await authenticatedFetch(`${apiBase}/api/users/me`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: 'DELETE' }),
+  })
+  if (response.status !== 202) {
+    const text = await response.text()
+    // A 4xx is a definitive refusal: the server did not accept the request. Anything else (5xx, network) is unknown.
+    if (response.status >= 400 && response.status < 500) throw new AccountDeletionRefused(response.status)
+    throw new Error(formatHttpError(response.status, text))
+  }
+  await response.text()
+}
+
+/** The server refused the deletion with a 4xx. Nothing was deleted, and the device may clear its intent marker. */
+export class AccountDeletionRefused extends Error {
+  readonly status: number
+  constructor(status: number) {
+    super(`deletion refused (${status})`)
+    this.name = 'AccountDeletionRefused'
+    this.status = status
+  }
 }
 
 export async function fetchMe(): Promise<UserProfile> {

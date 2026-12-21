@@ -1,6 +1,9 @@
+import { useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { isLoggedIn } from './auth/tokenStorage'
+import { startPendingLocalResetRecovery } from './health/healthSyncRuntime'
+import PendingResetNotice from './health/PendingResetNotice'
 import { fetchMe, fetchWeightHistory } from './api/client'
 import { needsOnboarding } from './onboarding/needsOnboarding'
 import LoginPage from './pages/LoginPage'
@@ -15,6 +18,7 @@ import HealthPage from './pages/HealthPage'
 import SleepDetailPage from './pages/health/SleepDetailPage'
 import VitalsDetailPage from './pages/health/VitalsDetailPage'
 import PrivacyPage from './pages/PrivacyPage'
+import AccountDeletedPage from './pages/AccountDeletedPage'
 import TrendsPage from './pages/health/TrendsPage'
 import AuthCallbackPage from './pages/AuthCallbackPage'
 import LookupPage from './pages/LookupPage'
@@ -110,6 +114,10 @@ function RequireNeedsOnboarding({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   const loggedIn = isLoggedIn()
+  // A local reset owed by an earlier, interrupted account deletion starts here. Health sync waits for it to finish.
+  useEffect(() => {
+    void startPendingLocalResetRecovery()
+  }, [])
   const me = useQuery({
     queryKey: ['me'],
     queryFn: fetchMe,
@@ -120,6 +128,8 @@ export default function App() {
   return (
     <div className="app-shell">
       <AppNavigation loggedIn={loggedIn} canModerate={canModerate} />
+      {/* Shown on every page when a deletion cleanup failed: health sync is paused, and the user must be able to see why. */}
+      <PendingResetNotice />
       <Routes>
         {showPreview && (
           <>
@@ -313,6 +323,7 @@ export default function App() {
           }
         />
         <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/account-deleted" element={<AccountDeletedPage />} />
         <Route
           path="/health/trends"
           element={

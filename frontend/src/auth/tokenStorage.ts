@@ -83,6 +83,24 @@ export function isLoggedIn(): boolean {
   return Boolean(getAccessToken())
 }
 
+/**
+ * The signed-in user's id (the JWT `sub`), or null when there is no usable token. Health state and native change
+ * tokens are keyed by this, so a pass can only ever read and write the state of the user whose token it holds.
+ * The payload is read, never verified: the server verifies every request, and the id is used only to pick a key.
+ */
+export function currentSub(): string | null {
+  const token = getAccessToken()
+  if (!token) return null
+  const parts = token.split('.')
+  if (parts.length !== 3) return null
+  try {
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'))) as { sub?: unknown }
+    return typeof payload.sub === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(payload.sub) ? payload.sub : null
+  } catch {
+    return null
+  }
+}
+
 /** PKCE helpers for Google Authorization Code flow (web). */
 export async function createPkcePair(): Promise<{ verifier: string; challenge: string }> {
   const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)))

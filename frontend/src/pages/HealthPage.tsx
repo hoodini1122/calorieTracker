@@ -4,6 +4,7 @@ import { fetchHealthDaily, fetchLatestVitals, fetchSleep, type HealthSleepSessio
 import { typeAccessState, useHealthAccess } from '../health/useHealthAccess'
 import { formatMetric, queryCardState, type CardState } from '../health/healthView'
 import { HealthCard } from './health/HealthCard'
+import PendingResetNotice from '../health/PendingResetNotice'
 
 function isoDay(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -56,6 +57,7 @@ export default function HealthPage() {
 
   return (
     <main className="mobile-page health-page">
+      <PendingResetNotice />
       <div className="diary-header">
         <div>
           <p className="sheet-kicker">Health</p>

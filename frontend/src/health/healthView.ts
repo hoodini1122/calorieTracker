@@ -72,11 +72,26 @@ export function healthConnectCta(state: CardState): { label: string; href: strin
   return null
 }
 
+/**
+ * Set while a NutriTrack account deletion on this device has revoked the Health Connect access and nobody has granted
+ * it again yet. Held here so the copy function stays pure; the runtime sets it and loads it on open.
+ */
+let revokedByDeletion = false
+export function setRevokedByDeletion(value: boolean): void {
+  revokedByDeletion = value
+}
+
+/** One sentence, shown only while the deletion-driven revoke is outstanding. It says what the user will see and why. */
+export const REVOKED_BY_DELETION_SENTENCE =
+  'After a NutriTrack account is deleted on this device, Health Connect access is removed for everyone on it, and whoever signs in next grants it again.'
+
 /** Short user-facing copy per degraded state. No health values, ids or tokens appear here. */
 export function degradedCopy(state: CardState): string | null {
   switch (state.kind) {
     case 'denied':
-      return 'Not shared. Allow this type in Health Connect to see it here.'
+      return revokedByDeletion
+        ? `Not shared. Allow this type in Health Connect to see it here. ${REVOKED_BY_DELETION_SENTENCE}`
+        : 'Not shared. Allow this type in Health Connect to see it here.'
     case 'install_required':
       return 'Health Connect is not installed on this phone.'
     case 'update_required':

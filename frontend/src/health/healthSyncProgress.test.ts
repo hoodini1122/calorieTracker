@@ -47,7 +47,7 @@ function backfillDeps(overrides: Partial<SyncDeps>, statuses: SyncStatus[]): Syn
     readDailyTotals: async () => [],
     commit: vi.fn(async () => {}),
     postBatch: async () => 200,
-    store: new MapBackedStore(),
+    store: new MapBackedStore('progress-user'),
     onStatus: (_type, status) => statuses.push(status),
     ...overrides,
   }

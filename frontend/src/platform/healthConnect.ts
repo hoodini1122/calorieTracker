@@ -97,7 +97,7 @@ interface HealthConnectNative {
   getStatus(): Promise<HcStatus>
   getPermissions(): Promise<{ permissions: HcPermissions }>
   requestHealthPermissions(options: { types: HcType[] }): Promise<{ permissions: HcPermissions }>
-  readChanges(options: { type: HcType; fromToken?: string }): Promise<HcChangesPage>
+  readChanges(options: { type: HcType; fromToken?: string; sub: string }): Promise<HcChangesPage>
   readRange(options: {
     type: HcType
     fromIso: string
@@ -109,7 +109,9 @@ interface HealthConnectNative {
     fromDate: string
     toDate: string
   }): Promise<{ totals: HcDailyTotal[] }>
-  commit(options: { type: HcType; token: string }): Promise<void>
+  commit(options: { type: HcType; token: string; sub: string }): Promise<void>
+  clearChangeTokens(options: { sub: string }): Promise<void>
+  revokeAllPermissions(): Promise<void>
   openHealthConnectSettings(): Promise<void>
   openPlayStoreForProvider(): Promise<void>
 }
@@ -158,9 +160,10 @@ export async function requestPermissions(types: HcType[]): Promise<HcPermissions
  * commits: commit nextToken only after the batch it came with was accepted (2xx). When
  * backfillRequired is true, run backfillWindow() with the returned token before using changes.
  */
-export async function readChanges(type: HcType, fromToken?: string): Promise<HcChangesPage> {
+export async function readChanges(type: HcType, sub: string, fromToken?: string): Promise<HcChangesPage> {
   if (!isNativePlatform()) return emptyChanges()
-  return native.readChanges({ type, fromToken })
+  // The native change token is kept per user: the plugin reads only this user's cursor.
+  return native.readChanges({ type, fromToken, sub })
 }
 
 /**
@@ -191,9 +194,27 @@ export async function readDailyTotals(
 }
 
 /** Acknowledges a token after a 2xx upload. Called only by the sync orchestrator. */
-export async function commit(type: HcType, token: string): Promise<void> {
+export async function commit(type: HcType, token: string, sub: string): Promise<void> {
   if (!isNativePlatform()) return
-  await native.commit({ type, token })
+  await native.commit({ type, token, sub })
+}
+
+/**
+ * Forgets every committed change token of one user, on this device. Other users' tokens are untouched. Used when
+ * the user's local state is reset (sign-out is not a reset: the namespace stays for a later sign-in).
+ */
+export async function clearChangeTokens(sub: string): Promise<void> {
+  if (!isNativePlatform()) return
+  await native.clearChangeTokens({ sub })
+}
+
+/**
+ * Revokes every Health Connect permission this app holds. Health Connect applies it fully only after the app restarts,
+ * so the screen that calls this must say so. Nothing in Health Connect's own data is changed.
+ */
+export async function revokeAllPermissions(): Promise<void> {
+  if (!isNativePlatform()) return
+  await native.revokeAllPermissions()
 }
 
 export async function openHealthConnectSettings(): Promise<void> {

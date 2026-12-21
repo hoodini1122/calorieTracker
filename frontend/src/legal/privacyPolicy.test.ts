@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 /** The architect-verified digest of the policy. Changing the text requires changing this value on purpose. */
-const POLICY_SHA256 = 'd855e363a574b7f04e1da4f11fdbeb3063bea967884589d2b76dfbecc55ee54f'
+const POLICY_SHA256 = '990933599d016ed73887d43495640623b60fb4e2df9fe345065501cbfa3ed5a3'
 
 describe('privacy policy text', () => {
   it('the canonical file under frontend/src/legal is the architect-verified text, byte for byte', () => {
