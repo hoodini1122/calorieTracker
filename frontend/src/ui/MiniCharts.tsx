@@ -15,17 +15,20 @@ export function ProgressRing({
   label,
   percent,
   value,
+  tone = 'default',
 }: {
   label: string
   percent: number
   value: string
+  tone?: 'default' | MacroMiniTone
 }) {
   const bounded = clampPercent(percent)
   const strokePercent = bounded / 100
   const dashoffset = 100 * (1 - strokePercent)
+  const toneClass = tone === 'default' ? '' : ` progress-ring-${tone}`
   return (
     <div
-      className="progress-ring"
+      className={`progress-ring${toneClass}`}
       aria-label={`${label}: ${bounded}%`}
       role="progressbar"
       aria-valuemin={0}
@@ -94,7 +97,17 @@ export function CalorieHeroRing({
   )
 }
 
-const MACRO_MINI_TONES = ['protein', 'carbs', 'fat', 'calories', 'neutral'] as const
+const MACRO_MINI_TONES = [
+  'protein',
+  'carbs',
+  'fat',
+  'calories',
+  'neutral',
+  'sleep',
+  'health',
+  'hydration',
+  'activity',
+] as const
 export type MacroMiniTone = (typeof MACRO_MINI_TONES)[number]
 
 export function MacroMiniRing({
@@ -139,18 +152,23 @@ export function MacroMiniRing({
   )
 }
 
+export type RangeBandTone = 'default' | 'sleep' | 'health' | 'hydration' | 'activity'
+
 export function RangeBandBar({
   label,
   valueLabel,
   percent,
+  tone = 'default',
 }: {
   label: string
   valueLabel: string
   percent: number
+  tone?: RangeBandTone
 }) {
   const bounded = clampPercent(percent)
+  const toneClass = tone === 'default' ? '' : ` range-band-${tone}`
   return (
-    <div className="range-band">
+    <div className={`range-band${toneClass}`}>
       <div className="range-band-copy">
         <span className="range-band-label">{label}</span>
         <strong className="range-band-value">{valueLabel}</strong>
@@ -169,6 +187,75 @@ export function RangeBandBar({
       </div>
     </div>
   )
+}
+
+export type SleepStageSegment = {
+  code: 'deep' | 'rem' | 'light' | 'awake'
+  label: string
+  minutes: number
+}
+
+export function SleepStagesBar({
+  label = 'Sleep stages',
+  stages,
+  compact = false,
+}: {
+  label?: string
+  stages: SleepStageSegment[]
+  compact?: boolean
+}) {
+  const total = stages.reduce((sum, stage) => sum + Math.max(0, stage.minutes), 0)
+  const normalized = stages.map((stage) => {
+    const minutes = Math.max(0, Math.round(stage.minutes))
+    const percent = total > 0 ? Math.round((minutes / total) * 100) : 0
+    return { ...stage, minutes, percent }
+  })
+  const summaryText =
+    total > 0
+      ? normalized.map((s) => `${s.label} ${formatMinutesCompact(s.minutes)} (${s.percent}%)`).join(', ')
+      : 'No stage data'
+
+  return (
+    <div className={`sleep-stages${compact ? ' sleep-stages-compact' : ''}`}>
+      <div
+        className="sleep-stages-track"
+        role="img"
+        aria-label={`${label}: ${summaryText}`}
+      >
+        {total > 0
+          ? normalized.map((stage) => (
+              <span
+                key={stage.code}
+                className={`sleep-stage-segment sleep-stage-${stage.code}`}
+                style={{ width: `${total > 0 ? (stage.minutes / total) * 100 : 0}%` }}
+              />
+            ))
+          : null}
+      </div>
+      <ul className="sleep-stages-legend" aria-label={`${label} breakdown`}>
+        {normalized.map((stage) => (
+          <li key={stage.code} className="sleep-stages-legend-item">
+            <span
+              className={`sleep-stage-swatch sleep-stage-${stage.code}`}
+              aria-hidden="true"
+            />
+            <span className="sleep-stage-name">{stage.label}</span>
+            <strong className="sleep-stage-duration">
+              {formatMinutesCompact(stage.minutes)}
+            </strong>
+            <span className="sleep-stage-percent">{stage.percent}%</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function formatMinutesCompact(minutes: number): string {
+  if (minutes < 60) return `${minutes}m`
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return m === 0 ? `${h}h` : `${h}h ${m}m`
 }
 
 const MACRO_RING_TONES = ['protein', 'carbs', 'fat'] as const
@@ -503,10 +590,19 @@ export function SharedMicronutrientTrendChart({
   )
 }
 
-export function Sparkline({ label, points }: { label: string; points: ChartPoint[] }) {
+export function Sparkline({
+  label,
+  points,
+  tone = 'default',
+}: {
+  label: string
+  points: ChartPoint[]
+  tone?: RangeBandTone
+}) {
   const path = sparklinePath(points)
+  const toneClass = tone === 'default' ? '' : ` sparkline-${tone}`
   return (
-    <svg className="sparkline" viewBox="0 0 100 36" role="img" aria-label={label}>
+    <svg className={`sparkline${toneClass}`} viewBox="0 0 100 36" role="img" aria-label={label}>
       <path d={path} />
     </svg>
   )

@@ -55,6 +55,10 @@ describe('SettingsHomePage', () => {
     expect(screen.getByRole('link', { name: /Profile/i })).toHaveAttribute('href', '/settings/profile')
     expect(screen.getByRole('link', { name: /Goals/i })).toHaveAttribute('href', '/settings/goals')
     expect(screen.getByRole('link', { name: /Weight/i })).toHaveAttribute('href', '/settings/weight')
+    expect(screen.getByRole('link', { name: /^Health/i })).toHaveAttribute(
+      'href',
+      '/settings/health',
+    )
     expect(screen.getByRole('link', { name: /Account/i })).toHaveAttribute('href', '/settings/account')
     expect(screen.getByRole('link', { name: /Feedback/i })).toHaveAttribute('href', '/settings/feedback')
     expect(screen.getByRole('button', { name: /Sign out/i })).toBeInTheDocument()

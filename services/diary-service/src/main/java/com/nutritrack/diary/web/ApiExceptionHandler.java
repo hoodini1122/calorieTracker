@@ -4,6 +4,7 @@ import com.nutritrack.diary.client.FoodCatalogUnavailableException;
 import com.nutritrack.diary.client.ProductNotFoundException;
 import com.nutritrack.diary.service.DiaryEntryNotFoundException;
 import com.nutritrack.diary.service.WaterIntakeNotFoundException;
+import com.nutritrack.diary.service.WellnessLogNotFoundException;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +26,11 @@ public class ApiExceptionHandler {
 
   @ExceptionHandler(WaterIntakeNotFoundException.class)
   ResponseEntity<Map<String, String>> waterIntakeNotFound(WaterIntakeNotFoundException ex) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
+  }
+
+  @ExceptionHandler(WellnessLogNotFoundException.class)
+  ResponseEntity<Map<String, String>> wellnessLogNotFound(WellnessLogNotFoundException ex) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
   }
 

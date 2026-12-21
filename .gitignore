@@ -42,3 +42,6 @@ services/nevo-service/src/main/resources/nevo/*.xlsx
 # Built Android APKs
 builds/
 
+
+# Agent-team harness local data (task drafts, run state)
+.agents/

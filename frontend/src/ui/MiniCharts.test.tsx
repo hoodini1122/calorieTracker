@@ -10,6 +10,7 @@ import {
   ProgressRow,
   RangeBandBar,
   SharedMicronutrientTrendChart,
+  SleepStagesBar,
   SlimMacroBar,
   Sparkline,
   StackedBar,
@@ -327,5 +328,65 @@ describe('mini chart primitives', () => {
       'aria-valuenow',
       '60',
     )
+  })
+
+  it('supports domain tones on MacroMiniRing, RangeBandBar, and Sparkline', () => {
+    const { container } = render(
+      <>
+        <MacroMiniRing label="Quality · Good" value="84" percent={84} tone="sleep" />
+        <RangeBandBar label="Daily movement" valueLabel="94%" percent={94} tone="health" />
+        <Sparkline label="7-night sleep" points={[75, 80, 84]} tone="sleep" />
+      </>,
+    )
+
+    expect(container.querySelector('.macro-mini-ring-sleep')).toBeTruthy()
+    expect(container.querySelector('.range-band-health')).toBeTruthy()
+    expect(container.querySelector('.sparkline-sleep')).toBeTruthy()
+  })
+
+  it('renders SleepStagesBar with accessible summary and stage breakdown legend', () => {
+    render(
+      <SleepStagesBar
+        label="Last night sleep stages"
+        stages={[
+          { code: 'deep', label: 'Deep', minutes: 84 },
+          { code: 'rem', label: 'REM', minutes: 112 },
+          { code: 'light', label: 'Light', minutes: 266 },
+          { code: 'awake', label: 'Awake', minutes: 18 },
+        ]}
+      />,
+    )
+
+    expect(
+      screen.getByRole('img', { name: /Last night sleep stages: Deep 1h 24m/i }),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Last night sleep stages breakdown')).toBeInTheDocument()
+    expect(screen.getByText('Deep')).toBeInTheDocument()
+    expect(screen.getByText('1h 24m')).toBeInTheDocument()
+    expect(screen.getByText('REM')).toBeInTheDocument()
+    expect(screen.getByText('1h 52m')).toBeInTheDocument()
+    expect(screen.getByText('Light')).toBeInTheDocument()
+    expect(screen.getByText('4h 26m')).toBeInTheDocument()
+    expect(screen.getByText('Awake')).toBeInTheDocument()
+    expect(screen.getByText('18m')).toBeInTheDocument()
+  })
+
+  it('supports compact SleepStagesBar and toned ProgressRing', () => {
+    const { container } = render(
+      <>
+        <ProgressRing label="Calories left" percent={70} value="560" tone="calories" />
+        <SleepStagesBar
+          compact
+          label="Compact sleep stages"
+          stages={[
+            { code: 'deep', label: 'Deep', minutes: 80 },
+            { code: 'light', label: 'Light', minutes: 240 },
+          ]}
+        />
+      </>,
+    )
+
+    expect(container.querySelector('.progress-ring-calories')).toBeTruthy()
+    expect(container.querySelector('.sleep-stages-compact')).toBeTruthy()
   })
 })

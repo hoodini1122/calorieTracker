@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { isLoggedIn } from './auth/tokenStorage'
 import { startPendingLocalResetRecovery } from './health/healthSyncRuntime'
@@ -11,10 +11,9 @@ import SettingsHomePage from './pages/SettingsHomePage'
 import SettingsProfileSection from './pages/settings/SettingsProfileSection'
 import SettingsGoalsSection from './pages/settings/SettingsGoalsSection'
 import SettingsWeightSection from './pages/settings/SettingsWeightSection'
+import SettingsHealthSection from './pages/settings/SettingsHealthSection'
 import SettingsAccountSection from './pages/settings/SettingsAccountSection'
 import SettingsFeedbackSection from './pages/settings/SettingsFeedbackSection'
-import SettingsHealthSection from './pages/settings/SettingsHealthSection'
-import HealthPage from './pages/HealthPage'
 import SleepDetailPage from './pages/health/SleepDetailPage'
 import VitalsDetailPage from './pages/health/VitalsDetailPage'
 import PrivacyPage from './pages/PrivacyPage'
@@ -26,6 +25,8 @@ import ProductPage from './pages/ProductPage'
 import NevoFoodPage from './pages/NevoFoodPage'
 import DiaryPage from './pages/DiaryPage'
 import DashboardPage from './pages/DashboardPage'
+import HealthPage from './pages/HealthPage'
+import SleepPage from './pages/SleepPage'
 import AnalyticsPage from './pages/AnalyticsPage'
 import SubmitProductPage from './pages/SubmitProductPage'
 import ModerationPage from './pages/ModerationPage'
@@ -36,6 +37,8 @@ import PreviewDashboardPage from './pages/preview/PreviewDashboardPage'
 import PreviewDiaryPage from './pages/preview/PreviewDiaryPage'
 import PreviewAnalyticsPage from './pages/preview/PreviewAnalyticsPage'
 import PreviewLookupPage from './pages/preview/PreviewLookupPage'
+import PreviewHealthPage from './pages/preview/PreviewHealthPage'
+import PreviewSleepPage from './pages/preview/PreviewSleepPage'
 import UpdateMessageHost from './updates/UpdateMessageHost'
 import HealthSyncOnResume from './health/HealthSyncOnResume'
 
@@ -113,7 +116,12 @@ function RequireNeedsOnboarding({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  const loggedIn = isLoggedIn()
+  const location = useLocation()
+  const inPreview = location.pathname.startsWith('/preview')
+  // Simulate a logged-in session for dev preview routes so the mobile bottom
+  // bar + FAB and desktop top nav are visible when reviewing mockups logged out.
+  const isAuthed = isLoggedIn()
+  const loggedIn = isAuthed || (import.meta.env.DEV && inPreview)
   // A local reset owed by an earlier, interrupted account deletion starts here. Health sync waits for it to finish.
   useEffect(() => {
     void startPendingLocalResetRecovery()
@@ -121,7 +129,7 @@ export default function App() {
   const me = useQuery({
     queryKey: ['me'],
     queryFn: fetchMe,
-    enabled: loggedIn,
+    enabled: isAuthed,
   })
   const canModerate = me.data?.role === 'MODERATOR' || me.data?.role === 'ADMIN'
   const showPreview = import.meta.env.DEV
@@ -138,6 +146,8 @@ export default function App() {
             <Route path="/preview/diary" element={<PreviewDiaryPage />} />
             <Route path="/preview/analytics" element={<PreviewAnalyticsPage />} />
             <Route path="/preview/lookup" element={<PreviewLookupPage />} />
+            <Route path="/preview/health" element={<PreviewHealthPage />} />
+            <Route path="/preview/sleep" element={<PreviewSleepPage />} />
           </>
         )}
         <Route path="/" element={loggedIn ? <Navigate to="/today" replace /> : <LoginPage />} />
@@ -168,6 +178,16 @@ export default function App() {
             <RequireAuth>
               <RequireOnboardingComplete>
                 <DiaryPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/sleep"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <SleepPage />
               </RequireOnboardingComplete>
             </RequireAuth>
           }

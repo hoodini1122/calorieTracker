@@ -65,4 +65,20 @@ describe('card primitives', () => {
     expect(screen.getByText('82g')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'No meals yet' })).toBeInTheDocument()
   })
+
+  it('supports sleep, health, hydration, and activity metric tones', () => {
+    const { container } = render(
+      <>
+        <MetricCard label="Sleep debt" value="18m" tone="sleep" />
+        <MetricCard label="Steps" value="9,420" tone="health" progress={94} />
+        <MetricCard label="Water" value="1,850 ml" tone="hydration" progress={74} />
+        <MetricCard label="Active" value="48 min" tone="activity" progress={100} />
+      </>,
+    )
+
+    expect(container.querySelector('.metric-card-sleep')).toBeTruthy()
+    expect(container.querySelector('.metric-card-health')).toBeTruthy()
+    expect(container.querySelector('.metric-card-hydration')).toBeTruthy()
+    expect(container.querySelector('.metric-card-activity')).toBeTruthy()
+  })
 })

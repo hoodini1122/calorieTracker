@@ -211,6 +211,70 @@ export type DaySummary = {
   }
 }
 
+export type WellnessSource = 'MANUAL' | 'HEALTH_CONNECT'
+
+export type SleepLog = {
+  id: string
+  startedAt: string
+  endedAt: string
+  durationMin: number
+  qualityScore: number | null
+  note: string | null
+  source?: WellnessSource
+  sourceId?: string | null
+  date: string
+  createdAt: string
+}
+
+export type ActivityLog = {
+  id: string
+  steps: number
+  activeMinutes: number | null
+  source?: WellnessSource
+  sourceId?: string | null
+  date: string
+  loggedAt: string
+  createdAt: string
+}
+
+export type MoodLog = {
+  id: string
+  score: number
+  label: string | null
+  date: string
+  loggedAt: string
+  createdAt: string
+}
+
+export type WellnessTargets = {
+  steps: number
+  activeMinutes: number
+  sleepMin: number
+}
+
+export type WellnessSummary = {
+  date: string
+  targets: WellnessTargets
+  sleep: {
+    sleepId: string
+    durationMin: number
+    qualityScore: number | null
+    qualityLabel: string | null
+    bedtime: string
+    wakeTime: string
+  } | null
+  activity: {
+    activityId: string
+    steps: number
+    activeMinutes: number | null
+  } | null
+  mood: {
+    moodId: string
+    score: number
+    label: string | null
+  } | null
+}
+
 export type UpdateMessage = {
   id: string
   title: string
@@ -642,6 +706,107 @@ export async function fetchDiarySummaryRange(from: string, to: string): Promise<
   const params = new URLSearchParams({ from, to, zone: browserTimeZone() })
   const response = await authenticatedFetch(`${apiBase}/api/diary/summary/range?${params}`)
   return parseJson<DaySummary[]>(response)
+}
+
+function withDateOnly(date: string): URLSearchParams {
+  return new URLSearchParams({ date })
+}
+
+export async function fetchDiarySleep(date: string): Promise<SleepLog[]> {
+  const response = await authenticatedFetch(
+    `${apiBase}/api/diary/sleep?${withDateOnly(date)}`,
+  )
+  return parseJson<SleepLog[]>(response)
+}
+
+export async function logSleep(input: {
+  startedAt: string
+  endedAt: string
+  qualityScore?: number
+  note?: string
+  source?: WellnessSource
+  sourceId?: string
+}): Promise<SleepLog> {
+  const response = await authenticatedFetch(`${apiBase}/api/diary/sleep`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  return parseJson<SleepLog>(response)
+}
+
+export async function deleteSleep(id: string): Promise<void> {
+  const response = await authenticatedFetch(
+    `${apiBase}/api/diary/sleep/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+  )
+  return parseNoContent(response)
+}
+
+export async function fetchActivity(date: string): Promise<ActivityLog[]> {
+  const response = await authenticatedFetch(
+    `${apiBase}/api/diary/activity?${withDateOnly(date)}`,
+  )
+  return parseJson<ActivityLog[]>(response)
+}
+
+export async function logActivity(input: {
+  steps: number
+  activeMinutes?: number
+  loggedAt?: string
+  source?: WellnessSource
+  sourceId?: string
+}): Promise<ActivityLog> {
+  const response = await authenticatedFetch(`${apiBase}/api/diary/activity`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  return parseJson<ActivityLog>(response)
+}
+
+export async function deleteActivity(id: string): Promise<void> {
+  const response = await authenticatedFetch(
+    `${apiBase}/api/diary/activity/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+  )
+  return parseNoContent(response)
+}
+
+export async function fetchMood(date: string): Promise<MoodLog[]> {
+  const response = await authenticatedFetch(
+    `${apiBase}/api/diary/mood?${withDateOnly(date)}`,
+  )
+  return parseJson<MoodLog[]>(response)
+}
+
+export async function logMood(input: {
+  score: number
+  label?: string
+  loggedAt?: string
+}): Promise<MoodLog> {
+  const response = await authenticatedFetch(`${apiBase}/api/diary/mood`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  return parseJson<MoodLog>(response)
+}
+
+export async function deleteMood(id: string): Promise<void> {
+  const response = await authenticatedFetch(
+    `${apiBase}/api/diary/mood/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+  )
+  return parseNoContent(response)
+}
+
+export async function fetchWellnessSummary(date: string): Promise<WellnessSummary> {
+  // The backend formats bedtime/wakeTime in the supplied zone (UTC when absent).
+  const response = await authenticatedFetch(
+    `${apiBase}/api/diary/wellness/summary?${withDateAndZone(date)}`,
+  )
+  return parseJson<WellnessSummary>(response)
 }
 
 export async function fetchPendingUpdateMessage(): Promise<UpdateMessage | null> {

@@ -102,3 +102,66 @@ export function IconPlus({ className = '' }: { className?: string }) {
   )
 }
 
+export function IconMoon({ className = '' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        fill="currentColor"
+        d="M20.4 14.3A8.5 8.5 0 0 1 9.7 3.6a.7.7 0 0 0-.9-.9 9.7 9.7 0 1 0 12.5 12.5.7.7 0 0 0-.9-.9z"
+      />
+    </svg>
+  )
+}
+
+export function IconHeart({ className = '' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        fill="currentColor"
+        d="M12 20.6 4.4 13a5.1 5.1 0 0 1 7.2-7.2L12 6.2l.4-.4a5.1 5.1 0 0 1 7.2 7.2L12 20.6z"
+      />
+    </svg>
+  )
+}
+
+export function IconFootsteps({ className = '' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        fill="currentColor"
+        d="M8.5 3.5c1.7 0 3 1.7 3 4.2 0 1.8-.6 3.5-1.4 4.3-.4.4-1 .5-1.5.5-1.5 0-2.6-1-2.6-2.5 0-.8.2-1.6.3-2.5C6.5 5 7.2 3.5 8.5 3.5zm-.8 10.6c1 0 1.8.6 1.8 1.5 0 1-.8 2.4-2 2.4-1 0-1.7-.9-1.7-2 0-1.1.8-1.9 1.9-1.9zm7.8-6.6c1.3 0 2 1.5 2.2 4 .1.9.3 1.7.3 2.5 0 1.5-1.1 2.5-2.6 2.5-.5 0-1.1-.1-1.5-.5-.8-.8-1.4-2.5-1.4-4.3 0-2.5 1.3-4.2 3-4.2zm.8 10.6c1.1 0 1.9.8 1.9 1.9 0 1.1-.7 2-1.7 2-1.2 0-2-1.4-2-2.4 0-.9.8-1.5 1.8-1.5z"
+      />
+    </svg>
+  )
+}
+
+export function IconDroplet({ className = '' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        fill="currentColor"
+        d="M12 2.6S5.5 9.8 5.5 14.4a6.5 6.5 0 0 0 13 0C18.5 9.8 12 2.6 12 2.6zm0 15.8a4 4 0 0 1-4-4c0-1.8 1.8-4.7 4-7.4 2.2 2.7 4 5.6 4 7.4a4 4 0 0 1-4 4z"
+      />
+    </svg>
+  )
+}
+
+export function IconBolt({ className = '' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path fill="currentColor" d="M13.5 2 5 13h6l-1 9 9-11h-6l.5-9z" />
+    </svg>
+  )
+}
+
+export function IconSmile({ className = '' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        fill="currentColor"
+        d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm-3.5-9.5a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5zm7 0a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5zm-3.5 6.2a4.8 4.8 0 0 0 4.1-2.3.75.75 0 0 0-1.3-.8 3.3 3.3 0 0 1-5.6 0 .75.75 0 1 0-1.3.8 4.8 4.8 0 0 0 4.1 2.3z"
+      />
+    </svg>
+  )
+}
+

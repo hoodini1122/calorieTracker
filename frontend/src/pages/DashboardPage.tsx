@@ -1,12 +1,21 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { fetchDiarySummary, fetchGoals, fetchMe, fetchWeightHistory } from '../api/client'
+import {
+  fetchDiarySummary,
+  fetchGoals,
+  fetchMe,
+  fetchWeightHistory,
+  fetchWellnessSummary,
+} from '../api/client'
 import { formatLocalDate } from '../diary/formatDay'
 import { mergeSummaryWithGoals } from '../diary/mergeSummaryGoals'
 import DashboardView from '../screens/DashboardView'
+import QuickLogSheet, { type QuickLogAction } from '../wellness/QuickLogSheet'
 
 export default function DashboardPage() {
   const [selectedDate, setSelectedDate] = useState(() => formatLocalDate())
+  const [quickLogAction, setQuickLogAction] = useState<QuickLogAction | null>(null)
+
   const meQuery = useQuery({
     queryKey: ['me'],
     queryFn: fetchMe,
@@ -22,6 +31,10 @@ export default function DashboardPage() {
   const weightQuery = useQuery({
     queryKey: ['weight-history'],
     queryFn: () => fetchWeightHistory(),
+  })
+  const wellnessQuery = useQuery({
+    queryKey: ['wellness-summary', selectedDate],
+    queryFn: () => fetchWellnessSummary(selectedDate),
   })
 
   return (
@@ -44,10 +57,18 @@ export default function DashboardPage() {
             goalsQuery.data,
           )}
           weightHistory={weightQuery.data ?? []}
+          wellness={wellnessQuery.data ?? null}
           selectedDate={selectedDate}
           onSelectDate={setSelectedDate}
+          onOpenQuickLog={(action) => setQuickLogAction(action)}
         />
       )}
+      <QuickLogSheet
+        open={quickLogAction !== null}
+        initialAction={quickLogAction ?? 'menu'}
+        selectedDate={selectedDate}
+        onClose={() => setQuickLogAction(null)}
+      />
     </>
   )
 }

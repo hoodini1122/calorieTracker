@@ -2,7 +2,16 @@ import type { ReactNode } from 'react'
 
 type CardTone = 'green' | 'amber' | 'purple' | 'blue'
 export type CardDensity = 'default' | 'hero' | 'metric' | 'list' | 'insight'
-export type MetricTone = 'protein' | 'carbs' | 'fat' | 'calories' | 'neutral'
+export type MetricTone =
+  | 'protein'
+  | 'carbs'
+  | 'fat'
+  | 'calories'
+  | 'neutral'
+  | 'sleep'
+  | 'health'
+  | 'hydration'
+  | 'activity'
 
 export function DashboardCard({
   icon,
