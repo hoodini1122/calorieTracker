@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { DashboardCard } from '../../ui/Card'
 import { fetchDailyTrend, fetchRestingHeartRateTrend, type TrendSeries } from '../../health/trendQueries'
-import { typeAccessState, useHealthAccess, type HealthAccess } from '../../health/useHealthAccess'
+import { isWebReadOnly, typeAccessState, useHealthAccess, type HealthAccess } from '../../health/useHealthAccess'
 import type { TrendBucket } from '../../health/trends'
 import type { HcType } from '../../platform/healthConnect'
 import { HealthCard } from './HealthCard'
@@ -71,6 +71,11 @@ export default function TrendsPage() {
           <p className="sheet-kicker">Health</p>
           <h2>Trends</h2>
           <p className="product-meta">Gaps are days with no data, not zero.</p>
+          {isWebReadOnly(access.data) && (
+            <p className="product-meta">
+              Read-only here. The data comes from the NutriTrack Android app and updates only when that app syncs.
+            </p>
+          )}
         </div>
         <Link to="/health">Back</Link>
       </div>

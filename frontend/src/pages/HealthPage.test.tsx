@@ -78,7 +78,6 @@ afterEach(() => {
 
 describe('HealthPage degradation and empty-versus-zero', () => {
   it.each([
-    ['not_native', 'Health data is available in the NutriTrack Android app.'],
     ['unsupported', 'Health Connect is not available on this phone.'],
     ['install_required', 'Health Connect is not installed on this phone.'],
     ['update_required', 'Health Connect needs an update before NutriTrack can read it.'],
@@ -158,6 +157,78 @@ describe('HealthPage degradation and empty-versus-zero', () => {
       expect(text).not.toContain('72')
     }
     spies.forEach((spy) => spy.mockRestore())
+  })
+})
+
+describe('web (not_native): read-only server data', () => {
+  it('reads the synced data and makes no Health Connect call', async () => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'not_native', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(allDenied)
+    withData(4321, 72, 412)
+    renderPage()
+
+    expect(await screen.findByText('4,321')).toBeInTheDocument()
+    expect(screen.getByText('412 min')).toBeInTheDocument()
+    expect(screen.getByText('72 bpm')).toBeInTheDocument()
+    expect(client.fetchHealthDaily).toHaveBeenCalled()
+    expect(hc.readChanges).not.toHaveBeenCalled()
+    expect(hc.requestPermissions).not.toHaveBeenCalled()
+  })
+
+  it('empty stays empty: a day with nothing synced shows the dash, not zero', async () => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'not_native', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(allDenied)
+    withData(null, null, null)
+    renderPage()
+
+    expect(await screen.findByText('No steps recorded today.')).toBeInTheDocument()
+    expect(screen.getAllByLabelText('No data').length).toBeGreaterThan(0)
+    expect(screen.queryByText('0')).not.toBeInTheDocument()
+  })
+
+  it('a failed read is the error state, not the empty dash', async () => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'not_native', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(allDenied)
+    withData(null, null, null)
+    vi.mocked(client.fetchHealthDaily).mockRejectedValueOnce(new Error('network'))
+    renderPage()
+
+    expect(await screen.findByText('Could not load this from the server. It is not an empty day.')).toBeInTheDocument()
+    expect(screen.queryByText('No steps recorded today.')).not.toBeInTheDocument()
+  })
+
+  it('a type the phone never shared is hidden, not shown as denied or zero', async () => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'not_native', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(allDenied)
+    withData(null, null, null)
+    renderPage()
+
+    await screen.findByText('No steps recorded today.')
+    expect(screen.queryByText(/Not shared/)).not.toBeInTheDocument()
+    expect(screen.queryByText('0')).not.toBeInTheDocument()
+  })
+
+  it('the page says the data comes from the Android app and updates only when it syncs', async () => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'not_native', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(allDenied)
+    withData(null, null, null)
+    renderPage()
+
+    expect(
+      await screen.findByText(
+        'Read-only here. The data comes from the NutriTrack Android app on your phone and updates only when that app syncs.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('the old "available in the Android app" copy is gone', async () => {
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'not_native', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(allDenied)
+    withData(4321, 72, 412)
+    renderPage()
+
+    await screen.findByText('4,321')
+    expect(screen.queryByText(/available in the NutriTrack Android app/)).not.toBeInTheDocument()
   })
 })
 
