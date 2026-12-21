@@ -110,6 +110,23 @@ jobs:
         working-directory: frontend/android
         run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest
 
+      - name: Print unit test results per suite
+        if: always()
+        working-directory: frontend/android/app/build/test-results/testDebugUnitTest
+        run: |
+          for f in *.xml; do
+            grep -o '<testsuite name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$f"
+          done
+          echo "ChangeToken suites:"
+          grep -l 'ChangeToken' *.xml || echo "none"
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-unit-test-reports
+          path: frontend/android/app/build/test-results/testDebugUnitTest
+
       - name: Build debug APK
         working-directory: frontend/android
         run: ./gradlew --no-daemon assembleDebug
