@@ -398,6 +398,7 @@ describe('storage failure (R7)', () => {
       clear: async () => {},
       lastSuccessAt: async () => null,
       setLastSuccessAt: async () => {},
+      clearLastSuccess: async () => {},
       erasedAt: async () => null,
       setErasedAt: async () => {},
       uploaded: async () => ({}),

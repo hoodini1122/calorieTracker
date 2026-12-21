@@ -10,6 +10,12 @@ import SettingsGoalsSection from './pages/settings/SettingsGoalsSection'
 import SettingsWeightSection from './pages/settings/SettingsWeightSection'
 import SettingsAccountSection from './pages/settings/SettingsAccountSection'
 import SettingsFeedbackSection from './pages/settings/SettingsFeedbackSection'
+import SettingsHealthSection from './pages/settings/SettingsHealthSection'
+import HealthPage from './pages/HealthPage'
+import SleepDetailPage from './pages/health/SleepDetailPage'
+import VitalsDetailPage from './pages/health/VitalsDetailPage'
+import PrivacyPage from './pages/PrivacyPage'
+import TrendsPage from './pages/health/TrendsPage'
 import AuthCallbackPage from './pages/AuthCallbackPage'
 import LookupPage from './pages/LookupPage'
 import ProductPage from './pages/ProductPage'
@@ -262,6 +268,57 @@ export default function App() {
             <RequireAuth>
               <RequireOnboardingComplete>
                 <SettingsAccountSection />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/settings/health"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <SettingsHealthSection />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/health"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <HealthPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/health/sleep"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <SleepDetailPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/health/vitals"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <VitalsDetailPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route
+          path="/health/trends"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <TrendsPage />
               </RequireOnboardingComplete>
             </RequireAuth>
           }

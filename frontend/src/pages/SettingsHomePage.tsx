@@ -109,6 +109,16 @@ export default function SettingsHomePage() {
           </span>
         </Link>
 
+        <Link className="settings-row" to="/settings/health">
+          <span className="settings-row-copy">
+            <span className="settings-row-title">Health</span>
+            <span className="settings-row-summary">Health Connect and sync</span>
+          </span>
+          <span className="settings-row-chevron" aria-hidden="true">
+            ›
+          </span>
+        </Link>
+
         <Link className="settings-row" to="/settings/feedback">
           <span className="settings-row-copy">
             <span className="settings-row-title">Feedback</span>

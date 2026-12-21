@@ -49,6 +49,7 @@ export interface PendingStore {
   clear(type: HcType): Promise<void>
   lastSuccessAt(type: HcType): Promise<number | null>
   setLastSuccessAt(type: HcType, ms: number): Promise<void>
+  clearLastSuccess(type: HcType): Promise<void>
   /** Records this app uploaded for the type, with the lastModified it sent. */
   uploaded(type: HcType): Promise<UploadedMap>
   saveUploaded(type: HcType, map: UploadedMap): Promise<void>
@@ -96,9 +97,6 @@ export class MapBackedStore implements PendingStore {
   async lastSuccessAt(type: HcType) {
     return this.get<number>(`${type}:success`)
   }
-  async setLastSuccessAt(type: HcType, ms: number) {
-    this.put(`${type}:success`, ms)
-  }
   async uploaded(type: HcType) {
     return this.get<UploadedMap>(`${type}:uploaded`) ?? {}
   }
@@ -116,6 +114,12 @@ export class MapBackedStore implements PendingStore {
   }
   async setErasedAt(ms: number) {
     this.put('erasedAt', ms)
+  }
+  async setLastSuccessAt(type: HcType, ms: number) {
+    this.put(`${type}:success`, ms)
+  }
+  async clearLastSuccess(type: HcType) {
+    this.put(`${type}:success`, null)
   }
 }
 
@@ -152,9 +156,6 @@ export class IndexedDbPendingStore implements PendingStore {
   async lastSuccessAt(type: HcType) {
     return this.read<number>(`${type}:success`)
   }
-  async setLastSuccessAt(type: HcType, ms: number) {
-    await this.write(`${type}:success`, ms)
-  }
   async uploaded(type: HcType) {
     return (await this.read<UploadedMap>(`${type}:uploaded`)) ?? {}
   }
@@ -172,5 +173,11 @@ export class IndexedDbPendingStore implements PendingStore {
   }
   async setErasedAt(ms: number) {
     await this.write('erasedAt', ms)
+  }
+  async setLastSuccessAt(type: HcType, ms: number) {
+    await this.write(`${type}:success`, ms)
+  }
+  async clearLastSuccess(type: HcType) {
+    await this.write(`${type}:success`, null)
   }
 }
