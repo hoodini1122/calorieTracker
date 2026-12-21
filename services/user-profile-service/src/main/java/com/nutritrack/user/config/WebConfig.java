@@ -17,9 +17,21 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
+  private final com.nutritrack.user.web.AccountDeletionGuard accountDeletionGuard;
+
+  public WebConfig(com.nutritrack.user.web.AccountDeletionGuard accountDeletionGuard) {
+    this.accountDeletionGuard = accountDeletionGuard;
+  }
+
   @Override
   public void addFormatters(@NonNull FormatterRegistry registry) {
     registry.addConverter(new StringToInstantConverter());
+  }
+
+  @Override
+  public void addInterceptors(@NonNull org.springframework.web.servlet.config.annotation.InterceptorRegistry registry) {
+    // The internal upsert carries no user token; the guard would find nothing to check there anyway.
+    registry.addInterceptor(accountDeletionGuard).addPathPatterns("/api/**").excludePathPatterns("/api/users/internal/**");
   }
 
   static final class StringToInstantConverter implements Converter<String, Instant> {

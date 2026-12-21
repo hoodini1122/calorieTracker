@@ -32,7 +32,8 @@ springdoc:
 
 nutritrack:
   enrichment:
-    internal-api-key: ${INTERNAL_API_KEY:dev-internal-key}
+    # Fails closed when empty: the internal endpoints then refuse every caller. Dev compose sets it.
+    internal-api-key: ${INTERNAL_API_KEY:}
     cache-ttl-days: ${ENRICHMENT_CACHE_TTL_DAYS:90}
     fdc:
       base-url: ${FDC_BASE_URL:https://api.nal.usda.gov/fdc/v1}

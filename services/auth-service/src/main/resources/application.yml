@@ -28,4 +28,5 @@ nutritrack:
     access-token-ttl: ${ACCESS_TOKEN_TTL:15m}
     refresh-token-ttl: ${REFRESH_TOKEN_TTL:14d}
     user-service-url: ${USER_SERVICE_URL:http://localhost:8082}
-    internal-api-key: ${INTERNAL_API_KEY:dev-internal-key}
+    # Fails closed when empty: revoke-tokens then refuses every caller. Dev compose sets it.
+    internal-api-key: ${INTERNAL_API_KEY:}

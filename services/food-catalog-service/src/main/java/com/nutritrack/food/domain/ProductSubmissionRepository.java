@@ -5,10 +5,19 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ProductSubmissionRepository extends JpaRepository<ProductSubmission, UUID> {
+
+  /** Account deletion: removes the user's own submissions. Published products are not touched. Returns the count. */
+  long deleteBySubmitterUserId(UUID submitterUserId);
+
+  /** Account deletion: clears the reviewer link where the user reviewed someone else's submission. Returns the count. */
+  @Modifying
+  @Query("UPDATE ProductSubmission s SET s.reviewedBy = NULL WHERE s.reviewedBy = :userId")
+  int clearReviewer(@Param("userId") UUID userId);
 
   List<ProductSubmission> findBySubmitterUserIdOrderBySubmittedAtDesc(UUID submitterUserId);
 

@@ -21,6 +21,7 @@ public class SecurityConfig {
                 auth.requestMatchers(
                         "/api/auth/**",
                         "/.well-known/jwks.json",
+                        "/error",
                         "/actuator/health",
                         "/actuator/info",
                         "/v3/api-docs/**",
@@ -28,6 +29,9 @@ public class SecurityConfig {
                         "/swagger-ui.html")
                     .permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
+                    .permitAll()
+                    // Internal calls authenticate with X-Internal-Api-Key in the controller, not with a JWT.
+                    .requestMatchers("/internal/**")
                     .permitAll()
                     .anyRequest()
                     .denyAll());

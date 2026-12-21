@@ -53,6 +53,7 @@ public class DiaryStartupValidator {
 
     requireRemoteHttpUrl("FOOD_SERVICE_URL", diaryProperties.foodServiceUrl());
     requireRemoteHttpUrl("USER_SERVICE_URL", diaryProperties.userServiceUrl());
+    requireInternalApiKey(environment.getProperty("nutritrack.internal.api-key"));
   }
 
   private void requireRemoteHttpUrl(String envVar, String url) {
@@ -76,5 +77,15 @@ public class DiaryStartupValidator {
   private boolean isRailwayDeploy() {
     String railwayEnv = environment.getProperty("RAILWAY_ENVIRONMENT");
     return railwayEnv != null && !railwayEnv.isBlank();
+  }
+
+  /** The internal key guards account deletion. Railway must set a real one: empty fails, the dev default fails. */
+  private static void requireInternalApiKey(String key) {
+    if (key == null || key.isBlank()) {
+      throw new IllegalStateException("Railway deploy requires INTERNAL_API_KEY on diary-service");
+    }
+    if ("dev-internal-key".equals(key)) {
+      throw new IllegalStateException("Railway deploy must not use the dev INTERNAL_API_KEY");
+    }
   }
 }
