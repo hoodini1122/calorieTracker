@@ -1,0 +1,4 @@
+# These files are built into images, and their exact bytes matter. On a Windows checkout with core.autocrlf
+# they would arrive with CRLF. The policy text is checked by digest; shell scripts break on a CRLF shebang.
+*.sh text eol=lf
+frontend/src/legal/privacy-policy.md text eol=lf
