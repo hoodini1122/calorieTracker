@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { fetchHealthDaily, fetchLatestVitals, fetchSleep, type HealthSleepSession } from '../api/client'
-import { typeAccessState, useHealthAccess } from '../health/useHealthAccess'
+import { isWebReadOnly, typeAccessState, useHealthAccess } from '../health/useHealthAccess'
 import { formatMetric, queryCardState, type CardState } from '../health/healthView'
 import { HealthCard } from './health/HealthCard'
 import PendingResetNotice from '../health/PendingResetNotice'
@@ -62,7 +62,11 @@ export default function HealthPage() {
         <div>
           <p className="sheet-kicker">Health</p>
           <h2>Today</h2>
-          <p className="product-meta">Read from Health Connect on this phone and synced to your account.</p>
+          <p className="product-meta">
+            {isWebReadOnly(access.data)
+              ? 'Read-only here. The data comes from the NutriTrack Android app on your phone and updates only when that app syncs.'
+              : 'Read from Health Connect on this phone and synced to your account.'}
+          </p>
         </div>
       </div>
 

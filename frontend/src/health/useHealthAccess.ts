@@ -28,9 +28,18 @@ export function useHealthAccess() {
   return query
 }
 
-/** The degraded state for a type's card, or null when the card may show data. */
+/** True in a browser: there is no Health Connect here, and the cards read what the Android app already synced. */
+export function isWebReadOnly(access: HealthAccess | undefined): boolean {
+  return access?.availability === 'not_native'
+}
+
+/**
+ * The degraded state for a type's card, or null when the card may show data. In a browser (`not_native`) the
+ * cards read the server's synced data; no Health Connect call is made and no permission is checked.
+ */
 export function typeAccessState(access: HealthAccess | undefined, type: hc.HcType): CardState | null {
   if (!access) return { kind: 'loading' }
+  if (isWebReadOnly(access)) return null
   return accessState({
     availability: access.availability,
     runtime: access.runtime,
