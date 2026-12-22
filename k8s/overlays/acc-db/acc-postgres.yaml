@@ -74,12 +74,12 @@ spec:
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
-                  name: db-credentials
+                  name: postgres-acc-bootstrap
                   key: username
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: db-credentials
+                  name: postgres-acc-bootstrap
                   key: password
             - name: POSTGRES_DB
               value: acc_admin
@@ -98,12 +98,12 @@ spec:
               memory: 1Gi
           readinessProbe:
             exec:
-              command: ["pg_isready", "-U", "nutritrack", "-d", "acc_admin"]
+              command: ["pg_isready", "-U", "acc_sync", "-d", "acc_admin"]
             initialDelaySeconds: 5
             periodSeconds: 5
           livenessProbe:
             exec:
-              command: ["pg_isready", "-U", "nutritrack", "-d", "acc_admin"]
+              command: ["pg_isready", "-U", "acc_sync", "-d", "acc_admin"]
             initialDelaySeconds: 30
             periodSeconds: 10
       volumes:

@@ -6,17 +6,25 @@ production services.
 
 ## LAN access
 
-Connect to `192.168.1.70:30432` using PostgreSQL user `nutritrack` and one of
+Connect to `192.168.1.70:30432` using PostgreSQL user `acc_user` and one of
 these databases: `diary`, `enrichment`, `food_catalog`, `health`, `nevo`,
 `postgres`, or `users`. From the repository root, run:
 
 ```sh
-psql "host=192.168.1.70 port=30432 dbname=users user=nutritrack sslmode=verify-full sslrootcert=k8s/overlays/acc-db/acc-db-ca.crt"
+psql "host=192.168.1.70 port=30432 dbname=users user=acc_user sslmode=verify-full sslrootcert=k8s/overlays/acc-db/acc-db-ca.crt"
 ```
 
-`psql` prompts for the password. Use the `password` value from the existing
-out-of-band `db-credentials` Secret; no password is stored in this repository.
-Change `dbname=users` to another listed database when needed.
+`psql` prompts for the password; use the `password` value from the
+out-of-band Kubernetes Secret `postgres-acc-user`. Change `dbname=users` to
+another listed database when needed. `acc_user` can read and modify table data
+(SELECT, INSERT, UPDATE, DELETE), but cannot create databases or manage schema.
+
+Credential roles are separated by purpose. Secret `postgres-acc-export` holds
+`acc_export`, a read-only production dump role. Secret `postgres-acc-sync` holds
+`acc_sync`, the non-superuser ACC role that owns/replaces the copied databases.
+Secret `postgres-acc-user` holds `acc_user` for local DML. Secret
+`postgres-acc-bootstrap` holds the ACC-only bootstrap superuser and is not for
+client access. No database passwords are stored in this repository.
 
 The NodePort is filtered by `postgres-acc-lan-only` to `192.168.1.0/24` and the
 sync Job. The production PostgreSQL Service remains ClusterIP-only. Do not add
@@ -46,9 +54,11 @@ progress without printing row contents.
 
 ## Apply
 
-The namespace, `db-credentials` Secret, and `postgres-acc-tls` Secret must exist
-before applying. Keep Secret data out of Git. The `nutritrack/postgres:latest`
-image must be available to K3s on the node.
+The namespace, PostgreSQL roles, and these out-of-band Kubernetes Secrets must
+exist before applying: `postgres-acc-bootstrap`, `postgres-acc-export`,
+`postgres-acc-sync`, `postgres-acc-user`, and `postgres-acc-tls`. Do not put
+Secret data in Git. The `nutritrack/postgres:latest` image must be available to
+K3s on the node.
 
 ```sh
 kubectl apply -k k8s/overlays/acc-db
