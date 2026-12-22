@@ -1,0 +1,152 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-acc-sync-script
+  namespace: nutritrack
+  labels:
+    app.kubernetes.io/part-of: nutritrack-acc
+data:
+  sync.sh: |
+    #!/bin/sh
+    set -eu
+    umask 077
+    dump=/work/current.dump
+    trap 'rm -f "$dump"' 0 HUP INT TERM
+
+    echo "Starting logical database copy from production to ACC."
+    dbs=$(PGPASSWORD="$PROD_DB_PASSWORD" psql \
+      --host=postgres --port=5432 --username="$PROD_DB_USER" \
+      --dbname=postgres --no-password --no-psqlrc --tuples-only --no-align \
+      --command="SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname")
+
+    if [ -z "$dbs" ]; then
+      echo "No production databases found; refusing an empty sync."
+      exit 1
+    fi
+
+    for db in $dbs; do
+      case "$db" in
+        *[!A-Za-z0-9_]*|'') echo "Unexpected database name; aborting."; exit 1 ;;
+      esac
+      staging="acc_stage_${db}"
+      echo "Copying database $db to staging."
+      PGPASSWORD="$PROD_DB_PASSWORD" pg_dump \
+        --host=postgres --port=5432 --username="$PROD_DB_USER" \
+        --dbname="$db" --no-password --format=custom --file="$dump"
+
+      PGPASSWORD="$ACC_DB_PASSWORD" dropdb \
+        --host=postgres-acc --port=5432 --username="$ACC_DB_USER" \
+        --maintenance-db=acc_admin --no-password --if-exists --force "$staging"
+      PGPASSWORD="$ACC_DB_PASSWORD" psql \
+        --host=postgres-acc --port=5432 --username="$ACC_DB_USER" \
+        --dbname=acc_admin --no-password --no-psqlrc --set=ON_ERROR_STOP=1 \
+        --command="CREATE DATABASE $staging OWNER $ACC_DB_USER TEMPLATE template0 ALLOW_CONNECTIONS false"
+      PGPASSWORD="$ACC_DB_PASSWORD" psql \
+        --host=postgres-acc --port=5432 --username="$ACC_DB_USER" \
+        --dbname=acc_admin --no-password --no-psqlrc --set=ON_ERROR_STOP=1 \
+        --command="REVOKE CONNECT ON DATABASE $staging FROM PUBLIC"
+      PGPASSWORD="$ACC_DB_PASSWORD" psql \
+        --host=postgres-acc --port=5432 --username="$ACC_DB_USER" \
+        --dbname=acc_admin --no-password --no-psqlrc --set=ON_ERROR_STOP=1 \
+        --command="ALTER DATABASE $staging ALLOW_CONNECTIONS true"
+      PGPASSWORD="$ACC_DB_PASSWORD" pg_restore \
+        --host=postgres-acc --port=5432 --username="$ACC_DB_USER" \
+        --dbname="$staging" --no-password --exit-on-error --no-owner --no-acl "$dump"
+
+      PGPASSWORD="$ACC_DB_PASSWORD" dropdb \
+        --host=postgres-acc --port=5432 --username="$ACC_DB_USER" \
+        --maintenance-db=acc_admin --no-password --if-exists --force "$db"
+      PGPASSWORD="$ACC_DB_PASSWORD" psql \
+        --host=postgres-acc --port=5432 --username="$ACC_DB_USER" \
+        --dbname=acc_admin --no-password --no-psqlrc --set=ON_ERROR_STOP=1 \
+        --command="ALTER DATABASE $staging RENAME TO $db"
+      PGPASSWORD="$ACC_DB_PASSWORD" psql \
+        --host=postgres-acc --port=5432 --username="$ACC_DB_USER" \
+        --dbname=acc_admin --no-password --no-psqlrc --set=ON_ERROR_STOP=1 \
+        --command="GRANT CONNECT ON DATABASE $db TO acc_user"
+      rm -f "$dump"
+      echo "Database $db refreshed."
+    done
+
+    count=$(PGPASSWORD="$ACC_DB_PASSWORD" psql \
+      --host=postgres-acc --port=5432 --username="$ACC_DB_USER" \
+      --dbname=acc_admin --no-password --no-psqlrc --tuples-only --no-align \
+      --command="SELECT count(*) FROM pg_database WHERE NOT datistemplate AND datname <> 'acc_admin'")
+    echo "ACC refresh completed; copied database count: $count."
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-acc-sync
+  namespace: nutritrack
+  labels:
+    app.kubernetes.io/part-of: nutritrack-acc
+spec:
+  schedule: "0 3 * * 0"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: postgres-acc-sync
+            app.kubernetes.io/part-of: nutritrack-acc
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          containers:
+            - name: sync
+              image: nutritrack/postgres:latest
+              imagePullPolicy: Never
+              command: ["/bin/sh", "/scripts/sync.sh"]
+              env:
+                - name: PROD_DB_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-acc-export
+                      key: username
+                - name: PROD_DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-acc-export
+                      key: password
+                - name: ACC_DB_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-acc-sync
+                      key: username
+                - name: ACC_DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-acc-sync
+                      key: password
+              volumeMounts:
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+                - name: work
+                  mountPath: /work
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                  ephemeral-storage: 64Mi
+                limits:
+                  cpu: "1"
+                  memory: 1Gi
+                  ephemeral-storage: 4Gi
+          volumes:
+            - name: script
+              configMap:
+                name: postgres-acc-sync-script
+                defaultMode: 0555
+            - name: work
+              emptyDir:
+                sizeLimit: 4Gi
