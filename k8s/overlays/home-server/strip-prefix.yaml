@@ -4,6 +4,27 @@ metadata:
   name: strip-nutritrack-prefix
   namespace: nutritrack
 spec:
+  chain:
+    middlewares:
+      - name: strip-nutritrack-path
+      - name: clear-x-forwarded-prefix
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-nutritrack-path
+  namespace: nutritrack
+spec:
   stripPrefix:
     prefixes:
       - /nutritrack
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: clear-x-forwarded-prefix
+  namespace: nutritrack
+spec:
+  headers:
+    customRequestHeaders:
+      X-Forwarded-Prefix: ""
