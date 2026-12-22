@@ -14,7 +14,7 @@ vi.mock('../../platform/healthConnect', async (importOriginal) => {
 })
 vi.mock('../../api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/client')>()
-  return { ...actual, fetchSleep: vi.fn(), fetchLatestVitals: vi.fn() }
+  return { ...actual, fetchSleep: vi.fn(), fetchLatestVitals: vi.fn(), fetchVitals: vi.fn() }
 })
 
 const granted = Object.fromEntries(hc.HC_TYPES.map((t) => [t, 'GRANTED'])) as unknown as hc.HcPermissions
@@ -31,6 +31,7 @@ function renderIn(ui: ReactElement) {
 beforeEach(() => {
   vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'available', backgroundReadSupported: false })
   vi.mocked(hc.getPermissions).mockResolvedValue(granted)
+  vi.mocked(client.fetchVitals).mockResolvedValue([])
 })
 
 afterEach(() => {
@@ -65,5 +66,128 @@ describe('vitals detail', () => {
     renderIn(<VitalsDetailPage />)
     expect(screen.getAllByText('Loading…').length).toBeGreaterThan(0)
     expect(screen.queryByLabelText('No data')).not.toBeInTheDocument()
+  })
+
+  it('renders a 14-day time-series chart with min/avg/max summary alongside the latest reading', async () => {
+    const today = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const dayStr = (offsetDays: number) => {
+      const d = new Date(today)
+      d.setDate(d.getDate() - offsetDays)
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+    }
+
+    vi.mocked(client.fetchLatestVitals).mockResolvedValue([
+      {
+        recordType: 'RESTING_HEART_RATE',
+        time: today.toISOString(),
+        value: 58,
+        value2: null,
+        subtype: null,
+        location: null,
+        dataOrigin: 'wearable',
+      },
+    ])
+    vi.mocked(client.fetchVitals).mockImplementation(async ({ type }) => {
+      if (type !== 'RESTING_HEART_RATE') return []
+      return [
+        {
+          id: 1,
+          hcRecordId: 'r1',
+          recordType: 'RESTING_HEART_RATE',
+          startTime: today.toISOString(),
+          endTime: today.toISOString(),
+          localDate: dayStr(4),
+          value: 62,
+          value2: null,
+          subtype: null,
+          location: null,
+          dataOrigin: 'wearable',
+        },
+        {
+          id: 2,
+          hcRecordId: 'r2',
+          recordType: 'RESTING_HEART_RATE',
+          startTime: today.toISOString(),
+          endTime: today.toISOString(),
+          localDate: dayStr(2),
+          value: 60,
+          value2: null,
+          subtype: null,
+          location: null,
+          dataOrigin: 'wearable',
+        },
+        {
+          id: 3,
+          hcRecordId: 'r3',
+          recordType: 'RESTING_HEART_RATE',
+          startTime: today.toISOString(),
+          endTime: today.toISOString(),
+          localDate: dayStr(0),
+          value: 58,
+          value2: null,
+          subtype: null,
+          location: null,
+          dataOrigin: 'wearable',
+        },
+      ]
+    })
+
+    renderIn(<VitalsDetailPage />)
+
+    expect(await screen.findByText('58 bpm')).toBeInTheDocument()
+    expect(await screen.findByRole('img', { name: 'Resting heart rate, 14 days, 3 recorded' })).toBeInTheDocument()
+    const summary = screen.getByLabelText('Resting heart rate summary')
+    expect(summary).toHaveTextContent('Min')
+    expect(summary).toHaveTextContent('58 bpm')
+    expect(summary).toHaveTextContent('Avg')
+    expect(summary).toHaveTextContent('60 bpm')
+    expect(summary).toHaveTextContent('Max')
+    expect(summary).toHaveTextContent('62 bpm')
+    expect(client.fetchVitals).toHaveBeenCalledTimes(5)
+  })
+
+  it('shows empty message when latest reading exists but no readings fall in the 14-day window', async () => {
+    vi.mocked(client.fetchLatestVitals).mockResolvedValue([
+      {
+        recordType: 'OXYGEN_SATURATION',
+        time: '2025-01-01T00:00:00Z',
+        value: 98,
+        value2: null,
+        subtype: null,
+        location: null,
+        dataOrigin: 'wearable',
+      },
+    ])
+    vi.mocked(client.fetchVitals).mockResolvedValue([])
+
+    renderIn(<VitalsDetailPage />)
+
+    expect(await screen.findByText('98 %')).toBeInTheDocument()
+    expect(await screen.findByText('No readings in the last 14 days.')).toBeInTheDocument()
+  })
+
+  it('shows chart retry state without hiding the latest reading when the series query fails', async () => {
+    vi.mocked(client.fetchLatestVitals).mockResolvedValue([
+      {
+        recordType: 'BODY_TEMPERATURE',
+        time: new Date().toISOString(),
+        value: 36.7,
+        value2: null,
+        subtype: null,
+        location: null,
+        dataOrigin: 'wearable',
+      },
+    ])
+    vi.mocked(client.fetchVitals).mockImplementation(async ({ type }) => {
+      if (type === 'BODY_TEMPERATURE') throw new Error('503')
+      return []
+    })
+
+    renderIn(<VitalsDetailPage />)
+
+    expect(await screen.findByText('36.7 °C')).toBeInTheDocument()
+    expect(await screen.findByText('Could not load the 14-day trend.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry chart' })).toBeInTheDocument()
   })
 })

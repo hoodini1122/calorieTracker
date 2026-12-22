@@ -44,7 +44,7 @@ import { pruneUploads, recordUploads, removeEntries, staleEntries, type Uploaded
 
 export const TOTALS_WINDOW_DAYS = 30
 export const BACKFILL_MAX_DAYS = 30
-export const MIN_PASS_INTERVAL_MS = 15 * 60 * 1000
+export const MIN_PASS_INTERVAL_MS = 30 * 1000
 export const MAX_ITEMS_PER_BATCH = 1000
 export const MAX_SAMPLES_PER_BATCH = 20_000
 export const MAX_BACKFILL_PAGES = 500

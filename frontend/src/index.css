@@ -4239,3 +4239,105 @@ button {
   min-height: 48px;
 }
 
+/* ---- Vitals 14-day area trend charts ---- */
+
+.vital-chart-panel {
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.85rem 0.65rem;
+  border-radius: 0.9rem;
+  background: var(--canvas);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+.vital-chart-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.vital-chart-title {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.vital-chart-range {
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.vital-chart-status {
+  margin: 0.25rem 0 0;
+  display: grid;
+  gap: 0.45rem;
+  justify-items: start;
+}
+
+.trend-chart-area {
+  margin: 0;
+}
+
+.trend-chart-area svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.trend-area-gridline {
+  stroke: rgba(15, 23, 42, 0.09);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.trend-area-axis-label {
+  fill: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-area-dot {
+  transition: r 140ms ease;
+}
+
+.trend-area-dot:hover {
+  r: 4.6;
+}
+
+.trend-area-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+.trend-area-stat {
+  display: grid;
+  gap: 0.08rem;
+  text-align: center;
+}
+
+.trend-area-stat-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.trend-area-stat strong {
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+

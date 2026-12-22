@@ -1,5 +1,7 @@
 package com.nutritrack.food;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -13,6 +15,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.nutritrack.food.domain.BarcodeLookupFailureRepository;
 import com.nutritrack.food.domain.Product;
 import com.nutritrack.food.domain.ProductRepository;
 import com.nutritrack.food.domain.ProductSource;
@@ -62,12 +65,14 @@ class ProductControllerTest {
 
   @Autowired private MockMvc mockMvc;
   @Autowired private ProductRepository productRepository;
+  @Autowired private BarcodeLookupFailureRepository barcodeLookupFailureRepository;
 
   @MockitoBean private OffClient offClient;
   @MockitoBean private NevoClient nevoClient;
 
   @BeforeEach
   void defaultNevoSearch() {
+    barcodeLookupFailureRepository.deleteAll();
     when(nevoClient.searchFoods(anyString(), anyInt())).thenReturn(List.of());
   }
 
@@ -146,7 +151,7 @@ class ProductControllerTest {
   }
 
   @Test
-  void barcodeMissReturns404() throws Exception {
+  void barcodeMissReturns404AndRecordsFailure() throws Exception {
     when(offClient.fetchByBarcode(eq("0000000000000"))).thenReturn(Optional.empty());
 
     mockMvc
@@ -154,6 +159,43 @@ class ProductControllerTest {
             get("/api/products/barcode/0000000000000")
                 .with(asUser()))
         .andExpect(status().isNotFound());
+
+    assertThat(barcodeLookupFailureRepository.findAll())
+        .singleElement()
+        .satisfies(
+            failure -> {
+              assertThat(failure.getBarcode()).isEqualTo("0000000000000");
+              assertThat(failure.getUserId()).isEqualTo(USER_ID);
+              assertThat(failure.getFailedAt()).isNotNull();
+            });
+
+    mockMvc
+        .perform(get("/api/products/lookup-failures").with(asUser()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", hasSize(1)))
+        .andExpect(jsonPath("$[0].barcode").value("0000000000000"))
+        .andExpect(jsonPath("$[0].userId").value(USER_ID.toString()))
+        .andExpect(jsonPath("$[0].failedAt").exists());
+  }
+
+  @Test
+  void lookupFailuresEndpointRespectsLimitAndRequiresAuth() throws Exception {
+    when(offClient.fetchByBarcode(eq("0000000000001"))).thenReturn(Optional.empty());
+    when(offClient.fetchByBarcode(eq("0000000000002"))).thenReturn(Optional.empty());
+
+    mockMvc.perform(get("/api/products/lookup-failures")).andExpect(status().isUnauthorized());
+
+    mockMvc
+        .perform(get("/api/products/barcode/0000000000001").with(asUser()))
+        .andExpect(status().isNotFound());
+    mockMvc
+        .perform(get("/api/products/barcode/0000000000002").with(asUser()))
+        .andExpect(status().isNotFound());
+
+    mockMvc
+        .perform(get("/api/products/lookup-failures").param("limit", "1").with(asUser()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", hasSize(1)));
   }
 
   @Test

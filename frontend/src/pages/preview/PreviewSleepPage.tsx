@@ -165,10 +165,6 @@ export default function PreviewSleepPage() {
         </div>
       </DashboardCard>
 
-      <DashboardCard density="insight" title="Recovery note" eyebrow={sleep.qualityLabel}>
-        <p className="wellness-note-copy">{sleep.note}</p>
-      </DashboardCard>
-
       <PreviewQuickAddDock />
     </main>
   )

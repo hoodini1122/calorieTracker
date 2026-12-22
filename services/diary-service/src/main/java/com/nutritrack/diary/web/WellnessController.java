@@ -48,7 +48,6 @@ public class WellnessController {
             request.startedAt(),
             request.endedAt(),
             request.qualityScore(),
-            request.note(),
             request.source(),
             request.sourceId());
     HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
@@ -138,7 +137,6 @@ public class WellnessController {
       @NotNull OffsetDateTime startedAt,
       @NotNull OffsetDateTime endedAt,
       @Min(0) @Max(100) Integer qualityScore,
-      String note,
       WellnessSource source,
       @Size(max = 128) String sourceId) {}
 
@@ -148,7 +146,6 @@ public class WellnessController {
       Instant endedAt,
       int durationMin,
       Integer qualityScore,
-      String note,
       LocalDate date,
       Instant createdAt,
       WellnessSource source,
@@ -160,7 +157,6 @@ public class WellnessController {
           sleep.getEndedAt(),
           sleep.getDurationMin(),
           sleep.getQualityScore(),
-          sleep.getNote(),
           sleep.getWakeDate(),
           sleep.getCreatedAt(),
           sleep.getSource(),

@@ -71,7 +71,7 @@ class WellnessControllerTest {
     createSleep(
         owner,
         """
-        {"startedAt":"2026-07-21T23:18:00Z","endedAt":"2026-07-22T07:00:00Z","qualityScore":84,"note":"Restful"}
+        {"startedAt":"2026-07-21T23:18:00Z","endedAt":"2026-07-22T07:00:00Z","qualityScore":84,"note":"Ignored"}
         """);
     MvcResult nap =
         createSleep(
@@ -97,14 +97,14 @@ class WellnessControllerTest {
         .andExpect(jsonPath("$[0].id").value(napId))
         .andExpect(jsonPath("$[0].durationMin").value(30))
         .andExpect(jsonPath("$[0].qualityScore").value((Object) null))
-        .andExpect(jsonPath("$[0].note").value((Object) null))
+        .andExpect(jsonPath("$[0].note").doesNotExist())
         .andExpect(jsonPath("$[0].date").value("2026-07-22"))
         .andExpect(jsonPath("$[0].createdAt").exists())
         .andExpect(jsonPath("$[0].source").value("MANUAL"))
         .andExpect(jsonPath("$[0].sourceId").value((Object) null))
         .andExpect(jsonPath("$[1].durationMin").value(462))
         .andExpect(jsonPath("$[1].qualityScore").value(84))
-        .andExpect(jsonPath("$[1].note").value("Restful"))
+        .andExpect(jsonPath("$[1].note").doesNotExist())
         .andExpect(jsonPath("$[1].source").value("MANUAL"))
         .andExpect(jsonPath("$[1].sourceId").value((Object) null));
 
@@ -257,10 +257,11 @@ class WellnessControllerTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         """
-                        {"startedAt":"2026-07-21T23:00:00Z","endedAt":"2026-07-22T06:00:00Z","qualityScore":72,"note":"Initial","source":"HEALTH_CONNECT","sourceId":"hc-sleep-uuid-1"}
+                        {"startedAt":"2026-07-21T23:00:00Z","endedAt":"2026-07-22T06:00:00Z","qualityScore":72,"source":"HEALTH_CONNECT","sourceId":"hc-sleep-uuid-1"}
                         """))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.durationMin").value(420))
+            .andExpect(jsonPath("$.note").doesNotExist())
             .andExpect(jsonPath("$.source").value("HEALTH_CONNECT"))
             .andExpect(jsonPath("$.sourceId").value("hc-sleep-uuid-1"))
             .andReturn();
@@ -275,13 +276,13 @@ class WellnessControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"startedAt":"2026-07-22T22:30:00Z","endedAt":"2026-07-23T06:30:00Z","qualityScore":88,"note":"Synced again","source":"HEALTH_CONNECT","sourceId":"hc-sleep-uuid-1"}
+                    {"startedAt":"2026-07-22T22:30:00Z","endedAt":"2026-07-23T06:30:00Z","qualityScore":88,"source":"HEALTH_CONNECT","sourceId":"hc-sleep-uuid-1"}
                     """))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value(sleepId))
         .andExpect(jsonPath("$.durationMin").value(480))
         .andExpect(jsonPath("$.qualityScore").value(88))
-        .andExpect(jsonPath("$.note").value("Synced again"))
+        .andExpect(jsonPath("$.note").doesNotExist())
         .andExpect(jsonPath("$.date").value("2026-07-23"))
         .andExpect(jsonPath("$.source").value("HEALTH_CONNECT"))
         .andExpect(jsonPath("$.sourceId").value("hc-sleep-uuid-1"));
@@ -505,7 +506,9 @@ class WellnessControllerTest {
         .andExpect(jsonPath("$.targets.sleepMin").value(480))
         .andExpect(jsonPath("$.sleep").value((Object) null))
         .andExpect(jsonPath("$.activity").value((Object) null))
-        .andExpect(jsonPath("$.mood").value((Object) null));
+        .andExpect(jsonPath("$.mood").value((Object) null))
+        .andExpect(jsonPath("$.sleepDebtMin").value((Object) null))
+        .andExpect(jsonPath("$.scheduleScore").value((Object) null));
 
     // Add logs for another user on the same date (must never leak into owner's summary)
     createSleep(
@@ -534,7 +537,7 @@ class WellnessControllerTest {
         createSleep(
             owner,
             """
-            {"startedAt":"2026-07-21T23:18:00Z","endedAt":"2026-07-22T07:00:00Z","qualityScore":84,"note":"Great"}
+            {"startedAt":"2026-07-21T23:18:00Z","endedAt":"2026-07-22T07:00:00Z","qualityScore":84}
             """);
     createActivity(
         owner,
@@ -580,7 +583,9 @@ class WellnessControllerTest {
         .andExpect(jsonPath("$.activity.activeMinutes").value(32))
         .andExpect(jsonPath("$.mood.moodId").value(idOf(latestMood)))
         .andExpect(jsonPath("$.mood.score").value(4))
-        .andExpect(jsonPath("$.mood.label").value("Good"));
+        .andExpect(jsonPath("$.mood.label").value("Good"))
+        .andExpect(jsonPath("$.sleepDebtMin").value(18))
+        .andExpect(jsonPath("$.scheduleScore").value((Object) null));
   }
 
   @Test
@@ -630,7 +635,67 @@ class WellnessControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.sleep.qualityLabel").value("Fair"))
         .andExpect(jsonPath("$.sleep.bedtime").value("23:18"))
-        .andExpect(jsonPath("$.sleep.wakeTime").value("07:00"));
+        .andExpect(jsonPath("$.sleep.wakeTime").value("07:00"))
+        .andExpect(jsonPath("$.sleepDebtMin").value(18))
+        .andExpect(jsonPath("$.scheduleScore").value((Object) null));
+  }
+
+  @Test
+  void wellnessSummaryComputesRollingSevenNightDebtAndScheduleScore() throws Exception {
+    Jwt owner = jwtForUser("00000000-0000-0000-0000-000000002801");
+    Jwt other = jwtForUser("00000000-0000-0000-0000-000000002802");
+
+    // Outside the 7-night window [2026-07-16..2026-07-22]: must be ignored
+    createSleep(
+        owner,
+        """
+        {"startedAt":"2026-07-14T23:00:00Z","endedAt":"2026-07-15T04:00:00Z"}
+        """);
+    // Other user inside window: must be ignored
+    createSleep(
+        other,
+        """
+        {"startedAt":"2026-07-20T01:00:00Z","endedAt":"2026-07-20T05:00:00Z"}
+        """);
+
+    // Single night inside window: debt available immediately, schedule score still null
+    createSleep(
+        owner,
+        """
+        {"startedAt":"2026-07-15T23:00:00Z","endedAt":"2026-07-16T06:00:00Z"}
+        """);
+    mockMvc
+        .perform(
+            get("/api/diary/wellness/summary")
+                .queryParam("date", "2026-07-22")
+                .with(SecurityMockMvcRequestPostProcessors.jwt().jwt(owner)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.sleep").value((Object) null))
+        .andExpect(jsonPath("$.sleepDebtMin").value(60))
+        .andExpect(jsonPath("$.scheduleScore").value((Object) null));
+
+    // Add an oversleep night (540m -> +0 debt) with identical bedtime/wake times
+    createSleep(
+        owner,
+        """
+        {"startedAt":"2026-07-20T22:00:00Z","endedAt":"2026-07-21T07:00:00Z"}
+        """);
+    // Add requested night (420m -> +60 debt)
+    createSleep(
+        owner,
+        """
+        {"startedAt":"2026-07-21T23:00:00Z","endedAt":"2026-07-22T06:00:00Z"}
+        """);
+
+    mockMvc
+        .perform(
+            get("/api/diary/wellness/summary")
+                .queryParam("date", "2026-07-22")
+                .with(SecurityMockMvcRequestPostProcessors.jwt().jwt(owner)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.sleep.durationMin").value(420))
+        .andExpect(jsonPath("$.sleepDebtMin").value(120))
+        .andExpect(jsonPath("$.scheduleScore").value(76));
   }
 
   private MvcResult createSleep(Jwt jwt, String body) throws Exception {

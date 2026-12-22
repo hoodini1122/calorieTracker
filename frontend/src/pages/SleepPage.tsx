@@ -29,6 +29,12 @@ import {
 import QuickLogSheet from '../wellness/QuickLogSheet'
 import { LOAD_ERROR_COPY } from './health/HealthCard'
 
+function scheduleConsistencyLabel(score: number): string {
+  if (score >= 80) return 'Consistent'
+  if (score >= 60) return 'Moderate'
+  return 'Irregular'
+}
+
 export default function SleepPage() {
   const [selectedDate, setSelectedDate] = useState(() => formatLocalDate())
   const [quickLogOpen, setQuickLogOpen] = useState(false)
@@ -77,7 +83,8 @@ export default function SleepPage() {
   const sleep = wellness?.sleep ?? null
   const logs = sleepLogsQuery.data ?? []
   const goalPercent = sleep ? Math.min(100, Math.round((sleep.durationMin / targetMin) * 100)) : 0
-  const debtMin = sleep ? Math.max(0, targetMin - sleep.durationMin) : null
+  const debtMin = wellness?.sleepDebtMin ?? null
+  const scheduleScore = wellness?.scheduleScore ?? null
   const errors = [wellnessQuery.error, sleepLogsQuery.error, removeSleep.error].filter(Boolean)
 
   // Selected night Health Connect session and stages.
@@ -122,7 +129,6 @@ export default function SleepPage() {
     sevenNightWellnessQueries.some((q) => q.isLoading) ||
     (sleepAllowed && healthSleepQuery.isLoading)
 
-  const recoveryNote = logs.find((entry) => entry.note && entry.note.trim().length > 0)?.note?.trim() ?? null
   const sleepAccessCopy = sleepAccess ? degradedCopy(sleepAccess) : null
 
   return (
@@ -291,9 +297,25 @@ export default function SleepPage() {
       <DashboardCard
         density="insight"
         title="Schedule consistency"
-        eyebrow="Target window"
+        eyebrow={scheduleScore != null ? scheduleConsistencyLabel(scheduleScore) : 'Target window'}
       >
-        <p className="empty-copy">No schedule consistency score available yet.</p>
+        {scheduleScore != null ? (
+          <>
+            <RangeBandBar
+              label="Schedule consistency"
+              valueLabel={`${scheduleScore} / 100`}
+              percent={scheduleScore}
+              tone="sleep"
+            />
+            <p className="product-meta">
+              Based on bedtime and wake-time regularity over the last 7 nights.
+            </p>
+          </>
+        ) : (
+          <p className="empty-copy">
+            Log at least 2 nights of sleep to see your schedule consistency score.
+          </p>
+        )}
       </DashboardCard>
 
       <DashboardCard
@@ -335,18 +357,6 @@ export default function SleepPage() {
 
       <DashboardCard
         density="insight"
-        title="Recovery note"
-        eyebrow={sleep ? sleep.qualityLabel || sleepQualityLabel(sleep.qualityScore) : 'No data'}
-      >
-        {recoveryNote ? (
-          <p className="wellness-note-copy">{recoveryNote}</p>
-        ) : (
-          <p className="empty-copy">No recovery note recorded for this night.</p>
-        )}
-      </DashboardCard>
-
-      <DashboardCard
-        density="insight"
         icon={
           <span className="card-icon card-icon-sleep" aria-hidden="true">
             <IconMoon />
@@ -367,7 +377,6 @@ export default function SleepPage() {
                   )}
                   <p className="wellness-log-time">
                     {formatTimeShort(entry.startedAt)} → {formatTimeShort(entry.endedAt)}
-                    {entry.note ? ` · ${entry.note}` : ''}
                   </p>
                 </div>
                 <button

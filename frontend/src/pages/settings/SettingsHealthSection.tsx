@@ -163,7 +163,7 @@ export default function SettingsHealthSection() {
 
       <section aria-label="Sync">
         <p className="product-meta">
-          {running ? progressText(progress) : lastResult ?? 'Syncs when you open the app, at most every 15 minutes.'}
+          {running ? progressText(progress) : lastResult ?? 'Syncs while the app is open, every 30 seconds.'}
         </p>
         {running ? (
           <button type="button" className="button-secondary" onClick={() => cancelHealthSync()}>

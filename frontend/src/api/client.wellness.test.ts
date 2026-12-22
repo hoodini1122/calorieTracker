@@ -50,6 +50,8 @@ describe('wellness API client', () => {
       date: '2026-07-22',
       targets: { steps: 10000, activeMinutes: 45, sleepMin: 480 },
       sleep: null,
+      sleepDebtMin: 45,
+      scheduleScore: 82,
       activity: { activityId: 'a1', steps: 8400, activeMinutes: 40 },
       mood: null,
     }
@@ -88,7 +90,6 @@ describe('wellness API client', () => {
       endedAt: '2026-07-22T07:00:00.000Z',
       durationMin: 465,
       qualityScore: 84,
-      note: 'Slept well',
       date: '2026-07-22',
       createdAt: '2026-07-22T07:05:00.000Z',
     }
@@ -101,7 +102,6 @@ describe('wellness API client', () => {
       startedAt: '2026-07-21T23:15:00.000Z',
       endedAt: '2026-07-22T07:00:00.000Z',
       qualityScore: 84,
-      note: 'Slept well',
     })
 
     expect(result).toEqual(created)
@@ -117,7 +117,6 @@ describe('wellness API client', () => {
           startedAt: '2026-07-21T23:15:00.000Z',
           endedAt: '2026-07-22T07:00:00.000Z',
           qualityScore: 84,
-          note: 'Slept well',
         }),
       }),
     )
