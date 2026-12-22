@@ -70,7 +70,7 @@ metadata:
   labels:
     app.kubernetes.io/part-of: nutritrack-acc
 spec:
-  schedule: "0 3 * * *"
+  schedule: "0 3 * * 0"
   timeZone: Etc/UTC
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 1800

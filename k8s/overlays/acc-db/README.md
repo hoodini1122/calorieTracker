@@ -15,13 +15,24 @@ The NodePort is filtered by `postgres-acc-lan-only` to `192.168.1.0/24` and the
 sync Job. The production PostgreSQL Service remains ClusterIP-only. Do not add
 an Ingress or public route for `postgres-acc`.
 
+Connections use TLS. For certificate verification, trust the bundled
+`acc-db-ca.crt` and connect by the IP SAN:
+
+```sh
+psql "host=192.168.1.70 port=30432 dbname=users user=nutritrack sslmode=verify-full sslrootcert=/path/to/acc-db-ca.crt"
+```
+
+Kubernetes Secret `postgres-acc-tls` holds the server certificate and private
+key; do not commit the key. The server certificate is valid through March 26,
+2029; renew the Secret and bundled CA before it expires or if the node IP changes.
+
 ## Refresh behavior
 
-`postgres-acc-sync` copies every non-template production database daily at
-03:00 UTC. Each database is dumped, restored into a staging database, then
-swapped into place, so a failed dump/restore leaves the prior ACC database
-intact. The swap disconnects clients using that database briefly. Any changes
-made directly to ACC are replaced by the next refresh; this is a writable
+`postgres-acc-sync` copies every non-template production database weekly on
+Sundays at 03:00 UTC. Each database is dumped, restored into a staging
+database, then swapped into place, so a failed dump/restore leaves the prior ACC
+database intact. The swap disconnects clients using that database briefly. Any
+changes made directly to ACC are replaced by the next refresh; this is a writable
 copy, not a standby or backup.
 
 A successful manual initial refresh is run after deployment with:
@@ -34,6 +45,10 @@ Use a unique Job name for each manual run. CronJob logs report database-level
 progress without printing row contents.
 
 ## Apply
+
+The namespace, `db-credentials` Secret, and `postgres-acc-tls` Secret must exist
+before applying. Keep Secret data out of Git. The `nutritrack/postgres:latest`
+image must be available to K3s on the node.
 
 ```sh
 kubectl apply -k k8s/overlays/acc-db

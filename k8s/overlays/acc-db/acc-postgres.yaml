@@ -34,10 +34,38 @@ spec:
         app: postgres-acc
         app.kubernetes.io/part-of: nutritrack-acc
     spec:
+      initContainers:
+        - name: prepare-tls-files
+          image: nutritrack/postgres:latest
+          imagePullPolicy: Never
+          command: ["/bin/sh", "-ec"]
+          args:
+            - cp /source/tls.crt /tls/tls.crt; cp /source/tls.key /tls/tls.key; chown 70:70 /tls/tls.crt /tls/tls.key; chmod 0644 /tls/tls.crt; chmod 0600 /tls/tls.key
+          volumeMounts:
+            - name: tls-secret
+              mountPath: /source
+              readOnly: true
+            - name: tls-work
+              mountPath: /tls
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
       containers:
         - name: postgres
           image: nutritrack/postgres:latest
           imagePullPolicy: Never
+          args:
+            - postgres
+            - -c
+            - ssl=on
+            - -c
+            - ssl_cert_file=/etc/postgresql/tls/tls.crt
+            - -c
+            - ssl_key_file=/etc/postgresql/tls/tls.key
           ports:
             - name: postgres
               containerPort: 5432
@@ -58,6 +86,9 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data
+            - name: tls-work
+              mountPath: /etc/postgresql/tls
+              readOnly: true
           resources:
             requests:
               cpu: 250m
@@ -79,6 +110,12 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: postgres-acc-pvc
+        - name: tls-secret
+          secret:
+            secretName: postgres-acc-tls
+            defaultMode: 0400
+        - name: tls-work
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
