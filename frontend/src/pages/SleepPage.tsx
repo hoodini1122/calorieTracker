@@ -1,24 +1,45 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { deleteSleep, fetchDiarySleep, fetchWellnessSummary } from '../api/client'
-import { formatDiaryDayLabel, formatLocalDate } from '../diary/formatDay'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  deleteSleep,
+  fetchDiarySleep,
+  fetchSleep,
+  fetchWellnessSummary,
+} from '../api/client'
+import { formatDiaryDayLabel, formatLocalDate, shiftLocalDate } from '../diary/formatDay'
+import { degradedCopy } from '../health/healthView'
+import { dayList } from '../health/trends'
+import { typeAccessState, useHealthAccess } from '../health/useHealthAccess'
 import { DashboardCard, MetricCard } from '../ui/Card'
 import { IconMoon } from '../ui/Icons'
-import { MacroMiniRing, RangeBandBar } from '../ui/MiniCharts'
+import {
+  MacroMiniRing,
+  RangeBandBar,
+  SleepStagesBar,
+  Sparkline,
+} from '../ui/MiniCharts'
 import {
   buildWeekStrip,
+  extractSleepStages,
   formatDuration,
   formatTimeShort,
+  pickSleepSessionForDate,
   sleepQualityLabel,
 } from '../wellness/formatWellness'
 import QuickLogSheet from '../wellness/QuickLogSheet'
+import { LOAD_ERROR_COPY } from './health/HealthCard'
 
 export default function SleepPage() {
   const [selectedDate, setSelectedDate] = useState(() => formatLocalDate())
   const [quickLogOpen, setQuickLogOpen] = useState(false)
   const queryClient = useQueryClient()
+  const access = useHealthAccess()
   const today = formatLocalDate()
   const weekDays = buildWeekStrip(selectedDate, (iso) => formatDiaryDayLabel(iso, today))
+  const sevenNightFrom = shiftLocalDate(selectedDate, -6)
+  const sevenNightDates = dayList(sevenNightFrom, selectedDate)
+  const sleepAccess = typeAccessState(access.data, 'SLEEP_SESSION')
+  const sleepAllowed = sleepAccess === null
 
   const wellnessQuery = useQuery({
     queryKey: ['wellness-summary', selectedDate],
@@ -27,6 +48,18 @@ export default function SleepPage() {
   const sleepLogsQuery = useQuery({
     queryKey: ['sleep-logs', selectedDate],
     queryFn: () => fetchDiarySleep(selectedDate),
+  })
+  const healthSleepQuery = useQuery({
+    queryKey: ['health', 'sleep', '7d', sevenNightFrom, selectedDate],
+    queryFn: () => fetchSleep({ from: sevenNightFrom, to: selectedDate }),
+    enabled: sleepAllowed,
+  })
+  const sevenNightWellnessQueries = useQueries({
+    queries: sevenNightDates.map((date) => ({
+      queryKey: ['wellness-summary', date],
+      queryFn: () => fetchWellnessSummary(date),
+      enabled: date !== selectedDate,
+    })),
   })
 
   const removeSleep = useMutation({
@@ -46,6 +79,51 @@ export default function SleepPage() {
   const goalPercent = sleep ? Math.min(100, Math.round((sleep.durationMin / targetMin) * 100)) : 0
   const debtMin = sleep ? Math.max(0, targetMin - sleep.durationMin) : null
   const errors = [wellnessQuery.error, sleepLogsQuery.error, removeSleep.error].filter(Boolean)
+
+  // Selected night Health Connect session and stages.
+  const selectedSession = sleepAllowed
+    ? pickSleepSessionForDate(healthSleepQuery.data, selectedDate)
+    : null
+  const sleepStages = extractSleepStages(selectedSession)
+  const awakeMin = selectedSession?.awakeMinutes ?? 0
+  const selectedDurationMin = sleep?.durationMin ?? selectedSession?.durationMinutes ?? null
+  const timeInBedMin = selectedDurationMin != null ? selectedDurationMin + Math.max(0, awakeMin) : null
+
+  // Build 7-night duration & quality arrays (gaps skipped, never fabricated as zero).
+  const wellnessByDate = new Map(
+    sevenNightDates.map((date, idx) => [
+      date,
+      date === selectedDate ? wellnessQuery.data : sevenNightWellnessQueries[idx]?.data,
+    ]),
+  )
+  const durationTrend: number[] = []
+  const qualityTrend: number[] = []
+  for (const date of sevenNightDates) {
+    const daySleep = wellnessByDate.get(date)?.sleep
+    const session = sleepAllowed ? pickSleepSessionForDate(healthSleepQuery.data, date) : null
+    const duration = daySleep?.durationMin ?? session?.durationMinutes ?? null
+    if (duration != null && duration > 0) {
+      durationTrend.push(duration)
+    }
+    if (daySleep?.qualityScore != null) {
+      qualityTrend.push(daySleep.qualityScore)
+    }
+  }
+  const avgDurationMin =
+    durationTrend.length > 0
+      ? Math.round(durationTrend.reduce((sum, v) => sum + v, 0) / durationTrend.length)
+      : null
+  const avgQuality =
+    qualityTrend.length > 0
+      ? Math.round(qualityTrend.reduce((sum, v) => sum + v, 0) / qualityTrend.length)
+      : null
+  const sevenNightTrendsLoading =
+    wellnessQuery.isLoading ||
+    sevenNightWellnessQueries.some((q) => q.isLoading) ||
+    (sleepAllowed && healthSleepQuery.isLoading)
+
+  const recoveryNote = logs.find((entry) => entry.note && entry.note.trim().length > 0)?.note?.trim() ?? null
+  const sleepAccessCopy = sleepAccess ? degradedCopy(sleepAccess) : null
 
   return (
     <main className="mobile-page wellness-domain-page">
@@ -134,27 +212,138 @@ export default function SleepPage() {
         )}
       </DashboardCard>
 
-      {sleep && (
-        <>
-          <div className="wellness-metric-grid" aria-label="Sleep metrics">
-            <MetricCard label="Goal progress" value={`${goalPercent}%`} tone="sleep" />
-            <MetricCard
-              label="Sleep debt"
-              value={debtMin === 0 ? 'None' : formatDuration(debtMin ?? 0)}
-              tone={debtMin != null && debtMin > 60 ? 'fat' : 'sleep'}
-            />
-          </div>
+      <DashboardCard
+        density="insight"
+        icon={
+          <span className="card-icon card-icon-sleep" aria-hidden="true">
+            <IconMoon />
+          </span>
+        }
+        title="Sleep stages"
+        eyebrow="Optional breakdown"
+      >
+        {sleepAccessCopy && <p className="product-meta">{sleepAccessCopy}</p>}
+        {sleepAllowed && healthSleepQuery.isLoading && (
+          <p className="product-meta">Loading…</p>
+        )}
+        {sleepAllowed && healthSleepQuery.isError && (
+          <>
+            <p className="error">{LOAD_ERROR_COPY}</p>
+            <p>
+              <button
+                type="button"
+                className="button-secondary"
+                onClick={() => void healthSleepQuery.refetch()}
+              >
+                Try again
+              </button>
+            </p>
+          </>
+        )}
+        {sleepAllowed && !healthSleepQuery.isLoading && !healthSleepQuery.isError && (
+          sleepStages ? (
+            <SleepStagesBar label="Sleep stages" stages={sleepStages} />
+          ) : (
+            <p className="empty-copy">No sleep stage data recorded for this night.</p>
+          )
+        )}
+      </DashboardCard>
 
-          <DashboardCard density="insight" title="Target progress" eyebrow={`Goal ${formatDuration(targetMin)}`}>
-            <RangeBandBar
-              label="Sleep duration goal"
-              valueLabel={`${goalPercent}%`}
-              percent={goalPercent}
-              tone="sleep"
-            />
-          </DashboardCard>
-        </>
+      <div className="wellness-metric-grid-3" aria-label="Sleep metrics">
+        <MetricCard
+          label="Time in bed"
+          value={timeInBedMin != null ? formatDuration(timeInBedMin) : '—'}
+          tone="sleep"
+        />
+        <MetricCard
+          label="7-night avg"
+          value={avgDurationMin != null ? formatDuration(avgDurationMin) : '—'}
+          tone="sleep"
+        />
+        <MetricCard
+          label="Sleep debt"
+          value={
+            debtMin == null
+              ? '—'
+              : debtMin === 0
+                ? 'None'
+                : formatDuration(debtMin)
+          }
+          tone={debtMin != null && debtMin > 60 ? 'fat' : 'sleep'}
+        />
+      </div>
+
+      {sleep && (
+        <DashboardCard
+          density="insight"
+          title="Target progress"
+          eyebrow={`Goal ${formatDuration(targetMin)}`}
+        >
+          <RangeBandBar
+            label="Sleep duration goal"
+            valueLabel={`${goalPercent}%`}
+            percent={goalPercent}
+            tone="sleep"
+          />
+        </DashboardCard>
       )}
+
+      <DashboardCard
+        density="insight"
+        title="Schedule consistency"
+        eyebrow="Target window"
+      >
+        <p className="empty-copy">No schedule consistency score available yet.</p>
+      </DashboardCard>
+
+      <DashboardCard
+        density="insight"
+        title="7-night trends"
+        eyebrow={avgQuality != null ? `Avg quality ${avgQuality} / 100` : 'No quality scores yet'}
+      >
+        {sevenNightTrendsLoading ? (
+          <p className="product-meta">Loading…</p>
+        ) : (
+          <div className="wellness-metric-grid">
+            <div>
+              <p className="card-eyebrow">Quality score</p>
+              {qualityTrend.length > 0 ? (
+                <Sparkline
+                  label="7-night sleep quality trend"
+                  points={qualityTrend}
+                  tone="sleep"
+                />
+              ) : (
+                <p className="empty-copy">No quality scores recorded in the last 7 nights.</p>
+              )}
+            </div>
+            <div>
+              <p className="card-eyebrow">Duration</p>
+              {durationTrend.length > 0 ? (
+                <Sparkline
+                  label="7-night sleep duration trend"
+                  points={durationTrend}
+                  tone="sleep"
+                />
+              ) : (
+                <p className="empty-copy">No sleep durations recorded in the last 7 nights.</p>
+              )}
+            </div>
+          </div>
+        )}
+      </DashboardCard>
+
+      <DashboardCard
+        density="insight"
+        title="Recovery note"
+        eyebrow={sleep ? sleep.qualityLabel || sleepQualityLabel(sleep.qualityScore) : 'No data'}
+      >
+        {recoveryNote ? (
+          <p className="wellness-note-copy">{recoveryNote}</p>
+        ) : (
+          <p className="empty-copy">No recovery note recorded for this night.</p>
+        )}
+      </DashboardCard>
 
       <DashboardCard
         density="insight"

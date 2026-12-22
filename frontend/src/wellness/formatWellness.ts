@@ -1,4 +1,6 @@
+import type { HealthSleepSession } from '../api/client'
 import { parseLocalDate, shiftLocalDate } from '../diary/formatDay'
+import type { SleepStageSegment } from '../ui/MiniCharts'
 
 export const MOOD_OPTIONS = [
   { score: 1, label: 'Low' },
@@ -17,6 +19,53 @@ export function formatDuration(minutes: number): string {
 
 export function formatInt(value: number): string {
   return new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(value)
+}
+
+export function formatOneDecimal(value: number): string {
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value)
+}
+
+/**
+ * Extracts sleep stage segments from a health-service sleep session.
+ * Returns null when all four stage fields are missing or sum to zero.
+ */
+export function extractSleepStages(
+  session:
+    | Pick<HealthSleepSession, 'deepMinutes' | 'remMinutes' | 'lightMinutes' | 'awakeMinutes'>
+    | null
+    | undefined,
+): SleepStageSegment[] | null {
+  if (!session) return null
+  const { deepMinutes, remMinutes, lightMinutes, awakeMinutes } = session
+  const hasAny =
+    deepMinutes != null || remMinutes != null || lightMinutes != null || awakeMinutes != null
+  if (!hasAny) return null
+  const stages: SleepStageSegment[] = [
+    { code: 'deep', label: 'Deep', minutes: Math.max(0, deepMinutes ?? 0) },
+    { code: 'rem', label: 'REM', minutes: Math.max(0, remMinutes ?? 0) },
+    { code: 'light', label: 'Light', minutes: Math.max(0, lightMinutes ?? 0) },
+    { code: 'awake', label: 'Awake', minutes: Math.max(0, awakeMinutes ?? 0) },
+  ]
+  const total = stages.reduce((sum, stage) => sum + stage.minutes, 0)
+  return total > 0 ? stages : null
+}
+
+/**
+ * Picks the primary sleep session for a local wake date (`YYYY-MM-DD`).
+ * Prefers the longest session (main night sleep over naps), tie-breaking on latest endTime.
+ */
+export function pickSleepSessionForDate(
+  sessions: HealthSleepSession[] | null | undefined,
+  date: string,
+): HealthSleepSession | null {
+  if (!sessions || sessions.length === 0) return null
+  const matching = sessions.filter((session) => session.localDate === date)
+  if (matching.length === 0) return null
+  return [...matching].sort((a, b) => {
+    const durDiff = (b.durationMinutes ?? -1) - (a.durationMinutes ?? -1)
+    if (durDiff !== 0) return durDiff
+    return b.endTime.localeCompare(a.endTime)
+  })[0]
 }
 
 export function computeBmi(weightKg: number, heightCm: number | null | undefined): string | null {

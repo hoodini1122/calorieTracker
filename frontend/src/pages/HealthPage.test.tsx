@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import HealthPage from './HealthPage'
 import * as client from '../api/client'
 import * as hc from '../platform/healthConnect'
@@ -23,11 +23,49 @@ vi.mock('../api/client', async (importOriginal) => {
     fetchHealthDaily: vi.fn(),
     fetchSleep: vi.fn(),
     fetchLatestVitals: vi.fn(),
+    fetchVitals: vi.fn(),
+    fetchWellnessSummary: vi.fn(),
+    fetchWater: vi.fn(),
+    fetchMood: vi.fn(),
+    fetchWeightHistory: vi.fn(),
+    fetchMe: vi.fn(),
   }
 })
 
-const granted = { STEPS: 'GRANTED', SLEEP_SESSION: 'GRANTED', HEART_RATE: 'GRANTED' } as unknown as hc.HcPermissions
+const granted = {
+  STEPS: 'GRANTED',
+  SLEEP_SESSION: 'GRANTED',
+  HEART_RATE: 'GRANTED',
+  RESTING_HEART_RATE: 'GRANTED',
+  HRV_RMSSD: 'GRANTED',
+} as unknown as hc.HcPermissions
 const allDenied = Object.fromEntries(hc.HC_TYPES.map((t) => [t, 'DENIED'])) as hc.HcPermissions
+
+function mockSecondaryEmpty() {
+  vi.mocked(client.fetchVitals).mockResolvedValue([])
+  vi.mocked(client.fetchWellnessSummary).mockResolvedValue({
+    date: '2026-12-18',
+    targets: { steps: 10000, activeMinutes: 45, sleepMin: 480 },
+    sleep: null,
+    activity: null,
+    mood: null,
+  })
+  vi.mocked(client.fetchWater).mockResolvedValue([])
+  vi.mocked(client.fetchMood).mockResolvedValue([])
+  vi.mocked(client.fetchWeightHistory).mockResolvedValue([])
+  vi.mocked(client.fetchMe).mockResolvedValue({
+    id: 'u1',
+    email: 'alex@example.com',
+    displayName: 'Alex',
+    avatarUrl: null,
+    role: 'USER',
+    sex: null,
+    birthDate: null,
+    heightCm: null,
+    activityLevel: null,
+    objective: 'MAINTAIN',
+  })
+}
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -70,6 +108,10 @@ function withData(steps: number | null, heart: number | null, sleepMinutes: numb
     heart === null ? [] : [{ recordType: 'HEART_RATE', time: '2026-12-18T07:00:00Z', value: heart, value2: null, subtype: null, location: null, dataOrigin: 'com.example' }],
   )
 }
+
+beforeEach(() => {
+  mockSecondaryEmpty()
+})
 
 afterEach(() => {
   vi.clearAllMocks()
@@ -259,5 +301,100 @@ describe('a failed fetch is not an empty day', () => {
     expect(await screen.findByText('No steps recorded today.')).toBeInTheDocument()
     expect(screen.getAllByLabelText('No data').length).toBeGreaterThan(0)
     expect(screen.queryByText(/Could not load/)).not.toBeInTheDocument()
+  })
+})
+
+describe('preview-parity redesign sections', () => {
+  it('renders steps hero ring/band, metric grid with BMI, 30d weight chart, biometrics, and 7-day sparklines without preview banners', async () => {
+    const nowIso = new Date().toISOString()
+    const today = nowIso.slice(0, 10)
+    vi.mocked(hc.getStatus).mockResolvedValue({ availability: 'not_native', backgroundReadSupported: false })
+    vi.mocked(hc.getPermissions).mockResolvedValue(allDenied)
+    vi.mocked(client.fetchHealthDaily).mockResolvedValue({
+      from: today,
+      to: today,
+      days: [{ date: today, metrics: { STEPS: { sum: 9420, min: 0, max: 0, avg: 0, count: 1 } } }],
+    })
+    vi.mocked(client.fetchSleep).mockResolvedValue([
+      {
+        id: 1,
+        hcRecordId: 's1',
+        startTime: nowIso,
+        endTime: nowIso,
+        localDate: today,
+        durationMinutes: 462,
+        dataOrigin: 'com.example',
+        title: null,
+        deepMinutes: 90,
+        remMinutes: 100,
+        lightMinutes: 250,
+        awakeMinutes: 22,
+      },
+    ])
+    vi.mocked(client.fetchLatestVitals).mockResolvedValue([
+      { recordType: 'HEART_RATE', time: nowIso, value: 68, value2: null, subtype: null, location: null, dataOrigin: 'com.example' },
+      { recordType: 'RESTING_HEART_RATE', time: nowIso, value: 58, value2: null, subtype: null, location: null, dataOrigin: 'com.example' },
+      { recordType: 'HRV_RMSSD', time: nowIso, value: 62, value2: null, subtype: null, location: null, dataOrigin: 'com.example' },
+    ])
+    vi.mocked(client.fetchVitals).mockResolvedValue([
+      { id: 1, hcRecordId: 'r1', recordType: 'RESTING_HEART_RATE', startTime: nowIso, endTime: nowIso, localDate: today, value: 58, value2: null, subtype: null, location: null, dataOrigin: 'com.example' },
+    ])
+    vi.mocked(client.fetchWellnessSummary).mockResolvedValue({
+      date: today,
+      targets: { steps: 10000, activeMinutes: 45, sleepMin: 480 },
+      sleep: null,
+      activity: { activityId: 'a1', steps: 9420, activeMinutes: 48 },
+      mood: { moodId: 'm1', score: 4, label: 'Good' },
+    })
+    vi.mocked(client.fetchWater).mockResolvedValue([
+      { id: 'w1', amountMl: 1850, loggedAt: nowIso },
+    ])
+    vi.mocked(client.fetchMood).mockResolvedValue([
+      { id: 'm1', score: 4, label: 'Good', date: today, loggedAt: nowIso, createdAt: nowIso },
+    ])
+    vi.mocked(client.fetchWeightHistory).mockResolvedValue([
+      { id: 'wt1', weightKg: 74.0, measuredAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString() },
+      { id: 'wt2', weightKg: 72.6, measuredAt: nowIso },
+    ])
+    vi.mocked(client.fetchMe).mockResolvedValue({
+      id: 'u1',
+      email: 'alex@example.com',
+      displayName: 'Alex',
+      avatarUrl: null,
+      role: 'USER',
+      sex: null,
+      birthDate: null,
+      heightCm: 180,
+      activityLevel: null,
+      objective: 'MAINTAIN',
+    })
+
+    renderPage()
+
+    expect(await screen.findByText('9,420')).toBeInTheDocument()
+    expect(screen.getByLabelText(/Daily movement/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Steps goal/i)).toBeInTheDocument()
+    expect(screen.getByText('48 min')).toBeInTheDocument()
+    expect(screen.getByText('1,850 ml')).toBeInTheDocument()
+    expect(screen.getAllByText('72.6 kg').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('22.4')).toBeInTheDocument()
+    expect(screen.getByLabelText('Weight trend')).toBeInTheDocument()
+    expect(screen.getByText('58 bpm')).toBeInTheDocument()
+    expect(screen.getByText('62 ms')).toBeInTheDocument()
+    expect(screen.getByText('4 / 5')).toBeInTheDocument()
+    expect(await screen.findByLabelText('7-day steps trend')).toBeInTheDocument()
+    expect(await screen.findByLabelText('7-day resting heart rate trend')).toBeInTheDocument()
+    expect(screen.getByLabelText('Last night sleep stages breakdown')).toBeInTheDocument()
+
+    // Read-only production links present; no preview banner or badges.
+    expect(screen.getAllByRole('link', { name: 'Sleep detail' }).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByRole('link', { name: 'Vitals' }).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByRole('link', { name: 'Trends' })).toHaveAttribute('href', '/health/trends')
+    expect(screen.getByRole('link', { name: 'Health Connect and sync settings' })).toHaveAttribute(
+      'href',
+      '/settings/health',
+    )
+    expect(screen.queryByText(/Preview data/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Log /i })).not.toBeInTheDocument()
   })
 })

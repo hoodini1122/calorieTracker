@@ -65,6 +65,51 @@ describe('DashboardPage', () => {
       activity: { activityId: 'a1', steps: 8420, activeMinutes: 42 },
       mood: { moodId: 'm1', score: 4, label: 'Good' },
     }))
+    vi.spyOn(client, 'fetchHealthDaily').mockResolvedValue({
+      from: '2026-07-22',
+      to: today,
+      days: [
+        { date: '2026-07-25', metrics: { STEPS: { sum: 7100, min: 0, max: 0, avg: 0, count: 1 } } },
+        { date: '2026-07-26', metrics: { STEPS: { sum: 9200, min: 0, max: 0, avg: 0, count: 1 } } },
+        { date: today, metrics: { STEPS: { sum: 8420, min: 0, max: 0, avg: 0, count: 1 } } },
+      ],
+    })
+    vi.spyOn(client, 'fetchLatestVitals').mockResolvedValue([
+      {
+        recordType: 'RESTING_HEART_RATE',
+        time: `${today}T07:00:00Z`,
+        value: 58,
+        value2: null,
+        subtype: null,
+        location: null,
+        dataOrigin: 'com.example',
+      },
+      {
+        recordType: 'HRV_RMSSD',
+        time: `${today}T07:00:00Z`,
+        value: 62,
+        value2: null,
+        subtype: null,
+        location: null,
+        dataOrigin: 'com.example',
+      },
+    ])
+    vi.spyOn(client, 'fetchSleep').mockResolvedValue([
+      {
+        id: 1,
+        hcRecordId: 'hc-sleep-1',
+        startTime: '2026-07-27T23:18:00Z',
+        endTime: '2026-07-28T07:00:00Z',
+        localDate: today,
+        durationMinutes: 462,
+        dataOrigin: 'com.example',
+        title: null,
+        deepMinutes: 90,
+        remMinutes: 105,
+        lightMinutes: 245,
+        awakeMinutes: 22,
+      },
+    ])
 
     renderWithClient(<DashboardPage />)
 
@@ -79,13 +124,16 @@ describe('DashboardPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Health' })).toBeInTheDocument()
     expect(await screen.findByText('8,420')).toBeInTheDocument()
+    expect(await screen.findByLabelText('7-day steps trend')).toBeInTheDocument()
     expect(screen.getByText('42 min')).toBeInTheDocument()
     expect(screen.getByText('1,200 ml')).toBeInTheDocument()
-    expect(screen.getByText('4 / 5')).toBeInTheDocument()
+    expect(await screen.findByText('58 bpm')).toBeInTheDocument()
+    expect(screen.getByText('HRV 62 ms')).toBeInTheDocument()
 
     expect(screen.getByRole('heading', { name: 'Sleep' })).toBeInTheDocument()
     expect(screen.getByText('7h 42m')).toBeInTheDocument()
     expect(screen.getByText('Bed 23:18')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Last night sleep stages breakdown')).toBeInTheDocument()
 
     expect(screen.getByRole('heading', { name: 'At a glance' })).toBeInTheDocument()
     expect(screen.getByLabelText('30-day weight sparkline')).toBeInTheDocument()
@@ -93,6 +141,9 @@ describe('DashboardPage', () => {
 
     expect(client.fetchDiarySummary).toHaveBeenCalledWith(today)
     expect(client.fetchWellnessSummary).toHaveBeenCalledWith(today)
+    expect(client.fetchHealthDaily).toHaveBeenCalled()
+    expect(client.fetchLatestVitals).toHaveBeenCalled()
+    expect(client.fetchSleep).toHaveBeenCalled()
   })
 
   it('shows honest empty states when wellness data has not been logged', async () => {
@@ -116,13 +167,23 @@ describe('DashboardPage', () => {
       activity: null,
       mood: null,
     }))
+    vi.spyOn(client, 'fetchHealthDaily').mockResolvedValue({
+      from: '2026-07-22',
+      to: '2026-07-28',
+      days: [],
+    })
+    vi.spyOn(client, 'fetchLatestVitals').mockResolvedValue([])
+    vi.spyOn(client, 'fetchSleep').mockResolvedValue([])
 
     renderWithClient(<DashboardPage />)
 
     expect(await screen.findByText('No steps yet')).toBeInTheDocument()
     expect(screen.getByText("Log last night's sleep")).toBeInTheDocument()
+    expect(screen.getByText('No reading')).toBeInTheDocument()
     expect(screen.getByText('No weigh-ins yet')).toBeInTheDocument()
     expect(screen.getByText(/Log meals to see vitamin and mineral highlights/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText('7-day steps trend')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Last night sleep stages breakdown')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Log sleep' }))
     expect(screen.getByRole('dialog', { name: 'Log sleep' })).toBeInTheDocument()
@@ -154,6 +215,13 @@ describe('DashboardPage', () => {
       activity: null,
       mood: null,
     }))
+    vi.spyOn(client, 'fetchHealthDaily').mockResolvedValue({
+      from: '2026-07-22',
+      to: '2026-07-28',
+      days: [],
+    })
+    vi.spyOn(client, 'fetchLatestVitals').mockResolvedValue([])
+    vi.spyOn(client, 'fetchSleep').mockResolvedValue([])
 
     renderWithClient(<DashboardPage />)
 
@@ -190,6 +258,13 @@ describe('DashboardPage', () => {
       activity: null,
       mood: null,
     }))
+    vi.spyOn(client, 'fetchHealthDaily').mockResolvedValue({
+      from: '2026-07-22',
+      to: '2026-07-28',
+      days: [],
+    })
+    vi.spyOn(client, 'fetchLatestVitals').mockResolvedValue([])
+    vi.spyOn(client, 'fetchSleep').mockResolvedValue([])
     vi.spyOn(client, 'fetchGoals').mockResolvedValue([
       {
         nutrientCode: 'energy_kcal',

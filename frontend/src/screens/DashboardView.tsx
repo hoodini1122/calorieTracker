@@ -10,14 +10,19 @@ import {
   IconLeaf,
   IconMoon,
   IconScale,
-  IconSmile,
 } from '../ui/Icons'
-import { MacroMiniRing, ProgressRing, Sparkline } from '../ui/MiniCharts'
+import {
+  MacroMiniRing,
+  ProgressRing,
+  SleepStagesBar,
+  Sparkline,
+  type SleepStageSegment,
+} from '../ui/MiniCharts'
 import {
   buildWeekStrip,
   formatDuration,
   formatInt,
-  moodLabelForScore,
+  formatOneDecimal,
   sleepQualityLabel,
 } from '../wellness/formatWellness'
 import type { QuickLogAction } from '../wellness/QuickLogSheet'
@@ -27,6 +32,12 @@ type Props = {
   summary: DaySummary
   weightHistory: WeightLog[]
   wellness?: WellnessSummary | null
+  stepsTrend?: number[]
+  healthStepsToday?: number | null
+  restingHrBpm?: number | null
+  hrvMs?: number | null
+  sleepStages?: SleepStageSegment[] | null
+  healthSleepDurationMin?: number | null
   selectedDate: string
   onSelectDate: (isoDate: string) => void
   onOpenQuickLog?: (action: QuickLogAction) => void
@@ -43,6 +54,12 @@ export default function DashboardView({
   summary,
   weightHistory,
   wellness = null,
+  stepsTrend = [],
+  healthStepsToday = null,
+  restingHrBpm = null,
+  hrvMs = null,
+  sleepStages = null,
+  healthSleepDurationMin = null,
   selectedDate,
   onSelectDate,
   onOpenQuickLog,
@@ -76,9 +93,13 @@ export default function DashboardView({
 
   const activity = wellness?.activity ?? null
   const sleep = wellness?.sleep ?? null
-  const mood = wellness?.mood ?? null
+  const stepsToday = activity?.steps ?? healthStepsToday ?? null
+  const sleepDurationMin = sleep?.durationMin ?? healthSleepDurationMin ?? null
 
-  const stepsPercent = activity ? Math.min(100, Math.round((activity.steps / stepsTarget) * 100)) : 0
+  const stepsPercent =
+    stepsToday != null && stepsTarget > 0
+      ? Math.min(100, Math.round((stepsToday / stepsTarget) * 100))
+      : 0
   const activePercent =
     activity?.activeMinutes != null && activeTarget > 0
       ? Math.min(100, Math.round((activity.activeMinutes / activeTarget) * 100))
@@ -205,17 +226,23 @@ export default function DashboardView({
           </Link>
         }
       >
-        {activity ? (
+        {stepsToday != null ? (
           <div className="mid-health-hero">
             <div>
               <p className="summary-domain-value">
-                {formatInt(activity.steps)} <span className="mid-unit">steps</span>
+                {formatInt(stepsToday)} <span className="mid-unit">steps</span>
               </p>
               <p className="summary-domain-sub">
-                {activity.steps >= stepsTarget
+                {stepsToday >= stepsTarget
                   ? `Goal of ${formatInt(stepsTarget)} reached`
-                  : `${formatInt(stepsTarget - activity.steps)} left of ${formatInt(stepsTarget)}`}
+                  : `${formatInt(stepsTarget - stepsToday)} left of ${formatInt(stepsTarget)}`}
               </p>
+              {stepsTrend.length > 0 && (
+                <div className="mid-steps-spark">
+                  <Sparkline label="7-day steps trend" points={stepsTrend} tone="health" />
+                  <span className="mid-spark-caption">7d</span>
+                </div>
+              )}
             </div>
             <MacroMiniRing
               label="Steps goal"
@@ -229,6 +256,12 @@ export default function DashboardView({
             <div>
               <p className="wellness-empty-title">No steps yet</p>
               <p className="wellness-empty-copy">Log your first walk to track daily movement.</p>
+              {stepsTrend.length > 0 && (
+                <div className="mid-steps-spark">
+                  <Sparkline label="7-day steps trend" points={stepsTrend} tone="health" />
+                  <span className="mid-spark-caption">7d</span>
+                </div>
+              )}
             </div>
             {onOpenQuickLog ? (
               <button
@@ -307,15 +340,19 @@ export default function DashboardView({
           <div className="mid-tile mid-tile-health">
             <div className="mid-tile-head">
               <span className="mid-tile-icon" aria-hidden="true">
-                <IconSmile />
+                <IconHeart />
               </span>
-              <span className="mid-tile-label">Mood</span>
+              <span className="mid-tile-label">Resting HR</span>
             </div>
             <strong className="mid-tile-value">
-              {mood ? `${mood.score} / 5` : '—'}
+              {restingHrBpm != null ? `${formatOneDecimal(restingHrBpm)} bpm` : '—'}
             </strong>
             <span className="mid-tile-sub">
-              {mood ? mood.label || moodLabelForScore(mood.score) : 'Not logged'}
+              {hrvMs != null
+                ? `HRV ${formatOneDecimal(hrvMs)} ms`
+                : restingHrBpm != null
+                  ? 'Latest reading'
+                  : 'No reading'}
             </span>
           </div>
         </div>
@@ -337,39 +374,50 @@ export default function DashboardView({
           </Link>
         }
       >
-        {sleep ? (
-          <div className="mid-sleep-hero">
-            <div>
-              <p className="summary-domain-value">{formatDuration(sleep.durationMin)}</p>
-              <p className="summary-domain-sub">
-                Goal {formatDuration(sleepTargetMin)} ·{' '}
-                {sleep.qualityLabel || sleepQualityLabel(sleep.qualityScore)}
-              </p>
-              <div className="wellness-meta-row mid-sleep-chips">
-                <span className="wellness-meta-chip wellness-meta-chip-sleep">
-                  Bed {sleep.bedtime}
-                </span>
-                <span className="wellness-meta-chip wellness-meta-chip-sleep">
-                  Wake {sleep.wakeTime}
-                </span>
+        {sleepDurationMin != null ? (
+          <>
+            <div className="mid-sleep-hero">
+              <div>
+                <p className="summary-domain-value">{formatDuration(sleepDurationMin)}</p>
+                <p className="summary-domain-sub">
+                  Goal {formatDuration(sleepTargetMin)}
+                  {sleep ? ` · ${sleep.qualityLabel || sleepQualityLabel(sleep.qualityScore)}` : ''}
+                </p>
+                {sleep && (
+                  <div className="wellness-meta-row mid-sleep-chips">
+                    <span className="wellness-meta-chip wellness-meta-chip-sleep">
+                      Bed {sleep.bedtime}
+                    </span>
+                    <span className="wellness-meta-chip wellness-meta-chip-sleep">
+                      Wake {sleep.wakeTime}
+                    </span>
+                  </div>
+                )}
               </div>
+              {sleep?.qualityScore != null ? (
+                <MacroMiniRing
+                  label={`Quality · ${sleep.qualityLabel || sleepQualityLabel(sleep.qualityScore)}`}
+                  value={`${sleep.qualityScore}`}
+                  percent={sleep.qualityScore}
+                  tone="sleep"
+                />
+              ) : (
+                <MacroMiniRing
+                  label="Goal"
+                  value={`${Math.min(100, Math.round((sleepDurationMin / sleepTargetMin) * 100))}%`}
+                  percent={Math.min(100, Math.round((sleepDurationMin / sleepTargetMin) * 100))}
+                  tone="sleep"
+                />
+              )}
             </div>
-            {sleep.qualityScore != null ? (
-              <MacroMiniRing
-                label={`Quality · ${sleep.qualityLabel || sleepQualityLabel(sleep.qualityScore)}`}
-                value={`${sleep.qualityScore}`}
-                percent={sleep.qualityScore}
-                tone="sleep"
-              />
-            ) : (
-              <MacroMiniRing
-                label="Goal"
-                value={`${Math.min(100, Math.round((sleep.durationMin / sleepTargetMin) * 100))}%`}
-                percent={Math.min(100, Math.round((sleep.durationMin / sleepTargetMin) * 100))}
-                tone="sleep"
-              />
-            )}
-          </div>
+            <div className="mid-sleep-stages-wrap">
+              {sleepStages ? (
+                <SleepStagesBar label="Last night sleep stages" stages={sleepStages} compact />
+              ) : (
+                <p className="mid-tile-sub">No sleep stage data recorded.</p>
+              )}
+            </div>
+          </>
         ) : (
           <div className="wellness-empty-inline">
             <div>
