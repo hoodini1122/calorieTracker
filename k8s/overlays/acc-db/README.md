@@ -8,19 +8,19 @@ production services.
 
 Connect to `192.168.1.70:30432` using PostgreSQL user `nutritrack` and one of
 these databases: `diary`, `enrichment`, `food_catalog`, `health`, `nevo`,
-`postgres`, or `users`. The password comes from the existing out-of-band
-`db-credentials` Secret; no password is stored in this overlay.
+`postgres`, or `users`. From the repository root, run:
+
+```sh
+psql "host=192.168.1.70 port=30432 dbname=users user=nutritrack sslmode=verify-full sslrootcert=k8s/overlays/acc-db/acc-db-ca.crt"
+```
+
+`psql` prompts for the password. Use the `password` value from the existing
+out-of-band `db-credentials` Secret; no password is stored in this repository.
+Change `dbname=users` to another listed database when needed.
 
 The NodePort is filtered by `postgres-acc-lan-only` to `192.168.1.0/24` and the
 sync Job. The production PostgreSQL Service remains ClusterIP-only. Do not add
 an Ingress or public route for `postgres-acc`.
-
-Connections use TLS. For certificate verification, trust the bundled
-`acc-db-ca.crt` and connect by the IP SAN:
-
-```sh
-psql "host=192.168.1.70 port=30432 dbname=users user=nutritrack sslmode=verify-full sslrootcert=/path/to/acc-db-ca.crt"
-```
 
 Kubernetes Secret `postgres-acc-tls` holds the server certificate and private
 key; do not commit the key. The server certificate is valid through March 26,
