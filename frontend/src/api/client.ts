@@ -219,7 +219,6 @@ export type SleepLog = {
   endedAt: string
   durationMin: number
   qualityScore: number | null
-  note: string | null
   source?: WellnessSource
   sourceId?: string | null
   date: string
@@ -263,6 +262,8 @@ export type WellnessSummary = {
     bedtime: string
     wakeTime: string
   } | null
+  sleepDebtMin?: number | null
+  scheduleScore?: number | null
   activity: {
     activityId: string
     steps: number
@@ -723,7 +724,6 @@ export async function logSleep(input: {
   startedAt: string
   endedAt: string
   qualityScore?: number
-  note?: string
   source?: WellnessSource
   sourceId?: string
 }): Promise<SleepLog> {

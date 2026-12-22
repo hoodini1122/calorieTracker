@@ -10,11 +10,15 @@ import com.nutritrack.diary.domain.WellnessSource;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -26,9 +30,13 @@ public class WellnessService {
   public static final int DEFAULT_STEPS_TARGET = 10_000;
   public static final int DEFAULT_ACTIVE_MINUTES_TARGET = 45;
   public static final int DEFAULT_SLEEP_MIN_TARGET = 480;
+  public static final int SLEEP_WINDOW_DAYS = 7;
+  public static final double SCHEDULE_ZERO_STD_MINUTES = 120.0;
   public static final int MAX_SLEEP_DURATION_MIN = 1_440;
   public static final int MAX_SOURCE_ID_LENGTH = 128;
 
+  private static final double MINUTES_PER_DAY = 1_440.0;
+  private static final double TWO_PI = 2.0 * Math.PI;
   private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
   private final SleepLogRepository sleepRepository;
@@ -50,7 +58,6 @@ public class WellnessService {
       OffsetDateTime startedAt,
       OffsetDateTime endedAt,
       Integer qualityScore,
-      String note,
       WellnessSource source,
       String sourceId) {
     if (startedAt == null || endedAt == null) {
@@ -82,7 +89,6 @@ public class WellnessService {
         sleep.setEndedAt(endedInstant);
         sleep.setDurationMin(durationMin);
         sleep.setQualityScore(qualityScore);
-        sleep.setNote(note);
         sleep.setWakeDate(wakeDate);
         return new UpsertResult<>(sleepRepository.save(sleep), false);
       }
@@ -95,7 +101,6 @@ public class WellnessService {
     sleep.setEndedAt(endedInstant);
     sleep.setDurationMin(durationMin);
     sleep.setQualityScore(qualityScore);
-    sleep.setNote(note);
     sleep.setWakeDate(wakeDate);
     sleep.setCreatedAt(Instant.now());
     sleep.setSource(effectiveSource);
@@ -213,8 +218,13 @@ public class WellnessService {
 
   @Transactional(readOnly = true)
   public WellnessSummary summarize(UUID userId, LocalDate date, ZoneId zone) {
+    LocalDate windowStart = date.minusDays(SLEEP_WINDOW_DAYS - 1L);
+    List<SleepLog> windowSleepLogs =
+        sleepRepository.findByUserIdAndWakeDateBetweenOrderByWakeDateAscEndedAtDescCreatedAtDesc(
+            userId, windowStart, date);
     List<SleepLog> sleepLogs =
-        sleepRepository.findByUserIdAndWakeDateOrderByEndedAtDescCreatedAtDesc(userId, date);
+        windowSleepLogs.stream().filter(log -> date.equals(log.getWakeDate())).toList();
+    List<SleepLog> primaryNights = selectPrimaryNightPerDate(windowSleepLogs);
     List<ActivityLog> activityLogs =
         activityRepository.findByUserIdAndDayOrderByLoggedAtDescCreatedAtDesc(userId, date);
     List<MoodLog> moodLogs =
@@ -224,6 +234,8 @@ public class WellnessService {
     ActivitySummary activitySummary =
         activityLogs.isEmpty() ? null : toActivitySummary(activityLogs);
     MoodSummary moodSummary = moodLogs.isEmpty() ? null : toMoodSummary(moodLogs.get(0));
+    Integer sleepDebtMin = computeSleepDebtMin(primaryNights, DEFAULT_SLEEP_MIN_TARGET);
+    Integer scheduleScore = computeScheduleScore(primaryNights, zone);
 
     return new WellnessSummary(
         date,
@@ -231,7 +243,88 @@ public class WellnessService {
             DEFAULT_STEPS_TARGET, DEFAULT_ACTIVE_MINUTES_TARGET, DEFAULT_SLEEP_MIN_TARGET),
         sleepSummary,
         activitySummary,
-        moodSummary);
+        moodSummary,
+        sleepDebtMin,
+        scheduleScore);
+  }
+
+  public static Integer computeSleepDebtMin(List<SleepLog> primaryNights, int targetMin) {
+    if (primaryNights == null || primaryNights.isEmpty()) {
+      return null;
+    }
+    int debt = 0;
+    for (SleepLog night : primaryNights) {
+      debt += Math.max(0, targetMin - night.getDurationMin());
+    }
+    return debt;
+  }
+
+  public static Integer computeScheduleScore(List<SleepLog> primaryNights, ZoneId zone) {
+    if (primaryNights == null || primaryNights.size() < 2) {
+      return null;
+    }
+    List<Integer> bedtimeMinutes = new ArrayList<>(primaryNights.size());
+    List<Integer> wakeMinutes = new ArrayList<>(primaryNights.size());
+    for (SleepLog night : primaryNights) {
+      LocalTime bed = night.getStartedAt().atZone(zone).toLocalTime();
+      LocalTime wake = night.getEndedAt().atZone(zone).toLocalTime();
+      bedtimeMinutes.add(bed.getHour() * 60 + bed.getMinute());
+      wakeMinutes.add(wake.getHour() * 60 + wake.getMinute());
+    }
+    double bedtimeStd = circularStdDevMinutes(bedtimeMinutes);
+    double wakeStd = circularStdDevMinutes(wakeMinutes);
+    double combinedStd = (bedtimeStd + wakeStd) / 2.0;
+    double rawScore = 100.0 * (1.0 - (combinedStd / SCHEDULE_ZERO_STD_MINUTES));
+    return (int) Math.max(0, Math.min(100, Math.round(rawScore)));
+  }
+
+  private static List<SleepLog> selectPrimaryNightPerDate(List<SleepLog> logs) {
+    Map<LocalDate, SleepLog> bestByDate = new LinkedHashMap<>();
+    for (SleepLog log : logs) {
+      SleepLog current = bestByDate.get(log.getWakeDate());
+      if (current == null || isPreferredNightLog(log, current)) {
+        bestByDate.put(log.getWakeDate(), log);
+      }
+    }
+    return new ArrayList<>(bestByDate.values());
+  }
+
+  private static boolean isPreferredNightLog(SleepLog candidate, SleepLog current) {
+    if (candidate.getDurationMin() != current.getDurationMin()) {
+      return candidate.getDurationMin() > current.getDurationMin();
+    }
+    int endedCmp = candidate.getEndedAt().compareTo(current.getEndedAt());
+    if (endedCmp != 0) {
+      return endedCmp > 0;
+    }
+    if (candidate.getCreatedAt() == null || current.getCreatedAt() == null) {
+      return false;
+    }
+    return candidate.getCreatedAt().isAfter(current.getCreatedAt());
+  }
+
+  private static double circularStdDevMinutes(List<Integer> minutesOfDay) {
+    double sinSum = 0.0;
+    double cosSum = 0.0;
+    for (int minute : minutesOfDay) {
+      double angle = TWO_PI * (minute / MINUTES_PER_DAY);
+      sinSum += Math.sin(angle);
+      cosSum += Math.cos(angle);
+    }
+    double meanSin = sinSum / minutesOfDay.size();
+    double meanCos = cosSum / minutesOfDay.size();
+    if (Math.hypot(meanSin, meanCos) < 1e-9) {
+      return MINUTES_PER_DAY / 4.0;
+    }
+    double meanAngle = Math.atan2(meanSin, meanCos);
+    double sumSq = 0.0;
+    for (int minute : minutesOfDay) {
+      double angle = TWO_PI * (minute / MINUTES_PER_DAY);
+      double delta = Math.atan2(Math.sin(angle - meanAngle), Math.cos(angle - meanAngle));
+      double diffMin = delta * (MINUTES_PER_DAY / TWO_PI);
+      sumSq += diffMin * diffMin;
+    }
+    return Math.sqrt(sumSq / minutesOfDay.size());
   }
 
   public static WellnessSource resolveSource(WellnessSource source, String sourceId) {
@@ -320,5 +413,7 @@ public class WellnessService {
       WellnessTargets targets,
       SleepSummary sleep,
       ActivitySummary activity,
-      MoodSummary mood) {}
+      MoodSummary mood,
+      Integer sleepDebtMin,
+      Integer scheduleScore) {}
 }

@@ -22,7 +22,7 @@ describe('SleepPage', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders sleep summary, stages bar, metrics, 7-night trends, recovery note, and log entries', async () => {
+  it('renders sleep summary, stages bar, metrics, rolling debt, schedule score, 7-night trends, and log entries without recovery note', async () => {
     const today = formatLocalDate()
     const yesterday = shiftLocalDate(today, -1)
 
@@ -39,6 +39,8 @@ describe('SleepPage', () => {
             bedtime: '23:18',
             wakeTime: '07:00',
           },
+          sleepDebtMin: 18,
+          scheduleScore: 86,
           activity: null,
           mood: null,
         }
@@ -55,6 +57,8 @@ describe('SleepPage', () => {
             bedtime: '22:45',
             wakeTime: '07:03',
           },
+          sleepDebtMin: 0,
+          scheduleScore: null,
           activity: null,
           mood: null,
         }
@@ -63,6 +67,8 @@ describe('SleepPage', () => {
         date,
         targets: { steps: 10000, activeMinutes: 45, sleepMin: 480 },
         sleep: null,
+        sleepDebtMin: null,
+        scheduleScore: null,
         activity: null,
         mood: null,
       }
@@ -74,7 +80,6 @@ describe('SleepPage', () => {
         endedAt: `${today}T07:00:00Z`,
         durationMin: 462,
         qualityScore: 84,
-        note: 'Rested',
         source: 'HEALTH_CONNECT',
         sourceId: 'hc-1',
         date: today,
@@ -86,7 +91,6 @@ describe('SleepPage', () => {
         endedAt: `${today}T14:30:00Z`,
         durationMin: 30,
         qualityScore: null,
-        note: 'Nap',
         date: today,
         createdAt: `${today}T14:35:00Z`,
       },
@@ -118,19 +122,57 @@ describe('SleepPage', () => {
     expect(screen.getByText('8h 04m')).toBeInTheDocument()
     // 7-night avg of (462, 498) = 480 min = 8h 00m
     expect(screen.getByText('8h 00m')).toBeInTheDocument()
+    // Rolling 7-night sleep debt from wellness summary
+    expect(screen.getByText('0h 18m')).toBeInTheDocument()
     expect(await screen.findByLabelText('7-night sleep quality trend')).toBeInTheDocument()
     expect(screen.getByLabelText('7-night sleep duration trend')).toBeInTheDocument()
-    expect(screen.getByText('No schedule consistency score available yet.')).toBeInTheDocument()
-    expect(screen.getByText('Rested')).toBeInTheDocument()
+    expect(screen.getByText('86 / 100')).toBeInTheDocument()
+    expect(screen.getByText('Consistent')).toBeInTheDocument()
+    expect(screen.queryByText('No schedule consistency score available yet.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Recovery note')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Sleep logs')).toBeInTheDocument()
     expect(screen.getAllByText('Health Connect')).toHaveLength(1)
   })
 
-  it('shows honest empty states when no sleep, stages, trends, or recovery note exist and opens QuickLogSheet', async () => {
+  it('shows sleep debt from the first night even before schedule consistency is available', async () => {
+    const today = formatLocalDate()
+
+    vi.spyOn(client, 'fetchWellnessSummary').mockImplementation(async (date) => ({
+      date,
+      targets: { steps: 10000, activeMinutes: 45, sleepMin: 480 },
+      sleep:
+        date === today
+          ? {
+              sleepId: 's1',
+              durationMin: 450,
+              qualityScore: 80,
+              qualityLabel: 'Good',
+              bedtime: '23:30',
+              wakeTime: '07:00',
+            }
+          : null,
+      sleepDebtMin: date === today ? 30 : null,
+      scheduleScore: null,
+      activity: null,
+      mood: null,
+    }))
+    vi.spyOn(client, 'fetchDiarySleep').mockResolvedValue([])
+    vi.spyOn(client, 'fetchSleep').mockResolvedValue([])
+
+    renderPage()
+
+    expect(await screen.findByText('0h 30m')).toBeInTheDocument()
+    expect(screen.getByText('Log at least 2 nights of sleep to see your schedule consistency score.')).toBeInTheDocument()
+    expect(screen.queryByText('Recovery note')).not.toBeInTheDocument()
+  })
+
+  it('shows honest empty states when no sleep, stages, or trends exist and QuickLogSheet omits sleep note input', async () => {
     vi.spyOn(client, 'fetchWellnessSummary').mockImplementation(async (date) => ({
       date,
       targets: { steps: 10000, activeMinutes: 45, sleepMin: 480 },
       sleep: null,
+      sleepDebtMin: null,
+      scheduleScore: null,
       activity: null,
       mood: null,
     }))
@@ -141,13 +183,14 @@ describe('SleepPage', () => {
 
     expect(await screen.findByText("Log last night's sleep")).toBeInTheDocument()
     expect(await screen.findByText('No sleep stage data recorded for this night.')).toBeInTheDocument()
-    expect(screen.getByText('No schedule consistency score available yet.')).toBeInTheDocument()
+    expect(screen.getByText('Log at least 2 nights of sleep to see your schedule consistency score.')).toBeInTheDocument()
     expect(screen.getByText('No quality scores recorded in the last 7 nights.')).toBeInTheDocument()
     expect(screen.getByText('No sleep durations recorded in the last 7 nights.')).toBeInTheDocument()
-    expect(screen.getByText('No recovery note recorded for this night.')).toBeInTheDocument()
+    expect(screen.queryByText('Recovery note')).not.toBeInTheDocument()
     expect(screen.getByText(/No sleep logs recorded for this date yet/i)).toBeInTheDocument()
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Log sleep' })[0])
     expect(screen.getByRole('dialog', { name: 'Log sleep' })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Note/i)).not.toBeInTheDocument()
   })
 })

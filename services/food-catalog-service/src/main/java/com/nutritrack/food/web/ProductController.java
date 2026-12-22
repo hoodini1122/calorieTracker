@@ -1,9 +1,12 @@
 package com.nutritrack.food.web;
 
+import com.nutritrack.food.service.BarcodeLookupFailureService;
 import com.nutritrack.food.service.ProductLookupService;
 import com.nutritrack.food.service.ProductSearchService;
+import com.nutritrack.food.web.dto.BarcodeLookupFailureResponse;
 import com.nutritrack.food.web.dto.ProductResponse;
 import com.nutritrack.food.web.dto.ProductSearchResponse;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -19,11 +22,21 @@ public class ProductController {
 
   private final ProductLookupService productLookupService;
   private final ProductSearchService productSearchService;
+  private final BarcodeLookupFailureService barcodeLookupFailureService;
 
   public ProductController(
-      ProductLookupService productLookupService, ProductSearchService productSearchService) {
+      ProductLookupService productLookupService,
+      ProductSearchService productSearchService,
+      BarcodeLookupFailureService barcodeLookupFailureService) {
     this.productLookupService = productLookupService;
     this.productSearchService = productSearchService;
+    this.barcodeLookupFailureService = barcodeLookupFailureService;
+  }
+
+  @GetMapping("/lookup-failures")
+  public List<BarcodeLookupFailureResponse> lookupFailures(
+      @RequestParam(value = "limit", defaultValue = "100") int limit) {
+    return barcodeLookupFailureService.listRecent(limit);
   }
 
   @GetMapping("/barcode/{ean}")

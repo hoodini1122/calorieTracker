@@ -29,6 +29,7 @@ public class ProductLookupService {
   private final OffProductUpsertService upsertService;
   private final ProductEnrichmentService enrichmentService;
   private final NevoEnrichmentService nevoEnrichmentService;
+  private final BarcodeLookupFailureService barcodeLookupFailureService;
 
   public ProductLookupService(
       ProductRepository productRepository,
@@ -38,7 +39,8 @@ public class ProductLookupService {
       ProductMapper productMapper,
       OffProductUpsertService upsertService,
       ProductEnrichmentService enrichmentService,
-      NevoEnrichmentService nevoEnrichmentService) {
+      NevoEnrichmentService nevoEnrichmentService,
+      BarcodeLookupFailureService barcodeLookupFailureService) {
     this.productRepository = productRepository;
     this.submissionRepository = submissionRepository;
     this.productCache = productCache;
@@ -47,6 +49,7 @@ public class ProductLookupService {
     this.upsertService = upsertService;
     this.enrichmentService = enrichmentService;
     this.nevoEnrichmentService = nevoEnrichmentService;
+    this.barcodeLookupFailureService = barcodeLookupFailureService;
   }
 
   @Transactional
@@ -61,7 +64,7 @@ public class ProductLookupService {
                     .findByBarcode(barcode)
                     .map(this::enrichPersistAndCache)
                     .or(() -> findOwnSubmissionByBarcode(barcode, callerUserId))
-                    .orElseGet(() -> fetchPersistAndCache(barcode)));
+                    .orElseGet(() -> fetchPersistAndCache(barcode, callerUserId)));
   }
 
   @Transactional
@@ -117,11 +120,15 @@ public class ProductLookupService {
     return response;
   }
 
-  private ProductResponse fetchPersistAndCache(String barcode) {
+  private ProductResponse fetchPersistAndCache(String barcode, UUID callerUserId) {
     NormalizedOffProduct offProduct =
         offClient
             .fetchByBarcode(barcode)
-            .orElseThrow(() -> new ProductNotFoundException(barcode));
+            .orElseThrow(
+                () -> {
+                  barcodeLookupFailureService.recordFailure(barcode, callerUserId);
+                  return new ProductNotFoundException(barcode);
+                });
     Product saved = upsertService.upsertFromOff(offProduct);
     // USDA first (branded/GTIN preferred), then NEVO for remaining gaps.
     saved = enrichmentService.enrichIfSparse(saved);

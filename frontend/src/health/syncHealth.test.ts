@@ -5,6 +5,7 @@ import { MapBackedStore, StorageUnavailable, type PendingStore } from './pending
 import {
   backfillFromMs,
   fillWindow,
+  MIN_PASS_INTERVAL_MS,
   resetSyncThrottleForTests,
   runHealthSyncPass,
   splitBatch,
@@ -495,11 +496,23 @@ describe('batch caps (R3)', () => {
 })
 
 describe('pass throttle', () => {
-  it('a second request within 15 minutes is throttled and a forced one is not', async () => {
+  it('MIN_PASS_INTERVAL_MS is 30 seconds', () => {
+    expect(MIN_PASS_INTERVAL_MS).toBe(30_000)
+  })
+
+  it('a second request within 30 seconds is throttled, after 30 seconds it runs, and a forced one is not throttled', async () => {
     const h = harness({ permissions: grantOnly() })
     await syncHealthIfDue(h.deps)
     expect(syncHealthIfDue(h.deps)).toBeNull()
+
+    h.setNow(NOW + MIN_PASS_INTERVAL_MS - 1)
+    expect(syncHealthIfDue(h.deps)).toBeNull()
+
     expect(syncHealthIfDue(h.deps, { force: true })).not.toBeNull()
+
+    h.setNow(NOW + MIN_PASS_INTERVAL_MS - 1 + MIN_PASS_INTERVAL_MS)
+    await waitForInFlightPass()
+    expect(syncHealthIfDue(h.deps)).not.toBeNull()
   })
 })
 

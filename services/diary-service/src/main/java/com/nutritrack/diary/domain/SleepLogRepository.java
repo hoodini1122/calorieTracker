@@ -10,6 +10,9 @@ public interface SleepLogRepository extends JpaRepository<SleepLog, UUID> {
   List<SleepLog> findByUserIdAndWakeDateOrderByEndedAtDescCreatedAtDesc(
       UUID userId, LocalDate wakeDate);
 
+  List<SleepLog> findByUserIdAndWakeDateBetweenOrderByWakeDateAscEndedAtDescCreatedAtDesc(
+      UUID userId, LocalDate from, LocalDate to);
+
   Optional<SleepLog> findByIdAndUserId(UUID id, UUID userId);
 
   Optional<SleepLog> findByUserIdAndSourceAndSourceId(

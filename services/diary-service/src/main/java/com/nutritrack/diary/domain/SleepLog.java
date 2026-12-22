@@ -31,9 +31,6 @@ public class SleepLog {
   @Column(name = "quality_score")
   private Integer qualityScore;
 
-  @Column(columnDefinition = "TEXT")
-  private String note;
-
   @Column(name = "wake_date", nullable = false)
   private LocalDate wakeDate;
 
@@ -93,14 +90,6 @@ public class SleepLog {
 
   public void setQualityScore(Integer qualityScore) {
     this.qualityScore = qualityScore;
-  }
-
-  public String getNote() {
-    return note;
-  }
-
-  public void setNote(String note) {
-    this.note = note;
   }
 
   public LocalDate getWakeDate() {

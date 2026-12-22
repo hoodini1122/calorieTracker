@@ -16,6 +16,9 @@ import com.nutritrack.diary.service.WellnessService.UpsertResult;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,7 +73,6 @@ class WellnessServiceTest {
             OffsetDateTime.parse("2026-07-21T17:00:00+02:00"),
             OffsetDateTime.parse("2026-07-22T01:00:00+02:00"),
             84,
-            "Late wake",
             null,
             null);
 
@@ -104,7 +106,6 @@ class WellnessServiceTest {
             OffsetDateTime.parse("2026-07-21T23:00:00Z"),
             OffsetDateTime.parse("2026-07-22T07:30:00Z"),
             90,
-            "Updated",
             WellnessSource.HEALTH_CONNECT,
             "hc-sleep-1");
 
@@ -112,7 +113,6 @@ class WellnessServiceTest {
     assertThat(result.entity().getId()).isEqualTo(existingId);
     assertThat(result.entity().getDurationMin()).isEqualTo(510);
     assertThat(result.entity().getQualityScore()).isEqualTo(90);
-    assertThat(result.entity().getNote()).isEqualTo("Updated");
   }
 
   @Test
@@ -173,17 +173,15 @@ class WellnessServiceTest {
     UUID userId = UUID.randomUUID();
     OffsetDateTime t = OffsetDateTime.parse("2026-07-22T07:00:00Z");
 
-    assertThatThrownBy(() -> service.upsertSleep(userId, t, t, 80, null, null, null))
+    assertThatThrownBy(() -> service.upsertSleep(userId, t, t, 80, null, null))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(
-            () -> service.upsertSleep(userId, t, t.minusMinutes(1), 80, null, null, null))
+    assertThatThrownBy(() -> service.upsertSleep(userId, t, t.minusMinutes(1), 80, null, null))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(
-            () -> service.upsertSleep(userId, t.minusMinutes(1441), t, 80, null, null, null))
+    assertThatThrownBy(() -> service.upsertSleep(userId, t.minusMinutes(1441), t, 80, null, null))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> service.upsertSleep(userId, t.minusHours(8), t, -1, null, null, null))
+    assertThatThrownBy(() -> service.upsertSleep(userId, t.minusHours(8), t, -1, null, null))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> service.upsertSleep(userId, t.minusHours(8), t, 101, null, null, null))
+    assertThatThrownBy(() -> service.upsertSleep(userId, t.minusHours(8), t, 101, null, null))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -202,5 +200,114 @@ class WellnessServiceTest {
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> service.createMood(userId, 6, "Great", t))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void computeSleepDebtMinWorksFromSingleNightAndCapsOversleepPerNightAtZero() {
+    assertThat(WellnessService.computeSleepDebtMin(List.of(), 480)).isNull();
+
+    // Single short night yields immediate debt
+    assertThat(
+            WellnessService.computeSleepDebtMin(
+                List.of(sleepNight("2026-07-21T23:00:00Z", "2026-07-22T06:00:00Z")), 480))
+        .isEqualTo(60);
+
+    // Single oversleep night caps at 0 (no negative debt)
+    assertThat(
+            WellnessService.computeSleepDebtMin(
+                List.of(sleepNight("2026-07-21T22:00:00Z", "2026-07-22T07:30:00Z")), 480))
+        .isEqualTo(0);
+
+    // Rolling nights accumulate deficit per night; oversleep night contributes 0 rather than reducing debt
+    assertThat(
+            WellnessService.computeSleepDebtMin(
+                List.of(
+                    sleepNight("2026-07-20T23:00:00Z", "2026-07-21T06:00:00Z"), // 420 -> +60
+                    sleepNight("2026-07-21T22:00:00Z", "2026-07-22T07:30:00Z"), // 570 -> +0
+                    sleepNight("2026-07-22T23:30:00Z", "2026-07-23T06:30:00Z")), // 420 -> +60
+                480))
+        .isEqualTo(120);
+  }
+
+  @Test
+  void computeScheduleScoreRequiresTwoNightsHandlesMidnightAndIgnoresDurationTarget() {
+    ZoneId utc = ZoneOffset.UTC;
+    assertThat(WellnessService.computeScheduleScore(List.of(), utc)).isNull();
+    assertThat(
+            WellnessService.computeScheduleScore(
+                List.of(sleepNight("2026-07-21T23:00:00Z", "2026-07-22T07:00:00Z")), utc))
+        .isNull();
+
+    // Perfectly consistent short nights (5h each) score 100 — no duration penalty
+    assertThat(
+            WellnessService.computeScheduleScore(
+                List.of(
+                    sleepNight("2026-07-20T23:00:00Z", "2026-07-21T04:00:00Z"),
+                    sleepNight("2026-07-21T23:00:00Z", "2026-07-22T04:00:00Z")),
+                utc))
+        .isEqualTo(100);
+
+    // Midnight wrap-around: 23:50 -> 07:00 and 00:10 -> 07:00 (bedtime std = 10 min, wake std = 0 min, combined = 5 min)
+    Integer wrapScore =
+        WellnessService.computeScheduleScore(
+            List.of(
+                sleepNight("2026-07-20T23:50:00Z", "2026-07-21T07:00:00Z"),
+                sleepNight("2026-07-22T00:10:00Z", "2026-07-22T07:00:00Z")),
+            utc);
+    assertThat(wrapScore).isEqualTo(96);
+
+    // Highly irregular schedule (bedtime std = 120 min, wake std = 120 min) clamps at 0
+    assertThat(
+            WellnessService.computeScheduleScore(
+                List.of(
+                    sleepNight("2026-07-20T21:00:00Z", "2026-07-21T05:00:00Z"),
+                    sleepNight("2026-07-22T01:00:00Z", "2026-07-22T09:00:00Z")),
+                utc))
+        .isEqualTo(0);
+
+    // Opposite-clock times (12h apart) do not produce NaN or high scores
+    assertThat(
+            WellnessService.computeScheduleScore(
+                List.of(
+                    sleepNight("2026-07-20T00:00:00Z", "2026-07-20T08:00:00Z"),
+                    sleepNight("2026-07-21T12:00:00Z", "2026-07-21T20:00:00Z")),
+                utc))
+        .isEqualTo(0);
+  }
+
+  @Test
+  void summarizeUsesLongestSleepPerNightForDebtAndScheduleIgnoringNapsAndWindowBoundaries() {
+    UUID userId = UUID.randomUUID();
+    LocalDate targetDate = LocalDate.of(2026, 7, 22);
+    SleepLog night1 = sleepNight("2026-07-20T23:00:00Z", "2026-07-21T06:00:00Z"); // 420m (debt 60)
+    SleepLog night2Main = sleepNight("2026-07-21T23:00:00Z", "2026-07-22T06:00:00Z"); // 420m (debt 60)
+    SleepLog night2Nap = sleepNight("2026-07-22T13:00:00Z", "2026-07-22T13:30:00Z"); // 30m nap
+    when(sleepRepository.findByUserIdAndWakeDateBetweenOrderByWakeDateAscEndedAtDescCreatedAtDesc(
+            userId, targetDate.minusDays(6), targetDate))
+        .thenReturn(List.of(night1, night2Nap, night2Main));
+    when(activityRepository.findByUserIdAndDayOrderByLoggedAtDescCreatedAtDesc(userId, targetDate))
+        .thenReturn(List.of());
+    when(moodRepository.findByUserIdAndDayOrderByLoggedAtDescCreatedAtDesc(userId, targetDate))
+        .thenReturn(List.of());
+
+    WellnessService.WellnessSummary summary =
+        service.summarize(userId, targetDate, ZoneOffset.UTC);
+
+    assertThat(summary.sleepDebtMin()).isEqualTo(120);
+    assertThat(summary.scheduleScore()).isEqualTo(100);
+    assertThat(summary.sleep().sleepId()).isEqualTo(night2Nap.getId());
+  }
+
+  private SleepLog sleepNight(String startedIso, String endedIso) {
+    Instant start = Instant.parse(startedIso);
+    Instant end = Instant.parse(endedIso);
+    SleepLog log = new SleepLog();
+    log.setId(UUID.randomUUID());
+    log.setStartedAt(start);
+    log.setEndedAt(end);
+    log.setDurationMin(WellnessService.computeDurationMin(start, end));
+    log.setWakeDate(OffsetDateTime.parse(endedIso).toLocalDate());
+    log.setCreatedAt(end);
+    return log;
   }
 }

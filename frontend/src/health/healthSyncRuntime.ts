@@ -128,7 +128,7 @@ export function productionSyncDeps(sub: string, signal?: AbortSignal, onStatus?:
 }
 
 /**
- * Runs a pass if one is due (at most every 15 minutes), or now when forced. A forced request while a pass is running
+ * Runs a pass if one is due (at most every 30 seconds), or now when forced. A forced request while a pass is running
  * joins that pass: the UI shows its progress, and nothing spins. Returns null when throttled, when erasing, or when no
  * user is signed in (nothing is read or uploaded without a user).
  */

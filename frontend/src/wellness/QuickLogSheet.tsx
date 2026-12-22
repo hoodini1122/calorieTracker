@@ -47,7 +47,6 @@ export default function QuickLogSheet({
   const [bedtime, setBedtime] = useState('23:00')
   const [wakeTime, setWakeTime] = useState('07:00')
   const [qualityScore, setQualityScore] = useState('')
-  const [sleepNote, setSleepNote] = useState('')
   const [moodScore, setMoodScore] = useState<number>(4)
 
   useEffect(() => {
@@ -117,12 +116,10 @@ export default function QuickLogSheet({
       startedAt: string
       endedAt: string
       qualityScore?: number
-      note?: string
     }) => logSleep(payload),
     onSuccess: async () => {
       await invalidateWellness()
       setQualityScore('')
-      setSleepNote('')
       setError(null)
       setStatusMessage('Sleep logged.')
       setActive('menu')
@@ -193,12 +190,10 @@ export default function QuickLogSheet({
       setError('Quality score must be between 0 and 100.')
       return
     }
-    const trimmedNote = sleepNote.trim()
     sleepMutation.mutate({
       startedAt,
       endedAt,
       ...(parsedQuality !== undefined ? { qualityScore: Math.round(parsedQuality) } : {}),
-      ...(trimmedNote ? { note: trimmedNote } : {}),
     })
   }
 
@@ -498,16 +493,6 @@ export default function QuickLogSheet({
                 placeholder="e.g. 82"
                 value={qualityScore}
                 onChange={(e) => setQualityScore(e.target.value)}
-              />
-            </label>
-            <label className="quick-log-field">
-              <span>Note (optional)</span>
-              <input
-                type="text"
-                maxLength={200}
-                placeholder="How rested did you feel?"
-                value={sleepNote}
-                onChange={(e) => setSleepNote(e.target.value)}
               />
             </label>
             <button type="submit" className="btn btn-primary quick-log-submit" disabled={busy}>
