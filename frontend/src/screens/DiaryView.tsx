@@ -76,7 +76,7 @@ export default function DiaryView({
   )
 
   return (
-    <main className="v5-nutrition-page v5-domain-nutrition">
+    <main className={`v5-nutrition-page v5-domain-nutrition ${undoEntry ? 'v5-nutrition-page--saved' : ''}`.trim()}>
       <header className="v5-nutrition-header">
         <h1 className="v5-root-title">Nutrition</h1>
         <div className="v5-root-header-right">

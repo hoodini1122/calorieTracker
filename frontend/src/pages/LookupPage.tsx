@@ -472,7 +472,7 @@ export default function LookupPage() {
 
             {filteredResults.length > 0 ? (
               <div className="v5-lookup-list-card">
-                <ul className="v5-food-list">
+                <ul className="v5-food-list v5-search-results-list">
                   {filteredResults.map((item) => {
                     const thumb = resolveFoodThumbnail(item.name, item.imageUrl)
                     const kcal = resultKcalPer100g(item)
@@ -596,9 +596,10 @@ export default function LookupPage() {
             ))}
           </div>
 
-          <div className="v5-lookup-list-head">
-            <span>Food</span>
-            <span>kcal</span>
+          <div className="v5-lookup-list-head v5-lookup-list-head--grid">
+            <span className="v5-lookup-list-head-food">Food</span>
+            <span className="v5-lookup-list-head-kcal">kcal</span>
+            <span aria-hidden="true" />
           </div>
 
           {frequentQuery.isLoading ? (
@@ -640,7 +641,7 @@ export default function LookupPage() {
                   const targetMeal = mealType ?? item.lastMealType
                   return (
                     <li key={id ?? item.productName}>
-                      <div className="v5-food-row">
+                      <div className="v5-food-row v5-lookup-recent-row">
                         {thumb ? (
                           <img className="v5-food-thumb" src={thumb} alt="" />
                         ) : (

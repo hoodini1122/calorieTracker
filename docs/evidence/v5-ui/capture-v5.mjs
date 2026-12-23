@@ -699,7 +699,7 @@ function buildMockInitScript(theme, fixtures, options = {}) {
       version: 2,
       workouts: [
         {
-          id: 'w-push', dayOfWeek: 2, name: 'Push day', estimatedMin: 44, setCount: 15,
+          id: 'w-push', dayOfWeek: 2, name: 'Push day', estimatedMin: 45, setCount: 15,
           exercises: [
             { id: 'pe-1', exerciseId: 'bench-press', sets: 3, reps: 8, restSec: 90, targetKg: 60 },
             { id: 'pe-2', exerciseId: 'incline-dumbbell-press', sets: 3, reps: 10, restSec: 90, targetKg: 18 },
