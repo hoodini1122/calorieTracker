@@ -1,0 +1,987 @@
+{
+  "description": "Illustrative display and chart fixtures for v5. Values, goals and chart ranges are examples. Use only in previews and tests.",
+  "date": "2026-12-22",
+  "sync": "09:39",
+  "sleep": {
+    "startLocal": "2026-12-21T23:06",
+    "endLocal": "2026-12-22T07:04",
+    "targetMin": 480,
+    "windowMin": 478,
+    "asleepMin": 462,
+    "efficiencyPct": 96.7,
+    "weekAsleepMin": [
+      451,
+      470,
+      493,
+      458,
+      444,
+      491,
+      462
+    ],
+    "weekDebtMin": 91,
+    "byStageMin": {
+      "Awake": 16,
+      "REM": 105,
+      "Light": 266,
+      "Deep": 91
+    },
+    "previousWeekMarkersPct": {
+      "Awake": 5,
+      "REM": 21,
+      "Light": 54,
+      "Deep": 20
+    },
+    "segments": [
+      {
+        "stage": "Awake",
+        "fromMinute": 0,
+        "toMinute": 6
+      },
+      {
+        "stage": "Light",
+        "fromMinute": 6,
+        "toMinute": 24
+      },
+      {
+        "stage": "Deep",
+        "fromMinute": 24,
+        "toMinute": 59
+      },
+      {
+        "stage": "Light",
+        "fromMinute": 59,
+        "toMinute": 83
+      },
+      {
+        "stage": "REM",
+        "fromMinute": 83,
+        "toMinute": 98
+      },
+      {
+        "stage": "Light",
+        "fromMinute": 98,
+        "toMinute": 122
+      },
+      {
+        "stage": "Deep",
+        "fromMinute": 122,
+        "toMinute": 155
+      },
+      {
+        "stage": "Light",
+        "fromMinute": 155,
+        "toMinute": 190
+      },
+      {
+        "stage": "Awake",
+        "fromMinute": 190,
+        "toMinute": 193
+      },
+      {
+        "stage": "Light",
+        "fromMinute": 193,
+        "toMinute": 218
+      },
+      {
+        "stage": "REM",
+        "fromMinute": 218,
+        "toMinute": 237
+      },
+      {
+        "stage": "Light",
+        "fromMinute": 237,
+        "toMinute": 268
+      },
+      {
+        "stage": "Deep",
+        "fromMinute": 268,
+        "toMinute": 283
+      },
+      {
+        "stage": "Light",
+        "fromMinute": 283,
+        "toMinute": 313
+      },
+      {
+        "stage": "REM",
+        "fromMinute": 313,
+        "toMinute": 344
+      },
+      {
+        "stage": "Awake",
+        "fromMinute": 344,
+        "toMinute": 346
+      },
+      {
+        "stage": "Light",
+        "fromMinute": 346,
+        "toMinute": 378
+      },
+      {
+        "stage": "Deep",
+        "fromMinute": 378,
+        "toMinute": 386
+      },
+      {
+        "stage": "Light",
+        "fromMinute": 386,
+        "toMinute": 413
+      },
+      {
+        "stage": "REM",
+        "fromMinute": 413,
+        "toMinute": 453
+      },
+      {
+        "stage": "Light",
+        "fromMinute": 453,
+        "toMinute": 473
+      },
+      {
+        "stage": "Awake",
+        "fromMinute": 473,
+        "toMinute": 478
+      }
+    ],
+    "sampleOffsetsMin": [
+      0,
+      32,
+      64,
+      96,
+      127,
+      159,
+      191,
+      223,
+      255,
+      287,
+      319,
+      351,
+      382,
+      414,
+      446,
+      478
+    ],
+    "probes": [
+      {
+        "sample": 1,
+        "offsetMin": 32,
+        "localTime": "23:38",
+        "stage": "Deep",
+        "values": {
+          "heartRate": 56,
+          "spo2": 97,
+          "hrv": 64,
+          "respiratoryRate": 14.3,
+          "temperature": 36.4
+        },
+        "stateIds": {
+          "heartRate": "s60",
+          "spo2": "s64",
+          "hrv": "s68",
+          "respiratoryRate": "s72",
+          "temperature": "s76"
+        }
+      },
+      {
+        "sample": 4,
+        "offsetMin": 127,
+        "localTime": "01:13",
+        "stage": "Deep",
+        "values": {
+          "heartRate": 54,
+          "spo2": 97,
+          "hrv": 63,
+          "respiratoryRate": 13.1,
+          "temperature": 36.2
+        },
+        "stateIds": {
+          "heartRate": "s61",
+          "spo2": "s65",
+          "hrv": "s69",
+          "respiratoryRate": "s73",
+          "temperature": "s77"
+        }
+      },
+      {
+        "sample": 8,
+        "offsetMin": 255,
+        "localTime": "03:21",
+        "stage": "Light",
+        "values": {
+          "heartRate": 56,
+          "spo2": 95,
+          "hrv": 58,
+          "respiratoryRate": 13.4,
+          "temperature": 36.2
+        },
+        "stateIds": {
+          "heartRate": "s52",
+          "spo2": "s53",
+          "hrv": "s54",
+          "respiratoryRate": "s55",
+          "temperature": "s56"
+        }
+      },
+      {
+        "sample": 10,
+        "offsetMin": 319,
+        "localTime": "04:25",
+        "stage": "REM",
+        "values": {
+          "heartRate": 54,
+          "spo2": 98,
+          "hrv": 65,
+          "respiratoryRate": 13.7,
+          "temperature": 36.4
+        },
+        "stateIds": {
+          "heartRate": "s62",
+          "spo2": "s66",
+          "hrv": "s70",
+          "respiratoryRate": "s74",
+          "temperature": "s78"
+        }
+      },
+      {
+        "sample": 13,
+        "offsetMin": 414,
+        "localTime": "06:00",
+        "stage": "REM",
+        "values": {
+          "heartRate": 54,
+          "spo2": 98,
+          "hrv": 66,
+          "respiratoryRate": 13.4,
+          "temperature": 36.4
+        },
+        "stateIds": {
+          "heartRate": "s63",
+          "spo2": "s67",
+          "hrv": "s71",
+          "respiratoryRate": "s75",
+          "temperature": "s79"
+        }
+      }
+    ],
+    "movementRelative": [
+      22,
+      14,
+      6,
+      9,
+      8,
+      3,
+      7,
+      5,
+      11,
+      7,
+      15,
+      12,
+      10,
+      8,
+      2,
+      7,
+      3,
+      5,
+      16,
+      10,
+      6,
+      15,
+      10,
+      31,
+      96,
+      60,
+      8,
+      7,
+      4,
+      13,
+      16,
+      7,
+      9,
+      12,
+      23,
+      11,
+      7,
+      4,
+      7,
+      17,
+      9,
+      18,
+      14,
+      83,
+      7,
+      14,
+      8,
+      12,
+      3,
+      8,
+      6,
+      4,
+      15,
+      10,
+      9,
+      6,
+      13,
+      19,
+      34,
+      88
+    ]
+  },
+  "vitals": [
+    {
+      "id": "heartRate",
+      "name": "Heart rate",
+      "unit": "bpm",
+      "latest": 72,
+      "latestTime": "09:38",
+      "overnightDisplayAverage": 54,
+      "overnightPlot": [
+        57,
+        56,
+        53,
+        53,
+        54,
+        51,
+        52,
+        53,
+        56,
+        56,
+        54,
+        52,
+        49,
+        54,
+        56,
+        58
+      ],
+      "latestPlot": [
+        64,
+        66,
+        62,
+        69,
+        65,
+        68,
+        78,
+        72,
+        75,
+        90,
+        81,
+        69,
+        71,
+        76,
+        70,
+        72
+      ],
+      "weeklyMorning": [
+        68,
+        71,
+        69,
+        73,
+        71,
+        70,
+        72
+      ],
+      "weeklySleep": [
+        55,
+        56,
+        52,
+        56,
+        53,
+        55,
+        54
+      ],
+      "sleepOverlayAxis": [
+        48,
+        60
+      ]
+    },
+    {
+      "id": "spo2",
+      "name": "Blood oxygen",
+      "unit": "%",
+      "latest": 98,
+      "latestTime": "09:34",
+      "overnightDisplayAverage": 97,
+      "overnightPlot": [
+        98,
+        97,
+        96,
+        97,
+        97,
+        98,
+        97,
+        96,
+        95,
+        96,
+        98,
+        97,
+        97,
+        98,
+        97,
+        98
+      ],
+      "latestPlot": [
+        96,
+        97,
+        96,
+        98,
+        97,
+        98,
+        98,
+        97,
+        96,
+        98,
+        98,
+        97,
+        99,
+        98,
+        98,
+        98
+      ],
+      "weeklyMorning": [
+        98,
+        98,
+        97,
+        99,
+        98,
+        97,
+        98
+      ],
+      "weeklySleep": [
+        97,
+        96,
+        97,
+        98,
+        97,
+        96,
+        97
+      ],
+      "sleepOverlayAxis": [
+        94,
+        100
+      ]
+    },
+    {
+      "id": "hrv",
+      "name": "Heart rate variability",
+      "unit": "ms",
+      "latest": 58,
+      "latestTime": "09:30",
+      "overnightDisplayAverage": 64,
+      "overnightPlot": [
+        61,
+        64,
+        62,
+        66,
+        63,
+        68,
+        64,
+        61,
+        58,
+        63,
+        65,
+        71,
+        68,
+        66,
+        63,
+        61
+      ],
+      "latestPlot": [
+        48,
+        53,
+        60,
+        56,
+        52,
+        54,
+        53,
+        58,
+        56,
+        61,
+        55,
+        57,
+        54,
+        61,
+        63,
+        58
+      ],
+      "weeklyMorning": [
+        53,
+        51,
+        58,
+        55,
+        57,
+        60,
+        58
+      ],
+      "weeklySleep": [
+        61,
+        59,
+        65,
+        61,
+        64,
+        62,
+        64
+      ],
+      "sleepOverlayAxis": [
+        56,
+        74
+      ]
+    },
+    {
+      "id": "respiratoryRate",
+      "name": "Respiratory rate",
+      "unit": "breaths/min",
+      "latest": 14.8,
+      "latestTime": "09:32",
+      "overnightDisplayAverage": 13.6,
+      "overnightPlot": [
+        13.9,
+        14.3,
+        14,
+        13.4,
+        13.1,
+        13.3,
+        13.6,
+        13.8,
+        13.4,
+        13.4,
+        13.7,
+        13.9,
+        13.8,
+        13.4,
+        13.2,
+        13.4
+      ],
+      "latestPlot": [
+        14.2,
+        14.4,
+        14.9,
+        14.6,
+        14.1,
+        14.4,
+        14.9,
+        15.2,
+        14.7,
+        14.2,
+        14.1,
+        14.6,
+        15,
+        14.9,
+        14.5,
+        14.8
+      ],
+      "weeklyMorning": [
+        14.2,
+        14.7,
+        14.1,
+        15,
+        14.6,
+        14.4,
+        14.8
+      ],
+      "weeklySleep": [
+        13.6,
+        13.8,
+        13.2,
+        13.7,
+        13.9,
+        13.5,
+        13.6
+      ],
+      "sleepOverlayAxis": [
+        13,
+        14.5
+      ]
+    },
+    {
+      "id": "temperature",
+      "name": "Temperature",
+      "unit": "°C",
+      "latest": 36.6,
+      "latestTime": "09:20",
+      "overnightDisplayAverage": 36.3,
+      "overnightPlot": [
+        36.5,
+        36.4,
+        36.3,
+        36.3,
+        36.2,
+        36.1,
+        36.3,
+        36.2,
+        36.2,
+        36.3,
+        36.4,
+        36.2,
+        36.3,
+        36.4,
+        36.3,
+        36.4
+      ],
+      "latestPlot": [
+        36.2,
+        36.3,
+        36.2,
+        36.3,
+        36.4,
+        36.4,
+        36.3,
+        36.4,
+        36.5,
+        36.4,
+        36.5,
+        36.5,
+        36.6,
+        36.7,
+        36.6,
+        36.6
+      ],
+      "weeklyMorning": [
+        36.6,
+        36.5,
+        36.4,
+        36.6,
+        36.7,
+        36.5,
+        36.6
+      ],
+      "weeklySleep": [
+        36.3,
+        36.2,
+        36.3,
+        36.4,
+        36.3,
+        36.2,
+        36.3
+      ],
+      "sleepOverlayAxis": [
+        36,
+        36.6
+      ]
+    }
+  ],
+  "stress": {
+    "scope": "Illustrative display scores and bar heights. Bind scores and durations independently to the available source.",
+    "awake": {
+      "start": "07:04",
+      "end": "09:38",
+      "latest": 36,
+      "average": 41,
+      "bars": [
+        20,
+        22,
+        18,
+        27,
+        29,
+        25,
+        24,
+        28,
+        32,
+        36,
+        45,
+        41,
+        38,
+        53,
+        48,
+        57,
+        51,
+        43,
+        35,
+        38,
+        41,
+        36,
+        33,
+        37,
+        44,
+        55,
+        70,
+        78,
+        74,
+        68,
+        58,
+        56,
+        48,
+        55,
+        50,
+        37,
+        30,
+        31,
+        24,
+        23,
+        26,
+        37,
+        44,
+        57,
+        51,
+        43,
+        38,
+        36
+      ],
+      "minutesByLevel": [
+        48,
+        93,
+        13
+      ]
+    },
+    "duringSleep": {
+      "average": 18,
+      "bars": [
+        31,
+        22,
+        18,
+        16,
+        19,
+        11,
+        9,
+        13,
+        8,
+        7,
+        9,
+        12,
+        16,
+        14,
+        17,
+        29,
+        25,
+        21,
+        19,
+        16,
+        14,
+        10,
+        8,
+        9,
+        14,
+        16,
+        25,
+        22,
+        34,
+        41,
+        36,
+        25,
+        18,
+        16,
+        14,
+        12,
+        11,
+        14,
+        9,
+        10,
+        18,
+        16,
+        23,
+        21,
+        17,
+        25,
+        32,
+        26
+      ],
+      "minutesByLevel": [
+        432,
+        30,
+        0
+      ]
+    }
+  },
+  "activity": {
+    "steps": 6248,
+    "stepGoal": 10000,
+    "activeKcal": 412,
+    "activeGoalKcal": 600,
+    "totalBurnedKcal": 1586
+  },
+  "nutrition": {
+    "goalKcal": 2200,
+    "macroKeys": [
+      "protein",
+      "carbohydrate",
+      "fat"
+    ],
+    "targetGrams": [
+      140,
+      260,
+      67
+    ],
+    "consumedGrams": [
+      89,
+      134,
+      38
+    ],
+    "meals": [
+      {
+        "meal": "Breakfast",
+        "items": [
+          [
+            "Yogurt & berry bowl",
+            "1 bowl · 320 g",
+            384
+          ],
+          [
+            "Latte",
+            "1 cup · 250 ml",
+            130
+          ]
+        ]
+      },
+      {
+        "meal": "Lunch",
+        "items": [
+          [
+            "Chicken avocado salad",
+            "1 bowl · 420 g",
+            615
+          ]
+        ]
+      },
+      {
+        "meal": "Snacks",
+        "items": [
+          [
+            "Banana",
+            "1 medium · 118 g",
+            105
+          ]
+        ]
+      }
+    ],
+    "beforeKcal": 1234,
+    "add": {
+      "meal": "Snacks",
+      "item": "Greek yogurt",
+      "grams": 150,
+      "kcalPer100g": 80,
+      "gramsPerMacro": [
+        15,
+        6,
+        4
+      ]
+    },
+    "afterKcal": 1354,
+    "afterGrams": [
+      104,
+      140,
+      42
+    ]
+  },
+  "training": {
+    "plan": "Strength split",
+    "workout": "Push day",
+    "exercise": [
+      {
+        "name": "Bench press",
+        "equipment": "Barbell",
+        "primary": "Chest",
+        "secondary": [
+          "Shoulders",
+          "Triceps"
+        ],
+        "mapKeys": {
+          "primary": "chest",
+          "secondary": [
+            "shoulder",
+            "tricep"
+          ]
+        },
+        "sets": 3,
+        "reps": 8,
+        "restSec": 90,
+        "previousKg": 57.5,
+        "kg": 60,
+        "perHand": false
+      },
+      {
+        "name": "Incline dumbbell press",
+        "equipment": "Dumbbells",
+        "primary": "Chest",
+        "secondary": [
+          "Shoulders",
+          "Triceps"
+        ],
+        "mapKeys": {
+          "primary": "chest",
+          "secondary": [
+            "shoulder",
+            "tricep"
+          ]
+        },
+        "sets": 3,
+        "reps": 10,
+        "restSec": 90,
+        "previousKg": 18,
+        "kg": 18,
+        "perHand": true
+      },
+      {
+        "name": "Shoulder press",
+        "equipment": "Dumbbells",
+        "primary": "Shoulders",
+        "secondary": [
+          "Triceps"
+        ],
+        "mapKeys": {
+          "primary": "shoulder",
+          "secondary": [
+            "tricep"
+          ]
+        },
+        "sets": 3,
+        "reps": 10,
+        "restSec": 90,
+        "previousKg": 14,
+        "kg": 14,
+        "perHand": true
+      },
+      {
+        "name": "Lateral raise",
+        "equipment": "Dumbbells",
+        "primary": "Shoulders",
+        "secondary": [
+          "Upper traps"
+        ],
+        "mapKeys": {
+          "primary": "shoulder",
+          "secondary": [
+            "traps"
+          ]
+        },
+        "sets": 3,
+        "reps": 12,
+        "restSec": 60,
+        "previousKg": 6,
+        "kg": 6,
+        "perHand": true
+      },
+      {
+        "name": "Triceps pushdown",
+        "equipment": "Cable",
+        "primary": "Triceps",
+        "secondary": [
+          "Forearms"
+        ],
+        "mapKeys": {
+          "primary": "tricep",
+          "secondary": [
+            "arm"
+          ]
+        },
+        "sets": 3,
+        "reps": 12,
+        "restSec": 60,
+        "previousKg": 20,
+        "kg": 20,
+        "perHand": false
+      }
+    ],
+    "duration": "44:12",
+    "sets": 15,
+    "volumeKg": 4512,
+    "weeklyPlannedSetsByPrimary": {
+      "Back": 12,
+      "Chest": 9,
+      "Shoulders": 9,
+      "Quads": 9,
+      "Biceps": 6,
+      "Hamstrings": 6,
+      "Glutes": 3,
+      "Triceps": 3,
+      "Core": 3
+    }
+  }
+}

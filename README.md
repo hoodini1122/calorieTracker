@@ -78,6 +78,22 @@ cp .env.example .env
 docker compose --profile full up --build
 ```
 
+### Local dev against the ACC database copy
+
+`docker compose --profile full up` now connects the six DB-using services
+(user-profile, food-catalog, nutrient-enrichment, nevo, diary, health) to the
+LAN ACC copy of production (`192.168.1.70:30432`, user `acc_user`, TLS
+`verify-full` with `k8s/overlays/acc-db/acc-db-ca.crt`). The ACC copy is DML-only
+and refreshed weekly on Sundays 03:00 UTC, so a branch with migrations newer than
+the copy will fail Flyway validation until the next refresh.
+
+- Copy `.env.example` to `.env` and fill `ACC_DB_PASSWORD` (from the Kubernetes
+  Secret `postgres-acc-user`). Do not commit `.env`.
+- To fall back to the local `postgres` container, set in `.env`:
+  `ACC_DB_HOST=postgres`, `ACC_DB_PORT=5432`, `ACC_DB_USER=nutritrack`,
+  `ACC_DB_PASSWORD=nutritrack`. Also set `ACC_DB_SSLMODE=disable`, since the
+  local container has no TLS certificate.
+
 ## Deployment
 
 - **Railway** (full stack): `docs/railway-deploy.md`, plus per-phase notes

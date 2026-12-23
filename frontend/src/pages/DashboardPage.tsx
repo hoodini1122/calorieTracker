@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import {
   fetchDiarySummary,
   fetchGoals,
@@ -10,6 +10,7 @@ import {
   fetchWeightHistory,
   fetchWellnessSummary,
 } from '../api/client'
+import { fetchPlans } from '../api/trainingClient'
 import { formatLocalDate, shiftLocalDate } from '../diary/formatDay'
 import { mergeSummaryWithGoals } from '../diary/mergeSummaryGoals'
 import { dayList } from '../health/trends'
@@ -26,7 +27,9 @@ export default function DashboardPage() {
   const stepsFrom = shiftLocalDate(selectedDate, -6)
   const sleepFrom = shiftLocalDate(selectedDate, -1)
   const stepsAllowed = typeAccessState(access.data, 'STEPS') === null
+  const activeKcalAllowed = typeAccessState(access.data, 'ACTIVE_CALORIES') === null
   const sleepAllowed = typeAccessState(access.data, 'SLEEP_SESSION') === null
+  const hrAllowed = typeAccessState(access.data, 'HEART_RATE') === null
   const rhrAllowed = typeAccessState(access.data, 'RESTING_HEART_RATE') === null
   const hrvAllowed = typeAccessState(access.data, 'HRV_RMSSD') === null
 
@@ -50,15 +53,24 @@ export default function DashboardPage() {
     queryKey: ['wellness-summary', selectedDate],
     queryFn: () => fetchWellnessSummary(selectedDate),
   })
-  const steps7dQuery = useQuery({
-    queryKey: ['health', 'daily', '7d', stepsFrom, selectedDate],
-    queryFn: () => fetchHealthDaily({ from: stepsFrom, to: selectedDate, metrics: ['STEPS'] }),
-    enabled: stepsAllowed,
+  const plansQuery = useQuery({
+    queryKey: ['training', 'plans'],
+    queryFn: fetchPlans,
+    retry: false,
+  })
+  const healthMetrics: Array<'STEPS' | 'ACTIVE_CALORIES'> = []
+  if (stepsAllowed) healthMetrics.push('STEPS')
+  if (activeKcalAllowed) healthMetrics.push('ACTIVE_CALORIES')
+
+  const daily7dQuery = useQuery({
+    queryKey: ['health', 'daily', '7d', stepsFrom, selectedDate, healthMetrics.join(',')],
+    queryFn: () => fetchHealthDaily({ from: stepsFrom, to: selectedDate, metrics: healthMetrics }),
+    enabled: healthMetrics.length > 0,
   })
   const latestVitalsQuery = useQuery({
     queryKey: ['health', 'vitals', 'latest'],
     queryFn: fetchLatestVitals,
-    enabled: rhrAllowed || hrvAllowed,
+    enabled: hrAllowed || rhrAllowed || hrvAllowed,
   })
   const sleepSessionQuery = useQuery({
     queryKey: ['health', 'sleep', selectedDate],
@@ -67,7 +79,10 @@ export default function DashboardPage() {
   })
 
   const stepsByDate = new Map(
-    (steps7dQuery.data?.days ?? []).map((day) => [day.date, day.metrics.STEPS?.sum ?? null]),
+    (daily7dQuery.data?.days ?? []).map((day) => [day.date, day.metrics.STEPS?.sum ?? null]),
+  )
+  const activeKcalByDate = new Map(
+    (daily7dQuery.data?.days ?? []).map((day) => [day.date, day.metrics.ACTIVE_CALORIES?.sum ?? null]),
   )
   const stepsTrend = stepsAllowed
     ? dayList(stepsFrom, selectedDate)
@@ -75,7 +90,11 @@ export default function DashboardPage() {
         .filter((value): value is number => typeof value === 'number')
     : []
   const healthStepsToday = stepsAllowed ? (stepsByDate.get(selectedDate) ?? null) : null
+  const healthActiveKcalToday = activeKcalAllowed ? (activeKcalByDate.get(selectedDate) ?? null) : null
 
+  const latestHrBpm = hrAllowed
+    ? (latestVitalsQuery.data?.find((item) => item.recordType === 'HEART_RATE')?.value ?? null)
+    : null
   const restingHrBpm = rhrAllowed
     ? (latestVitalsQuery.data?.find((item) => item.recordType === 'RESTING_HEART_RATE')?.value ?? null)
     : null
@@ -87,6 +106,19 @@ export default function DashboardPage() {
     ? pickSleepSessionForDate(sleepSessionQuery.data, selectedDate)
     : null
   const sleepStages = extractSleepStages(healthSleepSession)
+
+  const activePlan = (plansQuery.data ?? []).find((p) => p.active) ?? plansQuery.data?.[0] ?? null
+  const nextWorkout = activePlan?.workouts?.[0] ?? null
+  const featuredTraining =
+    activePlan && nextWorkout
+      ? {
+          planName: activePlan.name,
+          workoutName: nextWorkout.name,
+          exerciseCount: nextWorkout.exercises.length,
+          estimatedMin: nextWorkout.estimatedMin ?? Math.max(20, nextWorkout.exercises.length * 9),
+          to: `/training`,
+        }
+      : null
 
   return (
     <>
@@ -111,10 +143,13 @@ export default function DashboardPage() {
           wellness={wellnessQuery.data ?? null}
           stepsTrend={stepsTrend}
           healthStepsToday={healthStepsToday}
+          healthActiveKcalToday={healthActiveKcalToday}
+          latestHrBpm={latestHrBpm}
           restingHrBpm={restingHrBpm}
           hrvMs={hrvMs}
           sleepStages={sleepStages}
           healthSleepDurationMin={healthSleepSession?.durationMinutes ?? null}
+          featuredTraining={featuredTraining}
           selectedDate={selectedDate}
           onSelectDate={setSelectedDate}
           onOpenQuickLog={(action) => setQuickLogAction(action)}

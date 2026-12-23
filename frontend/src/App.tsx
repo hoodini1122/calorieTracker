@@ -3,6 +3,9 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { isLoggedIn } from './auth/tokenStorage'
 import { startPendingLocalResetRecovery } from './health/healthSyncRuntime'
+import { SleepInspectionProvider } from './health/sleepInspectionContext'
+import { WorkoutProvider } from './training/workoutStore'
+import { ThemeProvider } from './theme/theme'
 import PendingResetNotice from './health/PendingResetNotice'
 import { fetchMe, fetchWeightHistory } from './api/client'
 import { needsOnboarding } from './onboarding/needsOnboarding'
@@ -14,7 +17,22 @@ import SettingsWeightSection from './pages/settings/SettingsWeightSection'
 import SettingsHealthSection from './pages/settings/SettingsHealthSection'
 import SettingsAccountSection from './pages/settings/SettingsAccountSection'
 import SettingsFeedbackSection from './pages/settings/SettingsFeedbackSection'
-import SleepDetailPage from './pages/health/SleepDetailPage'
+import SleepV5Page from './pages/health/SleepV5Page'
+import TrainingHomePage from './pages/training/TrainingHomePage'
+import PlanEditorPage from './pages/training/PlanEditorPage'
+import WorkoutOverviewPage from './pages/training/WorkoutOverviewPage'
+import WorkoutEditorPage from './pages/training/WorkoutEditorPage'
+import ExerciseLibraryPage from './pages/training/ExerciseLibraryPage'
+import ExerciseDetailPage from './pages/training/ExerciseDetailPage'
+import ExerciseHistoryPage from './pages/training/ExerciseHistoryPage'
+import ActiveWorkoutPage from './pages/training/ActiveWorkoutPage'
+import WorkoutSummaryPage from './pages/training/WorkoutSummaryPage'
+import WorkoutHistoryPage from './pages/training/WorkoutHistoryPage'
+import WeeklyCoveragePage from './pages/training/WeeklyCoveragePage'
+import SleepBreakdownPage from './pages/health/SleepBreakdownPage'
+import SleepDebtPage from './pages/health/SleepDebtPage'
+import StressPage from './pages/health/StressPage'
+import VitalsOverviewPage from './pages/health/VitalsOverviewPage'
 import VitalsDetailPage from './pages/health/VitalsDetailPage'
 import PrivacyPage from './pages/PrivacyPage'
 import AccountDeletedPage from './pages/AccountDeletedPage'
@@ -24,6 +42,7 @@ import LookupPage from './pages/LookupPage'
 import ProductPage from './pages/ProductPage'
 import NevoFoodPage from './pages/NevoFoodPage'
 import DiaryPage from './pages/DiaryPage'
+import DailyNutrientsPage from './pages/DailyNutrientsPage'
 import DashboardPage from './pages/DashboardPage'
 import HealthPage from './pages/HealthPage'
 import SleepPage from './pages/SleepPage'
@@ -133,9 +152,18 @@ export default function App() {
   })
   const canModerate = me.data?.role === 'MODERATOR' || me.data?.role === 'ADMIN'
   const showPreview = import.meta.env.DEV
+  const isRootRoute =
+    location.pathname === '/today' ||
+    location.pathname === '/diary' ||
+    location.pathname === '/nutrition' ||
+    location.pathname === '/training' ||
+    location.pathname === '/health'
   return (
-    <div className="app-shell">
-      <AppNavigation loggedIn={loggedIn} canModerate={canModerate} />
+    <ThemeProvider>
+      <WorkoutProvider userId={me.data?.id ?? 'default'}>
+      <SleepInspectionProvider>
+      <div className={`app-shell ${loggedIn && isRootRoute ? 'app-shell--with-bottom-nav' : ''}`.trim()}>
+        <AppNavigation loggedIn={loggedIn} canModerate={canModerate} />
       {/* Shown on every page when a deletion cleanup failed: health sync is paused, and the user must be able to see why. */}
       <PendingResetNotice />
       <Routes>
@@ -178,6 +206,138 @@ export default function App() {
             <RequireAuth>
               <RequireOnboardingComplete>
                 <DiaryPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route path="/nutrition" element={<Navigate to="/diary" replace />} />
+        <Route
+          path="/nutrition/nutrients"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <DailyNutrientsPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route path="/diary/nutrients" element={<Navigate to="/nutrition/nutrients" replace />} />
+        <Route
+          path="/training"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <TrainingHomePage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/training/plans/new"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <PlanEditorPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/training/plans/:id"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <PlanEditorPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/training/plans/:planId/workouts/:workoutId"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <WorkoutOverviewPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/training/plans/:planId/workouts/:workoutId/edit"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <WorkoutEditorPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/training/exercises"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <ExerciseLibraryPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/training/exercises/:id"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <ExerciseDetailPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/training/exercises/:id/history"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <ExerciseHistoryPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/training/session"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <ActiveWorkoutPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/training/summary/:id"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <WorkoutSummaryPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/training/history"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <WorkoutHistoryPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/training/coverage"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <WeeklyCoveragePage />
               </RequireOnboardingComplete>
             </RequireAuth>
           }
@@ -327,7 +487,37 @@ export default function App() {
           element={
             <RequireAuth>
               <RequireOnboardingComplete>
-                <SleepDetailPage />
+                <SleepV5Page />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/health/sleep/breakdown"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <SleepBreakdownPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/health/sleep/debt"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <SleepDebtPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/health/stress"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <StressPage />
               </RequireOnboardingComplete>
             </RequireAuth>
           }
@@ -338,6 +528,26 @@ export default function App() {
             <RequireAuth>
               <RequireOnboardingComplete>
                 <VitalsDetailPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/health/vitals/overview"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <VitalsOverviewPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/health/vitals/:metric"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <VitalsOverviewPage />
               </RequireOnboardingComplete>
             </RequireAuth>
           }
@@ -367,5 +577,8 @@ export default function App() {
         <Route path="/me" element={<Navigate to="/settings" replace />} />
       </Routes>
     </div>
+    </SleepInspectionProvider>
+    </WorkoutProvider>
+    </ThemeProvider>
   )
 }

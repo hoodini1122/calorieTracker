@@ -59,6 +59,7 @@ public class RollupService {
         rollupRepository.recomputeVital(
             userId, HealthRecordType.BLOOD_PRESSURE, HealthMetric.BP_DIASTOLIC, true, dates, now);
       }
+      case MOVEMENT -> {}
     }
   }
 }

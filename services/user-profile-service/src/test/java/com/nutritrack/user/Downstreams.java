@@ -10,6 +10,7 @@ final class Downstreams {
   static final DownstreamStub DIARY;
   static final DownstreamStub FOOD;
   static final DownstreamStub HEALTH;
+  static final DownstreamStub TRAINING;
 
   static {
     try {
@@ -17,6 +18,7 @@ final class Downstreams {
       DIARY = new DownstreamStub();
       FOOD = new DownstreamStub();
       HEALTH = new DownstreamStub();
+      TRAINING = new DownstreamStub();
     } catch (IOException ex) {
       throw new UncheckedIOException(ex);
     }
@@ -29,5 +31,6 @@ final class Downstreams {
     DIARY.reset();
     FOOD.reset();
     HEALTH.reset();
+    TRAINING.reset();
   }
 }

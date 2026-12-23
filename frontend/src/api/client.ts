@@ -186,6 +186,7 @@ export type DiaryEntry = {
   mealType: MealType
   consumedAt: string
   createdAt: string
+  imageUrl?: string | null
   nutrients: DiaryNutrient[]
 }
 
@@ -341,7 +342,7 @@ function refreshAccessTokenShared(): Promise<boolean> {
   return refreshInFlight
 }
 
-async function authenticatedFetch(input: string, init: RequestInit = {}): Promise<Response> {
+export async function authenticatedFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const withAuth = {
     ...init,
     headers: { ...authHeaders(), ...(init.headers as Record<string, string> | undefined) },
@@ -648,6 +649,7 @@ export type FrequentProduct = {
   usualWeightG: number
   lastMealType: MealType
   lastConsumedAt: string
+  imageUrl?: string | null
 }
 
 export async function fetchFrequentProducts(options?: {
@@ -998,4 +1000,239 @@ export async function fetchHealthSyncStatus(): Promise<HealthSyncStatusRow[]> {
 export async function deleteHealthData(): Promise<void> {
   const response = await authenticatedFetch(`${apiBase}/api/health/data`, { method: 'DELETE' })
   return parseNoContent(response)
+}
+
+// ---- Health v5 extensions (docs/design/health-service-v5-extensions.md) --------------------------
+
+export type V5VitalMetricId =
+  | 'HEART_RATE'
+  | 'OXYGEN_SATURATION'
+  | 'HRV_RMSSD'
+  | 'RESPIRATORY_RATE'
+  | 'BODY_TEMPERATURE'
+
+export type V5SleepStageCode =
+  | 'AWAKE'
+  | 'REM'
+  | 'LIGHT'
+  | 'DEEP'
+  | 'ASLEEP_UNSPECIFIED'
+  | 'UNKNOWN'
+
+export interface V5SleepStageCounts {
+  AWAKE: number
+  REM: number
+  LIGHT: number
+  DEEP: number
+  ASLEEP_UNSPECIFIED: number
+  UNKNOWN: number
+}
+
+export interface V5SleepNight {
+  sessionIds: number[]
+  start: string
+  end: string
+  startOffsetSec: number | null
+  endOffsetSec: number | null
+  dataOrigin: string
+  inBedSec: number
+  asleepSec: number
+  asleepBasis: 'STAGES' | 'SESSION'
+  stageSec: V5SleepStageCounts
+}
+
+export interface V5SleepNightDay {
+  wakeDate: string
+  night: V5SleepNight | null
+}
+
+export interface V5SleepStageInterval {
+  start: string
+  end: string
+  stage: V5SleepStageCode
+}
+
+export interface V5VitalSample {
+  t: string
+  v: number
+}
+
+export interface V5SleepVitalSeries {
+  metric: V5VitalMetricId
+  unit: string
+  avg: number | null
+  min: number | null
+  max: number | null
+  count: number
+  samples: V5VitalSample[]
+}
+
+export interface V5MovementPoint {
+  start: string
+  end: string
+  v: number
+}
+
+export interface V5SleepNightDetail {
+  wakeDate: string
+  night: V5SleepNight | null
+  stages: V5SleepStageInterval[]
+  vitals: V5SleepVitalSeries[]
+  movement: { points: V5MovementPoint[] } | null
+}
+
+export interface V5VitalReadingRef {
+  t: string
+  v: number
+  dataOrigin?: string | null
+}
+
+export interface V5VitalDaySummary {
+  date: string
+  morning: { t: string; v: number } | null
+  sleep: {
+    avg: number | null
+    min: number | null
+    max: number | null
+    count: number
+  } | null
+}
+
+export interface V5VitalOverviewMetric {
+  metric: V5VitalMetricId
+  unit: string
+  latest: V5VitalReadingRef | null
+  days: V5VitalDaySummary[]
+}
+
+export interface V5VitalsOverviewResponse {
+  date: string
+  restingHeartRate: V5VitalReadingRef | null
+  metrics: V5VitalOverviewMetric[]
+}
+
+export type V5StressStatus =
+  | 'OK'
+  | 'NO_NIGHT'
+  | 'NO_HRV'
+  | 'NO_HEART_RATE'
+  | 'CALIBRATING'
+  | 'NO_OVERLAP'
+
+export interface V5StressSlot {
+  start: string
+  end: string
+  score: number
+}
+
+export interface V5StressWindow {
+  status: V5StressStatus
+  start: string | null
+  end: string | null
+  startBasis?: 'WAKE' | 'DAY_START' | null
+  latest: { t: string; score: number } | null
+  average: number | null
+  lowest: number | null
+  highest: number | null
+  levelSec: { low: number; moderate: number; high: number } | null
+  unmeasuredSec: number | null
+  excludedSec: number | null
+  slots: V5StressSlot[]
+  baselineDays?: number | null
+  requiredDays?: number | null
+}
+
+export interface V5StressResponse {
+  date: string
+  method: string
+  bands: {
+    low: [number, number]
+    moderate: [number, number]
+    high: [number, number]
+  }
+  awake: V5StressWindow
+  duringSleep: V5StressWindow
+}
+
+export interface V5ActivityWindowResponse {
+  from: string
+  to: string
+  heartRate: { avg: number; min: number; max: number; count: number } | null
+  activeKcal: number | null
+  exerciseSessions: Array<{
+    id: number
+    startTime: string
+    endTime: string
+    subtype: number | null
+    title: string | null
+    dataOrigin: string
+  }>
+}
+
+function defaultZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  } catch {
+    return 'UTC'
+  }
+}
+
+export async function fetchSleepNights(input: {
+  from: string
+  to: string
+  zone?: string
+}): Promise<V5SleepNightDay[]> {
+  const params = new URLSearchParams({
+    from: input.from,
+    to: input.to,
+    zone: input.zone ?? defaultZone(),
+  })
+  const response = await authenticatedFetch(`${apiBase}/api/health/sleep/nights?${params.toString()}`)
+  return parseJson<V5SleepNightDay[]>(response)
+}
+
+export async function fetchSleepNightDetail(
+  wakeDate: string,
+  zone?: string,
+): Promise<V5SleepNightDetail> {
+  const params = new URLSearchParams({ zone: zone ?? defaultZone() })
+  const response = await authenticatedFetch(
+    `${apiBase}/api/health/sleep/nights/${encodeURIComponent(wakeDate)}?${params.toString()}`,
+  )
+  return parseJson<V5SleepNightDetail>(response)
+}
+
+export async function fetchVitalsOverview(input: {
+  date: string
+  zone?: string
+  days?: number
+}): Promise<V5VitalsOverviewResponse> {
+  const params = new URLSearchParams({
+    date: input.date,
+    zone: input.zone ?? defaultZone(),
+    days: String(input.days ?? 7),
+  })
+  const response = await authenticatedFetch(`${apiBase}/api/health/vitals/overview?${params.toString()}`)
+  return parseJson<V5VitalsOverviewResponse>(response)
+}
+
+export async function fetchStress(input: {
+  date: string
+  zone?: string
+}): Promise<V5StressResponse> {
+  const params = new URLSearchParams({
+    date: input.date,
+    zone: input.zone ?? defaultZone(),
+  })
+  const response = await authenticatedFetch(`${apiBase}/api/health/stress?${params.toString()}`)
+  return parseJson<V5StressResponse>(response)
+}
+
+export async function fetchActivityWindow(input: {
+  from: string
+  to: string
+}): Promise<V5ActivityWindowResponse> {
+  const params = new URLSearchParams({ from: input.from, to: input.to })
+  const response = await authenticatedFetch(`${apiBase}/api/health/activity/window?${params.toString()}`)
+  return parseJson<V5ActivityWindowResponse>(response)
 }

@@ -42,6 +42,7 @@ class AccountDeletionBlankKeyTest {
     registry.add("nutritrack.user.account-deletion.diary-url", Downstreams.DIARY::url);
     registry.add("nutritrack.user.account-deletion.food-url", Downstreams.FOOD::url);
     registry.add("nutritrack.user.account-deletion.health-url", Downstreams.HEALTH::url);
+    registry.add("nutritrack.user.account-deletion.training-url", Downstreams.TRAINING::url);
   }
 
   @Autowired private MockMvc mockMvc;
@@ -84,6 +85,7 @@ class AccountDeletionBlankKeyTest {
     assertThat(Downstreams.AUTH.hits.get()).as("no call, not even the first step").isZero();
     assertThat(Downstreams.DIARY.hits.get()).isZero();
     assertThat(Downstreams.HEALTH.hits.get()).isZero();
+    assertThat(Downstreams.TRAINING.hits.get()).isZero();
     assertThat(Downstreams.FOOD.hits.get()).isZero();
 
     List<String> error =

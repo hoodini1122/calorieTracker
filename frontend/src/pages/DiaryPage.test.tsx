@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DiaryPage from './DiaryPage'
 import * as client from '../api/client'
 import { formatLocalDate, shiftLocalDate } from '../diary/formatDay'
+import { ThemeProvider } from '../theme/theme'
 
 describe('DiaryPage', () => {
   beforeEach(() => {
@@ -51,19 +52,17 @@ describe('DiaryPage', () => {
     renderWithClient(<DiaryPage />)
 
     expect(await screen.findByText('Morning oats')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Food Diary' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Nutrition' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Breakfast' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Vitamins' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Minerals' })).toBeInTheDocument()
     expect(screen.getByLabelText('Vitamin C')).toHaveAttribute('aria-valuenow', '75')
     expect(screen.getByLabelText('Iron')).toHaveAttribute('aria-valuenow', '64')
-    expect(screen.getByLabelText(/Calories:/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Protein:/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Carbs:/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/Fat:/i)).toBeInTheDocument()
-    expect(screen.queryByRole('progressbar', { name: /Calories: \d+%/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Calories' })).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Protein' })).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Carbs' })).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Fat' })).toBeInTheDocument()
     expect(document.querySelector('.progress-ring')).not.toBeInTheDocument()
-    expect(screen.getByTestId('diary-macro-bars')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /add food$/i })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Add food to Breakfast' })).toHaveAttribute(
       'href',
@@ -135,24 +134,19 @@ describe('DiaryPage', () => {
     renderWithClient(<DiaryPage />)
 
     expect(await screen.findByText('Morning oats')).toBeInTheDocument()
-    const dayNav = screen.getByTestId('diary-day-nav')
-    expect(dayNav).toHaveTextContent(/Today/)
-    expect(dayNav.compareDocumentPosition(screen.getByRole('heading', { name: 'Meals' }))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    )
+    const picker = screen.getByLabelText('Pick date')
+    expect(picker).toHaveValue(today)
 
-    fireEvent.click(screen.getByRole('button', { name: /previous day/i }))
+    fireEvent.change(picker, { target: { value: yesterday } })
 
     expect(await screen.findByText('Yesterday salad')).toBeInTheDocument()
     expect(screen.queryByText('Morning oats')).not.toBeInTheDocument()
-    expect(screen.getByTestId('diary-day-nav')).toHaveTextContent(/Yesterday/)
     await waitFor(() => {
       expect(summarySpy).toHaveBeenCalledWith(yesterday)
     })
 
-    fireEvent.click(screen.getByRole('button', { name: /next day/i }))
+    fireEvent.change(screen.getByLabelText('Pick date'), { target: { value: today } })
     expect(await screen.findByText('Morning oats')).toBeInTheDocument()
-    expect(screen.getByTestId('diary-day-nav')).toHaveTextContent(/Today/)
   })
 })
 
@@ -160,7 +154,9 @@ function renderWithClient(children: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <MemoryRouter>
-      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      <QueryClientProvider client={qc}>
+        <ThemeProvider>{children}</ThemeProvider>
+      </QueryClientProvider>
     </MemoryRouter>,
   )
 }

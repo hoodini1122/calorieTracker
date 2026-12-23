@@ -7,6 +7,7 @@ import * as client from '../api/client'
 import * as hc from '../platform/healthConnect'
 import * as durable from '../platform/healthDurableLock'
 import { HEALTH_CONNECT_PLAY_URL } from '../health/healthConfig'
+import { ThemeProvider } from '../theme/theme'
 
 vi.mock('../platform/healthConnect', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../platform/healthConnect')>()
@@ -21,7 +22,11 @@ vi.mock('../api/client', async (importOriginal) => {
   return {
     ...actual,
     fetchHealthDaily: vi.fn(),
+    fetchHealthSyncStatus: vi.fn(),
     fetchSleep: vi.fn(),
+    fetchSleepNights: vi.fn(),
+    fetchStress: vi.fn(),
+    fetchVitalsOverview: vi.fn(),
     fetchLatestVitals: vi.fn(),
     fetchVitals: vi.fn(),
     fetchWellnessSummary: vi.fn(),
@@ -42,6 +47,20 @@ const granted = {
 const allDenied = Object.fromEntries(hc.HC_TYPES.map((t) => [t, 'DENIED'])) as hc.HcPermissions
 
 function mockSecondaryEmpty() {
+  vi.mocked(client.fetchHealthSyncStatus).mockResolvedValue([])
+  vi.mocked(client.fetchSleepNights).mockResolvedValue([])
+  vi.mocked(client.fetchStress).mockResolvedValue({
+    date: '2026-12-18',
+    method: 'hrv-hr-v1',
+    bands: { low: [0, 33], moderate: [34, 66], high: [67, 100] },
+    awake: { status: 'NO_HRV', start: null, end: null, latest: null, average: null, lowest: null, highest: null, levelSec: null, unmeasuredSec: null, excludedSec: null, slots: [] },
+    duringSleep: { status: 'NO_HRV', start: null, end: null, latest: null, average: null, lowest: null, highest: null, levelSec: null, unmeasuredSec: null, excludedSec: null, slots: [] },
+  })
+  vi.mocked(client.fetchVitalsOverview).mockResolvedValue({
+    date: '2026-12-18',
+    restingHeartRate: null,
+    metrics: [],
+  })
   vi.mocked(client.fetchVitals).mockResolvedValue([])
   vi.mocked(client.fetchWellnessSummary).mockResolvedValue({
     date: '2026-12-18',
@@ -71,9 +90,11 @@ function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <HealthPage />
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter>
+          <HealthPage />
+        </MemoryRouter>
+      </ThemeProvider>
     </QueryClientProvider>,
   )
 }
@@ -180,7 +201,7 @@ describe('HealthPage degradation and empty-versus-zero', () => {
 
     withData(8000, 72, 412)
     renderPage()
-    expect(await screen.findByText('8,000')).toBeInTheDocument()
+    expect((await screen.findAllByText('8,000')).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('72 bpm')).toBeInTheDocument()
     expect(screen.getByText('412 min')).toBeInTheDocument()
   })
@@ -191,7 +212,7 @@ describe('HealthPage degradation and empty-versus-zero', () => {
     vi.mocked(hc.getPermissions).mockResolvedValue(granted)
     withData(8123, 72, 412)
     renderPage()
-    await screen.findByText('8,123')
+    await screen.findAllByText('8,123')
 
     const logged = spies.flatMap((spy) => spy.mock.calls.map((args) => args.map(String).join(' ')))
     for (const text of logged) {
@@ -209,7 +230,7 @@ describe('web (not_native): read-only server data', () => {
     withData(4321, 72, 412)
     renderPage()
 
-    expect(await screen.findByText('4,321')).toBeInTheDocument()
+    expect((await screen.findAllByText('4,321')).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('412 min')).toBeInTheDocument()
     expect(screen.getByText('72 bpm')).toBeInTheDocument()
     expect(client.fetchHealthDaily).toHaveBeenCalled()
@@ -269,7 +290,7 @@ describe('web (not_native): read-only server data', () => {
     withData(4321, 72, 412)
     renderPage()
 
-    await screen.findByText('4,321')
+    await screen.findAllByText('4,321')
     expect(screen.queryByText(/available in the NutriTrack Android app/)).not.toBeInTheDocument()
   })
 })
@@ -288,7 +309,7 @@ describe('a failed fetch is not an empty day', () => {
     expect(screen.getByText('72 bpm')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByText('8,000')).toBeInTheDocument()
+    expect((await screen.findAllByText('8,000')).length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/Could not load/)).not.toBeInTheDocument()
   })
 
@@ -371,7 +392,7 @@ describe('preview-parity redesign sections', () => {
 
     renderPage()
 
-    expect(await screen.findByText('9,420')).toBeInTheDocument()
+    expect((await screen.findAllByText('9,420')).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByLabelText(/Daily movement/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/Steps goal/i)).toBeInTheDocument()
     expect(screen.getByText('48 min')).toBeInTheDocument()

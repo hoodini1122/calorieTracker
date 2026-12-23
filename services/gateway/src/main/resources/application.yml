@@ -71,6 +71,16 @@ spring:
                 - Path=/api-docs/health/**
               filters:
                 - RewritePath=/api-docs/health(?<segment>/?.*), /v3/api-docs$\{segment}
+            - id: training-service
+              uri: ${TRAINING_SERVICE_URL:http://localhost:8089}
+              predicates:
+                - Path=/api/training/**
+            - id: training-api-docs
+              uri: ${TRAINING_SERVICE_URL:http://localhost:8089}
+              predicates:
+                - Path=/api-docs/training/**
+              filters:
+                - RewritePath=/api-docs/training(?<segment>/?.*), /v3/api-docs$\{segment}
             # recommendation-service is Phase 6 — omit until RECO_SERVICE_URL is required
             # nutrient-enrichment-service is internal-only (no gateway route)
 
@@ -99,6 +109,8 @@ springdoc:
         url: /api-docs/nevo
       - name: health-service
         url: /api-docs/health
+      - name: training-service
+        url: /api-docs/training
   api-docs:
     enabled: false
 

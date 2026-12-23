@@ -1,0 +1,475 @@
+/* v5 Design System Tokens — sourced from Health-App-Handoff-v5/spec/tokens.json */
+
+@font-face {
+  font-family: 'DM Sans';
+  src: url('../assets/fonts/DM-Sans-Latin-Variable.ttf') format('truetype');
+  font-weight: 100 1000;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('../assets/fonts/Inter-Latin-Variable.ttf') format('truetype');
+  font-weight: 100 1000;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Layout tokens (spec/tokens.json) */
+  --v5-gutter: 21px;
+  --v5-top-header-h: 66px;
+  --v5-sleep-header-h: 61px;
+  --v5-detail-bar-h: 58px;
+  --v5-card-radius: 21px;
+  --v5-card-pad: 17px;
+  --v5-card-gap: 12px;
+  --v5-divider-w: 1px;
+  --v5-cta-h: 54px;
+  --v5-cta-radius: 17px;
+  --v5-icon-btn: 40px;
+  --v5-appearance-btn: 36px;
+  --v5-search-h: 49px;
+  --v5-search-radius: 15px;
+  --v5-segment-h: 43px;
+  --v5-segment-radius: 14px;
+  --v5-segment-pad: 4px;
+  --v5-segment-selected-radius: 10px;
+  --v5-nav-glyph: 21px;
+  --v5-nav-pill-w: 51px;
+  --v5-nav-pill-h: 29px;
+  --v5-nav-label-gap: 4px;
+  --v5-sleep-summary-radius: 22px;
+  --v5-sleep-vital-gap: 7px;
+  --v5-sleep-vital-radius: 17px;
+  --v5-sleep-vital-h: 99px;
+  --v5-sleep-vital-icon-size: 18px;
+  --v5-stage-bar-h: 10px;
+  --v5-health-vital-h: 110px;
+  --v5-nutrition-thumb: 46px;
+  --v5-nutrition-meal-row-h: 59px;
+  --v5-training-hero-h: 202px;
+  --v5-training-hero-radius: 24px;
+  --v5-training-field-h: 41px;
+  --v5-training-field-radius: 11px;
+
+  /* Typography */
+  --v5-font-display: 'DM Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  --v5-font-body: 'Inter', system-ui, -apple-system, sans-serif;
+
+  /* Fixed Nutrition hero ink tokens */
+  --v5-nutrition-on-hero: #FFFFFF;
+  --v5-nutrition-on-hero-secondary: #CCE5D6;
+  --v5-nutrition-hero-progress: #9DF2B1;
+  --v5-nutrition-hero-protein: #A7F3B4;
+  --v5-nutrition-hero-carbs: #DEF48B;
+  --v5-nutrition-hero-fat: #74E5CC;
+}
+
+/* Day theme (default) */
+:root,
+[data-theme='day'] {
+  color-scheme: light;
+
+  --v5-surface: #F6F6F5;
+  --v5-card: #FFFFFF;
+  --v5-ink: #191A1B;
+  --v5-secondary: #696B70;
+  --v5-divider: #E9E9E8;
+  --v5-nav: #FFFFFF;
+  --v5-track: #EFEFEE;
+  --v5-control: #FFFFFF;
+  --v5-control-muted: #F0F1F1;
+  --v5-card-shadow: 0 1px 3px rgba(16, 20, 25, 0.03), 0 0 0 1px rgba(34, 37, 40, 0.02);
+
+  /* Sleep */
+  --v5-sleep-surface: #F6F6F8;
+  --v5-sleep-card: #FFFFFF;
+  --v5-sleep-ink: #211F2A;
+  --v5-sleep-secondary: #62616E;
+  --v5-sleep-divider: #E9E7EF;
+  --v5-sleep-action: #6244C2;
+  --v5-sleep-action-soft: #EEECFF;
+  --v5-sleep-vital-icon: #7551CF;
+  --v5-sleep-target-progress: #6D4BD9;
+  --v5-sleep-chart-halo: #FFFFFF;
+  --v5-sleep-cursor: #575363;
+  --v5-sleep-overlay-tint-pct: 5%;
+  --v5-sleep-overlay-tint-base: #FFFFFF;
+  --v5-sleep-hero-bg: #29254A;
+
+  /* Sleep stages */
+  --v5-stage-awake: #F69665;
+  --v5-stage-rem: #B8A1FA;
+  --v5-stage-light: #8868E6;
+  --v5-stage-deep: #5739BB;
+  --v5-stage-label-awake: #AA4517;
+  --v5-stage-label-rem: #7450C1;
+  --v5-stage-label-light: #6742C3;
+  --v5-stage-label-deep: #4E2EB3;
+
+  /* Overlays */
+  --v5-overlay-heart-rate: #C92F51;
+  --v5-overlay-spo2: #0866AD;
+  --v5-overlay-hrv: #955403;
+  --v5-overlay-respiratory-rate: #00796A;
+  --v5-overlay-temperature: #BB440D;
+  --v5-overlay-movement: #008878;
+
+  /* Vitals */
+  --v5-vital-heart-rate: #E04C61;
+  --v5-vital-spo2: #337CE1;
+  --v5-vital-hrv: #8051CF;
+  --v5-vital-respiratory-rate: #008F7E;
+  --v5-vital-temperature: #EA672C;
+
+  /* Stress */
+  --v5-stress-low: #1B9D88;
+  --v5-stress-moderate: #F2A13C;
+  --v5-stress-high: #F26949;
+  --v5-stress-sleep-low: #8062DA;
+  --v5-stress-sleep-moderate: #F89F61;
+
+  /* Nutrition */
+  --v5-nutrition-surface-start: #E4F3E8;
+  --v5-nutrition-surface-mid: #F2F7F3;
+  --v5-nutrition-surface-end: #F3F7F4;
+  --v5-nutrition-card: #FFFFFF;
+  --v5-nutrition-ink: #122A20;
+  --v5-nutrition-secondary: #58695F;
+  --v5-nutrition-divider: #E4ECE6;
+  --v5-nutrition-hero-start: #0D402D;
+  --v5-nutrition-hero-end: #116042;
+  --v5-nutrition-action: #0D794D;
+  --v5-nutrition-on-action: #FFFFFF;
+  --v5-nutrition-action-soft: #DAF4E9;
+  --v5-nutrition-track: #E6EFE7;
+  --v5-nutrition-protein: #0F8B5A;
+  --v5-nutrition-carbs: #6D9824;
+  --v5-nutrition-fat: #259B98;
+
+  /* Training */
+  --v5-training-action: #FF5B27;
+  --v5-training-on-action: #171717;
+  --v5-training-action-soft: #FFE5D9;
+  --v5-training-action-ink: #BC390E;
+  --v5-training-primary-muscle: #FF5725;
+  --v5-training-secondary-muscle: #FFAD82;
+  --v5-training-anatomy-stroke: #FFFFFF;
+  --v5-training-anatomy-base: #D9DCDE;
+  --v5-training-anatomy-muscle: #C6CACE;
+  --v5-training-anatomy-head: #D0D4D8;
+  --v5-training-weekly-1: #FFD0B5;
+  --v5-training-weekly-2: #FF9355;
+  --v5-training-weekly-3: #F9501C;
+  --v5-training-done-field: #ECF7F1;
+  --v5-training-done-text: #1B5245;
+
+  /* Segment control */
+  --v5-segment-bg: #E8E8E7;
+  --v5-segment-selected-bg: #FFFFFF;
+  --v5-segment-selected-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+
+  /* Nav active default (Today / Training) */
+  --v5-nav-active-ink: #BC390E;
+  --v5-nav-active-pill: #FFE5D9;
+  --v5-nav-inactive-ink: #686B70;
+  --v5-nav-border: #E7E7E6;
+
+  /* Legacy app variable bridge so existing screens inherit v5 themes */
+  --ink: var(--v5-ink);
+  --muted: var(--v5-secondary);
+  --leaf: var(--v5-nutrition-action);
+  --leaf-deep: var(--v5-nutrition-hero-start);
+  --paper: var(--v5-card);
+  --canvas: var(--v5-surface);
+  --card: var(--v5-card);
+  --accent: var(--v5-training-action);
+  --accent-deep: #CD3B0A;
+  --macro-protein: var(--v5-nutrition-protein);
+  --macro-carbs: var(--v5-nutrition-carbs);
+  --macro-fat: var(--v5-nutrition-fat);
+  --macro-calories: var(--v5-training-action);
+  --domain-sleep: var(--v5-sleep-action);
+  --domain-sleep-deep: var(--v5-stage-deep);
+  --domain-sleep-soft: var(--v5-sleep-action-soft);
+  --sleep-deep: var(--v5-stage-deep);
+  --sleep-rem: var(--v5-stage-rem);
+  --sleep-light: var(--v5-stage-light);
+  --sleep-awake: var(--v5-stage-awake);
+  --font-display: var(--v5-font-display);
+  --font-body: var(--v5-font-body);
+}
+
+/* Dark theme — explicit attribute */
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --v5-surface: #101114;
+  --v5-card: #1F2025;
+  --v5-ink: #F6F6F9;
+  --v5-secondary: #B3B5C1;
+  --v5-divider: #35363D;
+  --v5-nav: #191A1E;
+  --v5-track: #3A3B44;
+  --v5-control: #282A31;
+  --v5-control-muted: #2C2D34;
+  --v5-card-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04), 0 1px 2px rgba(9, 10, 13, 0.16);
+
+  /* Sleep */
+  --v5-sleep-surface: #101115;
+  --v5-sleep-card: #1F2026;
+  --v5-sleep-ink: #F6F6F9;
+  --v5-sleep-secondary: #B8BAC6;
+  --v5-sleep-divider: #39393F;
+  --v5-sleep-action: #C6ADFF;
+  --v5-sleep-action-soft: #382F50;
+  --v5-sleep-vital-icon: #BDA4FF;
+  --v5-sleep-target-progress: #C5ACFF;
+  --v5-sleep-chart-halo: #15141C;
+  --v5-sleep-cursor: #EFECF9;
+  --v5-sleep-overlay-tint-pct: 10%;
+  --v5-sleep-overlay-tint-base: #1D1D23;
+  --v5-sleep-hero-bg: #29254A;
+
+  /* Sleep stages */
+  --v5-stage-awake: #FFB887;
+  --v5-stage-rem: #CDB3FF;
+  --v5-stage-light: #9978FC;
+  --v5-stage-deep: #6749DC;
+  --v5-stage-label-awake: #FFB683;
+  --v5-stage-label-rem: #D5C2FF;
+  --v5-stage-label-light: #B399FF;
+  --v5-stage-label-deep: #9B83FF;
+
+  /* Overlays */
+  --v5-overlay-heart-rate: #FF8299;
+  --v5-overlay-spo2: #78CEFF;
+  --v5-overlay-hrv: #FFDA78;
+  --v5-overlay-respiratory-rate: #65EDD0;
+  --v5-overlay-temperature: #FFAB6D;
+  --v5-overlay-movement: #61E6CC;
+
+  /* Vitals */
+  --v5-vital-heart-rate: #FF7C91;
+  --v5-vital-spo2: #77BAFF;
+  --v5-vital-hrv: #BD9BFF;
+  --v5-vital-respiratory-rate: #5DE0C4;
+  --v5-vital-temperature: #FF9C62;
+
+  /* Stress */
+  --v5-stress-low: #4ED8B2;
+  --v5-stress-moderate: #FFB659;
+  --v5-stress-high: #FF7863;
+  --v5-stress-sleep-low: #AC8FFF;
+  --v5-stress-sleep-moderate: #FFAB74;
+
+  /* Nutrition */
+  --v5-nutrition-surface-start: #13231B;
+  --v5-nutrition-surface-mid: #0F1412;
+  --v5-nutrition-surface-end: #0F1211;
+  --v5-nutrition-card: #1B2320;
+  --v5-nutrition-ink: #F3FAF6;
+  --v5-nutrition-secondary: #B6C4BC;
+  --v5-nutrition-divider: #313C36;
+  --v5-nutrition-hero-start: #183E30;
+  --v5-nutrition-hero-end: #185337;
+  --v5-nutrition-action: #75E3AA;
+  --v5-nutrition-on-action: #0A2B1D;
+  --v5-nutrition-action-soft: #244534;
+  --v5-nutrition-track: #35423B;
+  --v5-nutrition-protein: #70E6A3;
+  --v5-nutrition-carbs: #D3E77A;
+  --v5-nutrition-fat: #55DCCC;
+
+  /* Training */
+  --v5-training-action: #FF8355;
+  --v5-training-on-action: #21150F;
+  --v5-training-action-soft: #4A2B20;
+  --v5-training-action-ink: #FF9971;
+  --v5-training-primary-muscle: #FF7043;
+  --v5-training-secondary-muscle: #FFC09B;
+  --v5-training-anatomy-stroke: #24272E;
+  --v5-training-anatomy-base: #49505D;
+  --v5-training-anatomy-muscle: #777F8C;
+  --v5-training-anatomy-head: #818996;
+  --v5-training-weekly-1: #FFDBC1;
+  --v5-training-weekly-2: #FF9B60;
+  --v5-training-weekly-3: #FF612B;
+  --v5-training-done-field: #1D4438;
+  --v5-training-done-text: #AFF2D5;
+
+  /* Segment control */
+  --v5-segment-bg: #1E1F25;
+  --v5-segment-selected-bg: #393B44;
+  --v5-segment-selected-shadow: none;
+
+  /* Nav */
+  --v5-nav-active-ink: #FF9971;
+  --v5-nav-active-pill: #4A2B20;
+  --v5-nav-inactive-ink: #A7AAB6;
+  --v5-nav-border: #303136;
+
+  /* Legacy app variable bridge */
+  --ink: var(--v5-ink);
+  --muted: var(--v5-secondary);
+  --leaf: var(--v5-nutrition-action);
+  --leaf-deep: var(--v5-nutrition-action);
+  --paper: var(--v5-card);
+  --canvas: var(--v5-surface);
+  --card: var(--v5-card);
+  --accent: var(--v5-training-action);
+  --accent-deep: var(--v5-training-action-ink);
+  --macro-protein: var(--v5-nutrition-protein);
+  --macro-carbs: var(--v5-nutrition-carbs);
+  --macro-fat: var(--v5-nutrition-fat);
+  --macro-calories: var(--v5-training-action);
+  --domain-sleep: var(--v5-sleep-action);
+  --domain-sleep-deep: var(--v5-stage-deep);
+  --domain-sleep-soft: var(--v5-sleep-action-soft);
+  --sleep-deep: var(--v5-stage-deep);
+  --sleep-rem: var(--v5-stage-rem);
+  --sleep-light: var(--v5-stage-light);
+  --sleep-awake: var(--v5-stage-awake);
+  --font-display: var(--v5-font-display);
+  --font-body: var(--v5-font-body);
+}
+
+/* System dark fallback before JS sets data-theme */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='day']) {
+    color-scheme: dark;
+    --v5-surface: #101114;
+    --v5-card: #1F2025;
+    --v5-ink: #F6F6F9;
+    --v5-secondary: #B3B5C1;
+    --v5-divider: #35363D;
+    --v5-nav: #191A1E;
+    --v5-track: #3A3B44;
+    --v5-control: #282A31;
+    --v5-control-muted: #2C2D34;
+    --v5-nav-active-ink: #FF9971;
+    --v5-nav-active-pill: #4A2B20;
+    --v5-nav-inactive-ink: #A7AAB6;
+    --v5-nav-border: #303136;
+    --ink: var(--v5-ink);
+    --muted: var(--v5-secondary);
+    --paper: var(--v5-card);
+    --canvas: var(--v5-surface);
+    --card: var(--v5-card);
+  }
+}
+
+/* Domain surface scopes */
+.v5-domain-nutrition {
+  --v5-active-accent: var(--v5-nutrition-action);
+  --v5-active-on-accent: var(--v5-nutrition-on-action);
+  --v5-active-soft: var(--v5-nutrition-action-soft);
+  background: linear-gradient(
+    176deg,
+    var(--v5-nutrition-surface-start) 0%,
+    var(--v5-nutrition-surface-mid) 32%,
+    var(--v5-nutrition-surface-end) 95%
+  );
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-domain-sleep {
+  --v5-active-accent: var(--v5-sleep-action);
+  --v5-active-soft: var(--v5-sleep-action-soft);
+  background: var(--v5-sleep-surface);
+  color: var(--v5-sleep-ink);
+}
+
+.v5-domain-training {
+  --v5-active-accent: var(--v5-training-action);
+  --v5-active-on-accent: var(--v5-training-on-action);
+  --v5-active-soft: var(--v5-training-action-soft);
+}
+
+.v5-domain-health {
+  --v5-active-accent: var(--v5-sleep-action);
+  --v5-active-soft: var(--v5-sleep-action-soft);
+}
+
+/* Dark theme overrides for legacy surfaces */
+[data-theme='dark'] .settings-row,
+[data-theme='dark'] .dashboard-card,
+[data-theme='dark'] .metric-card,
+[data-theme='dark'] .sheet,
+[data-theme='dark'] .panel,
+[data-theme='dark'] .lookup-method-nav,
+[data-theme='dark'] .unit-toggle,
+[data-theme='dark'] .bottom-nav {
+  background: var(--v5-card);
+  color: var(--v5-ink);
+  border-color: var(--v5-divider);
+}
+
+[data-theme='dark'] .lookup-form input,
+[data-theme='dark'] .lookup-form select,
+[data-theme='dark'] .feedback-form textarea {
+  background: var(--v5-control);
+  color: var(--v5-ink);
+  border-color: var(--v5-divider);
+}
+
+[data-theme='dark'] .settings-row-summary,
+[data-theme='dark'] .lookup-method-tab,
+[data-theme='dark'] .unit-toggle-btn,
+[data-theme='dark'] .product-meta,
+[data-theme='dark'] .nutri-score {
+  color: var(--v5-secondary);
+}
+
+[data-theme='dark'] .brand {
+  color: var(--v5-ink);
+}
+
+[data-theme='dark'] .topnav {
+  color: var(--v5-ink);
+}
+
+[data-theme='dark'] .screen-header h1,
+[data-theme='dark'] .progress-ring-center strong,
+[data-theme='dark'] .diary-day-nav-label,
+[data-theme='dark'] .diary-day-nav-btn,
+[data-theme='dark'] .diary-streak,
+[data-theme='dark'] .stacked-food-bar-amount,
+[data-theme='dark'] .analytics-range-nav-label,
+[data-theme='dark'] .mid-macro-name {
+  color: var(--v5-ink);
+}
+
+[data-theme='dark'] .screen-header p,
+[data-theme='dark'] .diary-date,
+[data-theme='dark'] .progress-ring-center span,
+[data-theme='dark'] .mid-ring-caption,
+[data-theme='dark'] .mid-macro-val,
+[data-theme='dark'] .stacked-food-bar-name,
+[data-theme='dark'] .scanner-hint {
+  color: var(--v5-secondary);
+}
+
+[data-theme='dark'] .progress-ring-track {
+  stroke: var(--v5-track);
+}
+
+[data-theme='dark'] .mid-mini-track,
+[data-theme='dark'] .stacked-food-bar-track,
+[data-theme='dark'] .mini-track,
+[data-theme='dark'] .stacked-track {
+  background: var(--v5-track);
+}
+
+[data-theme='dark'] .diary-streak,
+[data-theme='dark'] .diary-day-nav-btn {
+  background: var(--v5-control);
+  border-color: var(--v5-divider);
+}
+
+[data-theme='dark'] .scanner-frame {
+  background: var(--v5-control);
+  border-color: var(--v5-divider);
+}

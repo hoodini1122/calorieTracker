@@ -64,6 +64,7 @@ public enum HealthMetric {
       case RESPIRATORY_RATE -> List.of(RESP_RATE);
       case BODY_TEMPERATURE -> List.of(BODY_TEMP);
       case BLOOD_PRESSURE -> List.of(BP_SYSTOLIC, BP_DIASTOLIC);
+      case MOVEMENT -> List.of();
     };
   }
 

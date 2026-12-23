@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DashboardPage from './DashboardPage'
 import * as client from '../api/client'
 import { formatLocalDate } from '../diary/formatDay'
+import { ThemeProvider } from '../theme/theme'
 
 const mockMe: client.UserProfile = {
   id: 'u1',
@@ -116,23 +117,20 @@ describe('DashboardPage', () => {
     expect(await screen.findByRole('heading', { name: 'Nutrition' })).toBeInTheDocument()
     expect(screen.getByLabelText(/Calories left/i)).toBeInTheDocument()
     expect(screen.getByText('650')).toBeInTheDocument()
-    expect(screen.getByLabelText('Macros left')).toBeInTheDocument()
-    expect(screen.getByText('18g left')).toBeInTheDocument()
-    expect(screen.getByText('70g left')).toBeInTheDocument()
-    expect(screen.getByText('22g left')).toBeInTheDocument()
-    expect(screen.getByLabelText('This week')).toBeInTheDocument()
+    expect(screen.getByLabelText('Macros')).toBeInTheDocument()
+    expect(screen.getByText('82 g')).toBeInTheDocument()
+    expect(screen.getByText('180 g')).toBeInTheDocument()
+    expect(screen.getByText('48 g')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Change date/i })).toBeInTheDocument()
 
-    expect(screen.getByRole('heading', { name: 'Health' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Activity & vitals/i })).toBeInTheDocument()
     expect(await screen.findByText('8,420')).toBeInTheDocument()
     expect(await screen.findByLabelText('7-day steps trend')).toBeInTheDocument()
-    expect(screen.getByText('42 min')).toBeInTheDocument()
     expect(screen.getByText('1,200 ml')).toBeInTheDocument()
     expect(await screen.findByText('58 bpm')).toBeInTheDocument()
-    expect(screen.getByText('HRV 62 ms')).toBeInTheDocument()
 
     expect(screen.getByRole('heading', { name: 'Sleep' })).toBeInTheDocument()
     expect(screen.getByText('7h 42m')).toBeInTheDocument()
-    expect(screen.getByText('Bed 23:18')).toBeInTheDocument()
     expect(await screen.findByLabelText('Last night sleep stages breakdown')).toBeInTheDocument()
 
     expect(screen.getByRole('heading', { name: 'At a glance' })).toBeInTheDocument()
@@ -177,9 +175,8 @@ describe('DashboardPage', () => {
 
     renderWithClient(<DashboardPage />)
 
-    expect(await screen.findByText('No steps yet')).toBeInTheDocument()
+    expect(await screen.findAllByText('No steps yet')).not.toHaveLength(0)
     expect(screen.getByText("Log last night's sleep")).toBeInTheDocument()
-    expect(screen.getByText('No reading')).toBeInTheDocument()
     expect(screen.getByText('No weigh-ins yet')).toBeInTheDocument()
     expect(screen.getByText(/Log meals to see vitamin and mineral highlights/i)).toBeInTheDocument()
     expect(screen.queryByLabelText('7-day steps trend')).not.toBeInTheDocument()
@@ -226,14 +223,11 @@ describe('DashboardPage', () => {
     renderWithClient(<DashboardPage />)
 
     expect(await screen.findByRole('heading', { name: 'Nutrition' })).toBeInTheDocument()
-    const otherDay = screen
-      .getAllByRole('button')
-      .find((button) => button.getAttribute('aria-pressed') === 'false')
-    expect(otherDay).toBeTruthy()
-    fireEvent.click(otherDay!)
+    const picker = screen.getByLabelText('Pick date')
+    fireEvent.change(picker, { target: { value: '2026-07-27' } })
 
     await waitFor(() => {
-      expect(fetchSummary.mock.calls.length).toBeGreaterThan(1)
+      expect(fetchSummary).toHaveBeenCalledWith('2026-07-27')
     })
     expect(await screen.findByText(/1[,.]?200/)).toBeInTheDocument()
   })
@@ -299,8 +293,8 @@ describe('DashboardPage', () => {
     renderWithClient(<DashboardPage />)
 
     expect(await screen.findByText('0')).toBeInTheDocument()
-    expect(screen.getAllByText('0g left').length).toBeGreaterThanOrEqual(2)
-    expect(screen.getByText('227g left')).toBeInTheDocument()
+    expect(screen.getByText('233 g')).toBeInTheDocument()
+    expect(screen.getByText('23 g')).toBeInTheDocument()
   })
 })
 
@@ -308,7 +302,9 @@ function renderWithClient(children: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <MemoryRouter>
-      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      <QueryClientProvider client={qc}>
+        <ThemeProvider>{children}</ThemeProvider>
+      </QueryClientProvider>
     </MemoryRouter>,
   )
 }

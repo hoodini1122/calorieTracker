@@ -5,7 +5,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import { initTokenStorage } from './auth/tokenStorage'
 import { resolveRouterBasename } from './viteBase'
+import { applyThemeToDocument, resolveInitialTheme } from './theme/theme'
+import './theme/v5-tokens.css'
 import './index.css'
+import './theme/v5-components.css'
+import './theme/v5-nutrition.css'
+import './theme/v5-sleep.css'
+import './theme/v5-training.css'
+
+// Apply resolved theme immediately before React mounts to prevent theme flash.
+applyThemeToDocument(resolveInitialTheme())
 
 const queryClient = new QueryClient()
 

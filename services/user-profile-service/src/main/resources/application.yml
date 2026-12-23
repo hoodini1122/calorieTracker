@@ -49,3 +49,4 @@ nutritrack:
       diary-url: ${DIARY_SERVICE_URL:http://localhost:8084}
       food-url: ${FOOD_SERVICE_URL:http://localhost:8083}
       health-url: ${HEALTH_SERVICE_URL:http://localhost:8087}
+      training-url: ${TRAINING_SERVICE_URL:http://localhost:8089}

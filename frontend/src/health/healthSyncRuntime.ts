@@ -2,6 +2,7 @@ import * as hc from '../platform/healthConnect'
 import { currentSub } from '../auth/tokenStorage'
 import { browserTimeZone, deleteHealthData, postHealthBatch } from '../api/client'
 import { setRevokedByDeletion } from './healthView'
+import { clearStoredWorkoutForUser } from '../training/workoutStore'
 import {
   IndexedDbPendingStore,
   clearPendingLocalReset,
@@ -291,6 +292,8 @@ export async function resumePendingLocalReset(): Promise<PendingResetRecovery> {
   // An intent is kept whoever is signed in. Nothing here decides that the deletion did not happen: that needs the server,
   // and the device cannot ask it. Only a definitive refusal (the deletion flow) or a completed reset removes the marker.
   if (pending.state === 'intent') return 'intent'
+  // Always clear any local in-progress workout during accepted deletion recovery.
+  clearStoredWorkoutForUser(pending.sub)
   try {
     await resetLocalHealthState(pending.sub)
     await clearPendingLocalReset()

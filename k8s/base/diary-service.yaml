@@ -41,6 +41,11 @@ spec:
               value: http://food-catalog-service:8080
             - name: USER_SERVICE_URL
               value: http://user-profile-service:8080
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: internal-api-key
           resources:
             requests:
               cpu: 200m

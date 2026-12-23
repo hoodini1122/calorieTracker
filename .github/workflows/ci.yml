@@ -31,6 +31,9 @@ jobs:
           - name: health-service
             path: services/health-service
             type: maven
+          - name: training-service
+            path: services/training-service
+            type: maven
           - name: gateway
             path: services/gateway
             type: maven

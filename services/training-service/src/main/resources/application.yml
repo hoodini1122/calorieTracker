@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: training-service
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: false
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/training}
+    username: ${SPRING_DATASOURCE_USERNAME:nutritrack}
+    password: ${SPRING_DATASOURCE_PASSWORD:nutritrack}
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+
+server:
+  port: ${PORT:8089}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+
+nutritrack:
+  internal:
+    # Fails closed when empty. Dev compose sets it; Railway must set it (see InternalKeyStartupValidator).
+    api-key: ${INTERNAL_API_KEY:}

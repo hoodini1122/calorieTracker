@@ -71,13 +71,13 @@ export default function PreviewDiaryPage() {
 
   return (
     <DiaryView
+      selectedDate={summary.date}
       selectedDateLabel="Today, May 24"
       summary={summary}
       entries={entries}
       waterLogs={waterLogs}
       weightHistory={weights}
-      onPreviousDay={() => {}}
-      onNextDay={() => {}}
+      onSelectDate={() => {}}
       onDeleteEntry={() => {}}
     />
   )

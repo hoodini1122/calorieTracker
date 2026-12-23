@@ -1,168 +1,323 @@
 import { Link } from 'react-router-dom'
 import type { DaySummary, DiaryEntry, WaterLog, WeightLog } from '../api/client'
-import { groupEntriesByMeal, getMacroProgress, mealLookupPath } from '../diary/formatDay'
+import {
+  formatLocalDate,
+  getMacroProgress,
+  groupEntriesByMeal,
+  mealLookupPath,
+} from '../diary/formatDay'
 import { buildMicronutrientRows, buildWeightTrend } from '../diary/nutritionDashboard'
+import { resolveFoodThumbnail } from '../food/foodThumbnails'
+import { buildOriginState } from '../navigation/origin'
+import { ThemeToggleButton } from '../theme/theme'
 import { DashboardCard } from '../ui/Card'
-import { MicroProgressGrid, Sparkline, StackedFoodBars } from '../ui/MiniCharts'
-import { IconBook, IconFlame, IconLeaf, IconPie, IconPlus, IconScale } from '../ui/Icons'
+import { IconLeaf, IconScale } from '../ui/Icons'
+import { MicroProgressGrid, Sparkline } from '../ui/MiniCharts'
+import { HeaderDatePill } from '../ui/v5'
+import {
+  IconCheckCircle,
+  IconChevronRight,
+  IconPlus,
+  IconScanBarcode,
+  IconSearch,
+  IconUtensils,
+} from '../ui/v5/v5Icons'
 
 type Props = {
-  selectedDateLabel: string
+  selectedDate?: string
+  selectedDateLabel?: string
   summary: DaySummary
   entries: DiaryEntry[]
-  waterLogs: WaterLog[]
+  waterLogs?: WaterLog[]
   weightHistory: WeightLog[]
-  onPreviousDay: () => void
-  onNextDay: () => void
-  onDeleteEntry: (id: string) => void
+  undoEntry?: DiaryEntry | null
+  undoPending?: boolean
+  onUndo?: () => void
+  onSelectDate?: (isoDate: string) => void
+  onDeleteEntry?: (id: string) => void
 }
 
+const PRIMARY_MEAL_ORDER = ['BREAKFAST', 'LUNCH', 'SNACK', 'DINNER'] as const
+
 export default function DiaryView({
-  selectedDateLabel,
+  selectedDate,
   summary,
   entries,
-  waterLogs,
   weightHistory,
-  onPreviousDay,
-  onNextDay,
-  onDeleteEntry,
+  undoEntry = null,
+  undoPending = false,
+  onUndo,
+  onSelectDate,
 }: Props) {
+  const today = formatLocalDate()
+  const activeDate = selectedDate || summary.date || today
   const energy = getMacroProgress(summary.totals, 'energy_kcal')
   const protein = getMacroProgress(summary.totals, 'protein')
   const carbs = getMacroProgress(summary.totals, 'carbohydrates')
   const fat = getMacroProgress(summary.totals, 'fat')
   const vitamins = buildMicronutrientRows(summary.totals, 'vitamin')
   const minerals = buildMicronutrientRows(summary.totals, 'mineral')
-  const groups = groupEntriesByMeal(entries)
-  const streak = waterLogs.length
+  const rawGroups = groupEntriesByMeal(entries)
+  const groupsByType = new Map(rawGroups.map((g) => [g.mealType, g]))
+  const orderedGroups = PRIMARY_MEAL_ORDER.map(
+    (type) => groupsByType.get(type) ?? { mealType: type, entries: [] },
+  )
+
+  const primaryGroups = orderedGroups.filter((g) =>
+    g.mealType === 'DINNER' ? g.entries.length > 0 : true,
+  )
+  const dinnerIfEmpty =
+    orderedGroups.find((g) => g.mealType === 'DINNER' && g.entries.length === 0) ?? null
+
+  const nutrientsPath = `/nutrition/nutrients?date=${encodeURIComponent(activeDate)}`
+  const originState = buildOriginState(
+    `/diary?date=${encodeURIComponent(activeDate)}`,
+    { originDate: activeDate },
+  )
 
   return (
-    <main className="mobile-page diary-page mockup-diary">
-      <header className="diary-header">
-        <div>
-          <h1>Food Diary</h1>
-        </div>
-        <div className="diary-streak" aria-label="Logs today">
-          <IconFlame className="tab-icon" />
-          <strong>{streak}</strong>
+    <main className={`v5-nutrition-page v5-domain-nutrition ${undoEntry ? 'v5-nutrition-page--saved' : ''}`.trim()}>
+      <header className="v5-nutrition-header">
+        <h1 className="v5-root-title">Nutrition</h1>
+        <div className="v5-root-header-right">
+          <ThemeToggleButton />
+          <HeaderDatePill date={activeDate} maxDate={today} onChange={onSelectDate} />
         </div>
       </header>
 
-      <DashboardCard icon={<IconPie />} title="Food Summary" eyebrow="Eaten">
-        <div className="diary-summary">
-          <StackedFoodBars
-            rows={[
-              {
-                label: 'Calories',
-                percent: energy?.percent ?? 0,
-                amountLabel: amountGoalLabel(energy?.amount ?? 0, energy?.target ?? null, ''),
-              },
-              {
-                label: 'Protein',
-                percent: protein?.percent ?? 0,
-                amountLabel: amountGoalLabel(protein?.amount ?? 0, protein?.target ?? null, 'g'),
-              },
-              {
-                label: 'Carbs',
-                percent: carbs?.percent ?? 0,
-                amountLabel: amountGoalLabel(carbs?.amount ?? 0, carbs?.target ?? null, 'g'),
-              },
-              {
-                label: 'Fat',
-                percent: fat?.percent ?? 0,
-                amountLabel: amountGoalLabel(fat?.amount ?? 0, fat?.target ?? null, 'g'),
-              },
-            ]}
+      {/* Green Nutrition hero card (s11 / s32) */}
+      <section className="v5-nutrition-hero" aria-label="Daily nutrition summary">
+        <div className="v5-nutrition-hero-top">
+          <p className="v5-nutrition-hero-value">
+            {formatNumber(energy?.amount ?? 0)}
+            <span className="v5-nutrition-hero-sub">
+              {energy?.target != null ? `/ ${formatNumber(energy.target)} kcal` : 'kcal'}
+            </span>
+          </p>
+          <Link to={nutrientsPath} state={originState} className="v5-nutrition-hero-nutrients-btn">
+            Nutrients
+            <IconChevronRight />
+          </Link>
+        </div>
+
+        <div
+          className="v5-nutrition-hero-track"
+          role="progressbar"
+          aria-label="Calories"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.min(100, Math.max(0, Math.round(energy?.percent ?? 0)))}
+        >
+          <div
+            className="v5-nutrition-hero-fill"
+            style={{ width: `${Math.min(100, Math.max(0, energy?.percent ?? 0))}%` }}
           />
         </div>
-      </DashboardCard>
 
-      <div className="diary-day-nav" data-testid="diary-day-nav">
-        <button
-          className="btn btn-secondary btn-small diary-day-nav-btn"
-          type="button"
-          aria-label="Previous day"
-          onClick={onPreviousDay}
-        >
-          ‹
-        </button>
-        <p className="diary-day-nav-label">{selectedDateLabel}</p>
-        <button
-          className="btn btn-secondary btn-small diary-day-nav-btn"
-          type="button"
-          aria-label="Next day"
-          onClick={onNextDay}
-        >
-          ›
-        </button>
-      </div>
+        <div className="v5-nutrition-hero-macros">
+          {[
+            { key: 'protein', label: 'Protein', m: protein },
+            { key: 'carbs', label: 'Carbs', m: carbs },
+            { key: 'fat', label: 'Fat', m: fat },
+          ].map(({ key, label, m }) => (
+            <div key={key} className="v5-nutrition-hero-macro">
+              <span className="v5-nutrition-hero-macro-label">
+                <span className={`v5-macro-dot v5-macro-dot--${key}`} aria-hidden="true" />
+                {label}
+              </span>
+              <span className="v5-nutrition-hero-macro-val">
+                <strong>{formatNumber(m?.amount ?? 0)} g</strong>
+                {m?.target != null ? ` / ${formatNumber(m.target)} g` : ''}
+              </span>
+              <div
+                className="v5-nutrition-hero-track"
+                role="progressbar"
+                aria-label={label}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.min(100, Math.max(0, Math.round(m?.percent ?? 0)))}
+              >
+                <div
+                  className={`v5-nutrition-hero-fill v5-nutrition-hero-macro-fill--${key}`}
+                  style={{ width: `${Math.min(100, Math.max(0, m?.percent ?? 0))}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
 
-      <DashboardCard icon={<IconBook />} title="Meals" eyebrow="Timeline">
-        <div className="meal-timeline">
-          {groups.map((group) => (
-            <section className="meal-block" key={group.mealType}>
-              <div className="meal-header">
-                <h2 className="meal-title">{mealLabel(group.mealType)}</h2>
+      {/* s32 replaces search/scan with a slim success + Undo strip */}
+      {undoEntry ? (
+        <div className="v5-undo-strip" role="status" aria-live="polite" data-testid="undo-entry-banner">
+          <span className="v5-undo-strip-left">
+            <IconCheckCircle />
+            <span>{undoEntry.productName} added</span>
+          </span>
+          {onUndo && (
+            <button
+              type="button"
+              className="v5-undo-btn"
+              onClick={onUndo}
+              disabled={undoPending}
+            >
+              {undoPending ? 'Undoing…' : 'Undo'}
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="v5-nutrition-actions">
+          <Link
+            to="/lookup?mode=search"
+            state={originState}
+            className="v5-nutrition-search-link"
+          >
+            <IconSearch />
+            <span>Search for a food</span>
+          </Link>
+          <Link
+            to="/lookup?mode=barcode"
+            state={originState}
+            className="v5-nutrition-scan-link"
+            aria-label="Scan barcode"
+            title="Scan barcode"
+          >
+            <IconScanBarcode />
+          </Link>
+        </div>
+      )}
+
+      {/* Primary meal cards */}
+      <div className="v5-meal-cards-fold">
+        {primaryGroups.map((group) => {
+          const mealKcal = group.entries.reduce(
+            (sum, e) => sum + nutrientAmount(e, 'energy_kcal'),
+            0,
+          )
+          return (
+            <section
+              className="v5-meal-card"
+              key={group.mealType}
+              data-meal-type={group.mealType}
+            >
+              <div className="v5-meal-card-head">
+                <div className="v5-meal-card-title-group">
+                  <h2 className="v5-meal-card-title">{mealLabel(group.mealType)}</h2>
+                  {group.entries.length > 0 && (
+                    <span className="v5-meal-card-subtotal">
+                      {formatNumber(mealKcal)} kcal
+                    </span>
+                  )}
+                </div>
                 <Link
-                  className="meal-add-btn"
+                  className="v5-meal-add-btn"
                   to={mealLookupPath(group.mealType)}
+                  state={originState}
                   aria-label={`Add food to ${mealLabel(group.mealType)}`}
                 >
-                  <IconPlus className="meal-add-btn-icon" />
+                  <IconPlus />
                 </Link>
               </div>
               {group.entries.length === 0 ? (
-                <p className="empty-copy">No entries yet.</p>
+                <p className="v5-meal-empty">No entries yet.</p>
               ) : (
-                <ul className="meal-entry-list">
-                  {group.entries.map((entry) => (
-                    <li className="meal-entry" key={entry.id}>
-                      <div>
-                        <strong>{entry.productName}</strong>
-                        <p className="product-meta">
-                          {entry.brand ? `${entry.brand} · ` : ''}
-                          {formatNumber(entry.weightG)} g
-                        </p>
-                        <div className="macro-chip-row">
-                          {entryMacroChips(entry).map((chip) => (
-                            <span className={`macro-chip macro-chip-${chip.tone}`} key={`${chip.key}-${chip.label}`}>
-                              <span className="macro-chip-key">{chip.key}</span>
-                              <span>{chip.label}</span>
-                            </span>
-                          ))}
+                <ul className="v5-food-list">
+                  {group.entries.map((entry) => {
+                    const thumb = resolveFoodThumbnail(entry.productName, entry.imageUrl)
+                    const entryKcal = nutrientAmount(entry, 'energy_kcal')
+                    const targetHref = entry.productId
+                      ? `/products/${encodeURIComponent(entry.productId)}?meal=${entry.mealType}`
+                      : undefined
+                    const subText = formatEntrySubtitle(entry)
+                    const inner = (
+                      <>
+                        {thumb ? (
+                          <img className="v5-food-thumb" src={thumb} alt="" />
+                        ) : (
+                          <span className="v5-food-thumb v5-food-thumb--placeholder" aria-hidden="true">
+                            <IconUtensils />
+                          </span>
+                        )}
+                        <div className="v5-food-copy">
+                          <span className="v5-food-name">{entry.productName}</span>
+                          <span className="v5-food-sub">{subText}</span>
                         </div>
-                      </div>
-                      <button className="btn btn-secondary btn-small" type="button" onClick={() => onDeleteEntry(entry.id)}>
-                        Delete
-                      </button>
-                    </li>
-                  ))}
+                        <span className="v5-food-kcal">
+                          <strong>{formatNumber(entryKcal)}</strong> kcal
+                        </span>
+                      </>
+                    )
+                    return (
+                      <li key={entry.id}>
+                        {targetHref ? (
+                          <Link className="v5-food-row" to={targetHref} state={originState}>
+                            {inner}
+                          </Link>
+                        ) : (
+                          <div className="v5-food-row">{inner}</div>
+                        )}
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
             </section>
-          ))}
-        </div>
-      </DashboardCard>
+          )
+        })}
+      </div>
 
-      <DashboardCard icon={<IconLeaf />} title="Vitamins" eyebrow="Targets">
-        <MicroProgressGrid rows={vitamins} />
-      </DashboardCard>
-      <DashboardCard icon={<IconLeaf />} title="Minerals" eyebrow="Targets">
-        <MicroProgressGrid rows={minerals} />
-      </DashboardCard>
-      <DashboardCard icon={<IconScale />} title="Weight Check-in" eyebrow="Trend">
-        <p className="weight-value">{latestWeight(weightHistory)}</p>
-        <Sparkline label="Weight trend" points={buildWeightTrend(weightHistory)} />
-      </DashboardCard>
+      {/* Below the fold: empty Dinner + Vitamins + Minerals + Weight trend */}
+      <div className="v5-nutrition-secondary-cards">
+        {dinnerIfEmpty && (
+          <section className="v5-meal-card" data-meal-type="DINNER">
+            <div className="v5-meal-card-head">
+              <h2 className="v5-meal-card-title">Dinner</h2>
+              <Link
+                className="v5-meal-add-btn"
+                to={mealLookupPath('DINNER')}
+                state={originState}
+                aria-label="Add food to Dinner"
+              >
+                <IconPlus />
+              </Link>
+            </div>
+            <p className="v5-meal-empty">No entries yet.</p>
+          </section>
+        )}
+
+        <DashboardCard
+          icon={<IconLeaf />}
+          title="Vitamins"
+          eyebrow="Targets"
+          action={
+            <Link to={nutrientsPath} state={originState} className="v5-nutrients-link">
+              Daily nutrients
+            </Link>
+          }
+        >
+          <MicroProgressGrid rows={vitamins} />
+        </DashboardCard>
+
+        <DashboardCard
+          icon={<IconLeaf />}
+          title="Minerals"
+          eyebrow="Targets"
+          action={
+            <Link to={nutrientsPath} state={originState} className="v5-nutrients-link">
+              View all
+            </Link>
+          }
+        >
+          <MicroProgressGrid rows={minerals} />
+        </DashboardCard>
+
+        <DashboardCard icon={<IconScale />} title="Weight Check-in" eyebrow="Trend">
+          <p className="weight-value">{latestWeight(weightHistory)}</p>
+          <Sparkline label="Weight trend" points={buildWeightTrend(weightHistory)} />
+        </DashboardCard>
+      </div>
     </main>
   )
-}
-
-function amountGoalLabel(amount: number, target: number | null, unit: string): string {
-  const amountText = formatNumber(amount)
-  const unitSuffix = unit ? ` ${unit}` : ''
-  if (target == null) return `${amountText}${unitSuffix}`.trim()
-  return `${amountText} / ${formatNumber(target)}${unitSuffix}`
 }
 
 function mealLabel(mealType: string) {
@@ -180,17 +335,11 @@ function mealLabel(mealType: string) {
   }
 }
 
-function entryMacroChips(entry: DiaryEntry) {
-  const energy = nutrientAmount(entry, 'energy_kcal')
-  const protein = nutrientAmount(entry, 'protein')
-  const carbs = nutrientAmount(entry, 'carbohydrates')
-  const fat = nutrientAmount(entry, 'fat')
-  return [
-    { key: 'P', label: `${formatNumber(protein)}g`, tone: 'green' },
-    { key: 'C', label: `${formatNumber(carbs)}g`, tone: 'amber' },
-    { key: 'F', label: `${formatNumber(fat)}g`, tone: 'purple' },
-    { key: 'Cal', label: `${formatNumber(energy)} cal`, tone: 'blue' },
-  ]
+function formatEntrySubtitle(entry: DiaryEntry): string {
+  const brand = entry.brand?.trim()
+  if (brand && /\d+\s*(ml|g)\b/i.test(brand)) return brand
+  const amount = `${formatNumber(entry.weightG)} g`
+  return brand ? `${brand} · ${amount}` : amount
 }
 
 function nutrientAmount(entry: DiaryEntry, code: string): number {
@@ -200,7 +349,9 @@ function nutrientAmount(entry: DiaryEntry, code: string): number {
 
 function latestWeight(weights: WeightLog[]): string {
   if (weights.length === 0) return '—'
-  const latest = [...weights].sort((a, b) => new Date(b.measuredAt).getTime() - new Date(a.measuredAt).getTime())[0]
+  const latest = [...weights].sort(
+    (a, b) => new Date(b.measuredAt).getTime() - new Date(a.measuredAt).getTime(),
+  )[0]
   return `${formatNumber(latest.weightKg)} kg`
 }
 

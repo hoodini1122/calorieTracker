@@ -1,61 +1,86 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { THEME_STORAGE_KEY, ThemeProvider } from '../theme/theme'
 import AppNavigation from './AppNavigation'
 
-function renderNav(props: { loggedIn: boolean; canModerate: boolean }) {
+function renderNav(props: { loggedIn: boolean; canModerate: boolean; initialPath?: string }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <AppNavigation {...props} />
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter initialEntries={[props.initialPath ?? '/today']}>
+          <AppNavigation loggedIn={props.loggedIn} canModerate={props.canModerate} />
+        </MemoryRouter>
+      </ThemeProvider>
     </QueryClientProvider>,
   )
 }
 
 describe('AppNavigation', () => {
-  it('renders mobile-first primary tabs and desktop Health/Sleep links for signed-in users', () => {
-    renderNav({ loggedIn: true, canModerate: false })
-
-    expect(screen.getAllByRole('link', { name: 'Dashboard' })[0]).toHaveAttribute('href', '/today')
-    expect(screen.getAllByRole('link', { name: 'Diary' })[0]).toHaveAttribute('href', '/diary')
-    expect(screen.getByRole('link', { name: 'Health' })).toHaveAttribute('href', '/health')
-    expect(screen.getByRole('link', { name: 'Sleep' })).toHaveAttribute('href', '/sleep')
-    expect(screen.getByRole('link', { name: 'Track food' })).toHaveAttribute('href', '/lookup')
-    expect(screen.getAllByRole('link', { name: 'Analytics' })[0]).toHaveAttribute(
-      'href',
-      '/analytics',
-    )
-    expect(screen.getAllByRole('link', { name: 'Settings' })[0]).toHaveAttribute(
-      'href',
-      '/settings',
-    )
+  beforeEach(() => {
+    window.localStorage.clear()
+    document.documentElement.removeAttribute('data-theme')
   })
 
-  it('opens the production QuickLogSheet from the split FAB secondary button', () => {
+  it('orders primary tabs Today, Nutrition, Training, Health on both desktop and mobile nav', () => {
     renderNav({ loggedIn: true, canModerate: false })
 
-    const moreButton = screen.getByRole('button', { name: 'More logging options' })
-    expect(moreButton).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(moreButton)
+    const desktopNav = screen.getByRole('navigation', { name: 'Primary' })
+    const desktopLinks = within(desktopNav).getAllByRole('link')
+    expect(desktopLinks.map((l) => l.textContent?.trim())).toEqual([
+      'Today',
+      'Nutrition',
+      'Training',
+      'Health',
+    ])
+    expect(desktopLinks.map((l) => l.getAttribute('href'))).toEqual([
+      '/today',
+      '/diary',
+      '/training',
+      '/health',
+    ])
 
-    expect(moreButton).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('dialog', { name: 'Quick log' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Log water/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Log weight/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Log sleep/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Log steps/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Log mood/i })).toBeInTheDocument()
+    const mobileNav = screen.getByRole('navigation', { name: 'Primary mobile' })
+    const mobileLinks = within(mobileNav).getAllByRole('link')
+    expect(mobileLinks.map((l) => l.textContent?.trim())).toEqual([
+      'Today',
+      'Nutrition',
+      'Training',
+      'Health',
+    ])
+    expect(mobileLinks.map((l) => l.getAttribute('href'))).toEqual([
+      '/today',
+      '/diary',
+      '/training',
+      '/health',
+    ])
+  })
 
-    fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByRole('dialog', { name: 'Quick log' })).not.toBeInTheDocument()
+  it('marks nested domain routes as active on their parent tab', () => {
+    renderNav({ loggedIn: true, canModerate: false, initialPath: '/sleep' })
+
+    const desktopNav = screen.getByRole('navigation', { name: 'Primary' })
+    const healthLink = within(desktopNav).getByRole('link', { name: 'Health' })
+    expect(healthLink).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('exposes Settings link and the global theme toggle', () => {
+    renderNav({ loggedIn: true, canModerate: false })
+
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
+    const toggle = screen.getByTestId('theme-toggle')
+    expect(toggle).toHaveAttribute('aria-label', 'Switch to dark theme')
+
+    fireEvent.click(toggle)
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark')
+    expect(toggle).toHaveAttribute('aria-label', 'Switch to day theme')
   })
 
   it('keeps moderation available only for moderators and admins', () => {
     renderNav({ loggedIn: true, canModerate: true })
-
     expect(screen.getByRole('link', { name: 'Moderation' })).toHaveAttribute('href', '/moderation')
   })
 })

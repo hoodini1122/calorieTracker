@@ -31,6 +31,10 @@ spec:
               value: http://food-catalog-service:8080
             - name: DIARY_SERVICE_URL
               value: http://diary-service:8080
+            - name: HEALTH_SERVICE_URL
+              value: http://health-service:8080
+            - name: TRAINING_SERVICE_URL
+              value: http://training-service:8080
             - name: NEVO_SERVICE_URL
               value: http://nevo-service:8080
             - name: RECO_SERVICE_URL

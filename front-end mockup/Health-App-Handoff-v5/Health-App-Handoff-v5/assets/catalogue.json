@@ -1,0 +1,78 @@
+{
+  "food": [
+    {
+      "name": "Yogurt & berry bowl",
+      "path": "food/yogurt-and-berry-bowl.png"
+    },
+    {
+      "name": "Banana",
+      "path": "food/banana.png"
+    },
+    {
+      "name": "Latte",
+      "path": "food/latte.png"
+    },
+    {
+      "name": "Chicken avocado salad",
+      "path": "food/chicken-avocado-salad.png"
+    },
+    {
+      "name": "Greek yogurt",
+      "path": "food/greek-yogurt.png"
+    },
+    {
+      "name": "Blueberries",
+      "path": "food/blueberries.png"
+    },
+    {
+      "name": "Granola",
+      "path": "food/granola.png"
+    },
+    {
+      "name": "Avocado",
+      "path": "food/avocado.png"
+    },
+    {
+      "name": "Rolled oats",
+      "path": "food/rolled-oats.png"
+    }
+  ],
+  "exercises": [
+    {
+      "name": "Bench press",
+      "path": "exercises/bench-press.png"
+    },
+    {
+      "name": "Incline dumbbell press",
+      "path": "exercises/incline-dumbbell-press.png"
+    },
+    {
+      "name": "Shoulder press",
+      "path": "exercises/shoulder-press.png"
+    },
+    {
+      "name": "Lateral raise",
+      "path": "exercises/lateral-raise.png"
+    },
+    {
+      "name": "Triceps pushdown",
+      "path": "exercises/triceps-pushdown.png"
+    },
+    {
+      "name": "Push-up",
+      "path": "exercises/push-up.png"
+    },
+    {
+      "name": "Dumbbell row",
+      "path": "exercises/dumbbell-row.png"
+    },
+    {
+      "name": "Barbell squat",
+      "path": "exercises/barbell-squat.png"
+    },
+    {
+      "name": "Biceps curl",
+      "path": "exercises/biceps-curl.png"
+    }
+  ]
+}

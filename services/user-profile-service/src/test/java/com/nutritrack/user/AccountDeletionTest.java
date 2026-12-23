@@ -60,6 +60,7 @@ class AccountDeletionTest {
     registry.add("nutritrack.user.account-deletion.diary-url", Downstreams.DIARY::url);
     registry.add("nutritrack.user.account-deletion.food-url", Downstreams.FOOD::url);
     registry.add("nutritrack.user.account-deletion.health-url", Downstreams.HEALTH::url);
+    registry.add("nutritrack.user.account-deletion.training-url", Downstreams.TRAINING::url);
   }
 
   @Autowired private MockMvc mockMvc;
@@ -378,6 +379,7 @@ class AccountDeletionTest {
     assertThat(Downstreams.AUTH.hits.get()).isEqualTo(1);
     assertThat(Downstreams.DIARY.hits.get()).isEqualTo(1);
     assertThat(Downstreams.HEALTH.hits.get()).isEqualTo(1);
+    assertThat(Downstreams.TRAINING.hits.get()).isEqualTo(1);
     assertThat(Downstreams.FOOD.hits.get()).isEqualTo(1);
     assertThat(appUserRows(a)).as("profile still present before the sweep").isEqualTo(1);
 
@@ -387,6 +389,7 @@ class AccountDeletionTest {
     assertThat(Downstreams.AUTH.hits.get()).as("each stub called exactly twice").isEqualTo(2);
     assertThat(Downstreams.DIARY.hits.get()).isEqualTo(2);
     assertThat(Downstreams.HEALTH.hits.get()).isEqualTo(2);
+    assertThat(Downstreams.TRAINING.hits.get()).isEqualTo(2);
     assertThat(Downstreams.FOOD.hits.get()).isEqualTo(2);
     assertThat(appUserRows(a)).isZero();
     assertThat(childRows(a)).as("all four child tables empty for the user").isZero();
@@ -394,6 +397,9 @@ class AccountDeletionTest {
     assertThat(childRows(b)).as("another user's rows remain").isEqualTo(4);
 
     Downstreams.AUTH.keys.forEach(key -> assertThat(key).isEqualTo(KEY));
+    Downstreams.TRAINING.keys.forEach(key -> assertThat(key).isEqualTo(KEY));
+    Downstreams.TRAINING.methods.forEach(method -> assertThat(method).isEqualTo("DELETE"));
+    Downstreams.TRAINING.paths.forEach(path -> assertThat(path).isEqualTo("/internal/users/" + a + "/data"));
 
     // A completed job is not run again.
     assertThat(worker.runOnce(sweep.plusSeconds(3600))).isEqualTo(Outcome.RAN);
@@ -460,6 +466,60 @@ class AccountDeletionTest {
     assertThat(completedAt(user)).isNotNull();
     assertThat(appUserRows(user)).isZero();
     assertThat(Downstreams.HEALTH.hits.get()).as("1 fail, 1 fail, 1 ok, 1 sweep").isEqualTo(4);
+    assertThat(Downstreams.TRAINING.hits.get())
+        .as("not called when health fails; 1 ok, 1 sweep")
+        .isEqualTo(2);
+  }
+
+  @Test
+  void aFailingTrainingServiceKeepsTheHealthStepOpenThenRecoversAndSweepCoversTraining()
+      throws Exception {
+    UUID user = signIn("sub-training-fail");
+    requestDeletion(user);
+    Instant requested = requestedAt(user);
+    Instant sweep = sweepAfter(user);
+    Downstreams.TRAINING.status = 500;
+
+    worker.runOnce(requested.plusSeconds(60));
+
+    assertThat(completedAt(user)).isNull();
+    assertThat(stepDone(user, "diary_done_at")).isNotNull();
+    assertThat(stepDone(user, "health_done_at"))
+        .as("health step stays open while training fails")
+        .isNull();
+    assertThat(stepDone(user, "food_done_at"))
+        .as("steps after HEALTH wait for the next run")
+        .isNull();
+    assertThat(attempts(user)).isEqualTo(1);
+    assertThat(lastError(user)).isEqualTo("HEALTH: HTTP 500");
+    assertThat(lastError(user)).as("no identifier in the stored error").doesNotContain(user.toString());
+    assertThat(nextAttemptAt(user)).isEqualTo(requested.plusSeconds(120));
+    assertThat(appUserRows(user)).as("profile kept while pending").isEqualTo(1);
+
+    // Recovery: both health and training return 204; HEALTH step completes and waits for sweep.
+    Downstreams.TRAINING.status = 204;
+    worker.runOnce(requested.plusSeconds(120));
+    assertThat(stepDone(user, "health_done_at")).isNotNull();
+    assertThat(stepDone(user, "food_done_at")).isNotNull();
+    assertThat(completedAt(user)).isNull();
+    assertThat(nextAttemptAt(user)).isEqualTo(sweep);
+
+    // Sweep fails if training fails during the sweep.
+    Downstreams.TRAINING.status = 500;
+    worker.runOnce(sweep.plusSeconds(1));
+    assertThat(completedAt(user)).isNull();
+    assertThat(appUserRows(user)).isEqualTo(1);
+    assertThat(lastError(user)).isEqualTo("sweep HEALTH: HTTP 500");
+    assertThat(attempts(user)).isEqualTo(2);
+    assertThat(nextAttemptAt(user)).isEqualTo(sweep.plusSeconds(121));
+
+    // Sweep recovery finishes the job.
+    Downstreams.TRAINING.status = 204;
+    worker.runOnce(sweep.plusSeconds(121));
+    assertThat(completedAt(user)).isNotNull();
+    assertThat(appUserRows(user)).isZero();
+    assertThat(Downstreams.HEALTH.hits.get()).as("1 ok, 1 ok, 1 sweep fail, 1 sweep ok").isEqualTo(4);
+    assertThat(Downstreams.TRAINING.hits.get()).as("1 fail, 1 ok, 1 sweep fail, 1 sweep ok").isEqualTo(4);
   }
 
   @Test
@@ -483,6 +543,7 @@ class AccountDeletionTest {
     assertThat(Downstreams.AUTH.hits.get()).as("auth: sync call only").isEqualTo(1);
     assertThat(Downstreams.DIARY.hits.get()).as("diary not repeated before the sweep").isEqualTo(1);
     assertThat(Downstreams.HEALTH.hits.get()).as("health not repeated before the sweep").isEqualTo(1);
+    assertThat(Downstreams.TRAINING.hits.get()).as("training not repeated before the sweep").isEqualTo(1);
     assertThat(Downstreams.FOOD.hits.get()).as("food: one failure, one success").isEqualTo(2);
     assertThat(completedAt(user)).isNull();
 

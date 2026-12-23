@@ -15,6 +15,7 @@ class ServiceUrlEnvironmentPostProcessorTest {
     MockPropertySource source = new MockPropertySource();
     source.setProperty("DIARY_SERVICE_URL", "diary-service.railway.internal:8080");
     source.setProperty("HEALTH_SERVICE_URL", "health-service.railway.internal:8080");
+    source.setProperty("TRAINING_SERVICE_URL", "training-service.railway.internal:8080");
     source.setProperty(
         "JWKS_URI", "http://auth.railway.internal:8080/.well-known/jwks.json=");
     StandardEnvironment environment = new StandardEnvironment();
@@ -27,6 +28,8 @@ class ServiceUrlEnvironmentPostProcessorTest {
         .isEqualTo("http://diary-service.railway.internal:8080");
     assertThat(environment.getProperty("HEALTH_SERVICE_URL"))
         .isEqualTo("http://health-service.railway.internal:8080");
+    assertThat(environment.getProperty("TRAINING_SERVICE_URL"))
+        .isEqualTo("http://training-service.railway.internal:8080");
     assertThat(environment.getProperty("JWKS_URI"))
         .isEqualTo("http://auth.railway.internal:8080/.well-known/jwks.json");
   }

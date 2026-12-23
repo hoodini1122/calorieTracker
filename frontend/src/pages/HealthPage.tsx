@@ -1,18 +1,47 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   fetchHealthDaily,
+  fetchHealthSyncStatus,
   fetchLatestVitals,
   fetchMe,
   fetchMood,
   fetchSleep,
+  fetchSleepNights,
+  fetchStress,
   fetchVitals,
+  fetchVitalsOverview,
   fetchWater,
   fetchWeightHistory,
   fetchWellnessSummary,
   type HealthSleepSession,
+  type V5VitalMetricId,
 } from '../api/client'
+import sleepDaySvg from '../assets/sleep/day.svg'
+import sleepDarkSvg from '../assets/sleep/dark.svg'
+import { formatLocalTimestamp } from '../health/formatLocalTime'
+import { formatLocalClock, formatVitalValue, VITAL_META, VITAL_ORDER } from '../health/sleepChart'
+import { formatSecondsHm } from '../health/sleepStats'
+import { buildOriginState, useRestoreScroll } from '../navigation/origin'
+import { ThemeToggleButton, useTheme } from '../theme/theme'
+import {
+  HeaderDatePill,
+  IconActivity,
+  IconChevronRight,
+  IconDroplets,
+  IconFlame,
+  IconFootprints as V5IconFootprints,
+  IconHeartFilled,
+  IconMoonOutline,
+  IconRefreshCw,
+  IconThermometer,
+  IconWind,
+  IconZap,
+  ProgressBar,
+  VitalTileRow,
+  type VitalTileItem,
+} from '../ui/v5'
 import { formatDiaryDayLabel, formatLocalDate, shiftLocalDate } from '../diary/formatDay'
 import {
   buildWeightTrendAxisLabels,
@@ -81,13 +110,82 @@ function metricValueText(state: CardState): string {
   }
 }
 
+function healthVitalIcon(id: V5VitalMetricId) {
+  switch (id) {
+    case 'HEART_RATE':
+      return <IconHeartFilled />
+    case 'OXYGEN_SATURATION':
+      return <IconDroplets />
+    case 'HRV_RMSSD':
+      return <IconActivity />
+    case 'RESPIRATORY_RATE':
+      return <IconWind />
+    case 'BODY_TEMPERATURE':
+      return <IconThermometer />
+  }
+}
+
+function MiniAwakeStressBars({ scores }: { scores: number[] }) {
+  const sampled = scores.length > 24
+    ? Array.from({ length: 24 }, (_, i) => scores[Math.round((i / 23) * (scores.length - 1))])
+    : scores
+  const W = 132
+  const H = 38
+  const gap = 2
+  const barW = Math.max(2, (W - gap * (sampled.length - 1)) / Math.max(1, sampled.length))
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+      {sampled.map((v, i) => {
+        const bh = Math.max(4, (Math.min(100, Math.max(8, v)) / 100) * H)
+        const fill =
+          v <= 33
+            ? 'var(--v5-stress-low)'
+            : v <= 66
+              ? 'var(--v5-stress-moderate)'
+              : 'var(--v5-stress-high)'
+        return (
+          <rect
+            key={i}
+            x={i * (barW + gap)}
+            y={H - bh}
+            width={barW}
+            height={bh}
+            rx={1.5}
+            fill={fill}
+          />
+        )
+      })}
+    </svg>
+  )
+}
+
 export default function HealthPage() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { theme } = useTheme()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const restoreState = (location.state ?? null) as { restoreDate?: string; restoreScrollY?: number } | null
   const access = useHealthAccess()
   const today = formatLocalDate()
-  const [selectedDate, setSelectedDate] = useState(today)
+  const selectedDate = searchParams.get('date') || restoreState?.restoreDate || today
   const yesterday = shiftLocalDate(selectedDate, -1)
   const weekFrom = shiftLocalDate(selectedDate, -6)
   const weekDays = buildWeekStrip(selectedDate, (iso) => formatDiaryDayLabel(iso, today))
+
+  function setSelectedDate(nextDate: string) {
+    const next = new URLSearchParams(searchParams)
+    next.set('date', nextDate)
+    setSearchParams(next, { replace: true })
+  }
+
+  useEffect(() => {
+    if (restoreState?.restoreDate && searchParams.get('date') !== restoreState.restoreDate) {
+      setSelectedDate(restoreState.restoreDate)
+    }
+    if (typeof restoreState?.restoreScrollY === 'number' && typeof window.scrollTo === 'function') {
+      window.scrollTo(0, restoreState.restoreScrollY)
+    }
+  }, [restoreState?.restoreDate, restoreState?.restoreScrollY])
 
   const stepsAllowed = typeAccessState(access.data, 'STEPS') === null
   const sleepAllowed = typeAccessState(access.data, 'SLEEP_SESSION') === null
@@ -95,11 +193,41 @@ export default function HealthPage() {
   const rhrAllowed = typeAccessState(access.data, 'RESTING_HEART_RATE') === null
   const hrvAllowed = typeAccessState(access.data, 'HRV_RMSSD') === null
 
+  useRestoreScroll('/health', restoreState?.restoreScrollY)
+
+  // v5 summary queries (isolated so a missing or failed source never blocks other cards).
+  const syncStatusQuery = useQuery({
+    queryKey: ['health', 'sync-status'],
+    queryFn: () => fetchHealthSyncStatus(),
+    retry: false,
+  })
+  const v5NightQuery = useQuery({
+    queryKey: ['health', 'v5', 'sleep-night', selectedDate],
+    queryFn: () => fetchSleepNights({ from: selectedDate, to: selectedDate }),
+    retry: false,
+  })
+  const v5StressQuery = useQuery({
+    queryKey: ['health', 'v5', 'stress', selectedDate],
+    queryFn: () => fetchStress({ date: selectedDate }),
+    retry: false,
+  })
+  const v5OverviewQuery = useQuery({
+    queryKey: ['health', 'v5', 'vitals-overview', selectedDate],
+    queryFn: () => fetchVitalsOverview({ date: selectedDate, days: 7 }),
+    retry: false,
+  })
+
   // Primary daily Health Connect reads (declared first so each card's failure is isolated).
   const stepsQuery = useQuery({
     queryKey: ['health', 'daily', selectedDate],
     queryFn: () => fetchHealthDaily({ from: selectedDate, to: selectedDate, metrics: ['STEPS'] }),
     enabled: stepsAllowed,
+  })
+  const activeEnergyQuery = useQuery({
+    queryKey: ['health', 'daily', 'active-kcal', selectedDate],
+    queryFn: () => fetchHealthDaily({ from: selectedDate, to: selectedDate, metrics: ['ACTIVE_CALORIES'] }),
+    enabled: typeAccessState(access.data, 'ACTIVE_CALORIES') === null && stepsQuery.isFetched,
+    retry: false,
   })
   const sleepQuery = useQuery({
     queryKey: ['health', 'sleep', yesterday, selectedDate],
@@ -312,19 +440,314 @@ export default function HealthPage() {
   const stepsEmptyText =
     selectedDate === today ? 'No steps recorded today.' : 'No steps recorded for this day.'
 
+  const latestSyncRow = (syncStatusQuery.data ?? [])
+    .slice()
+    .sort((a, b) => Date.parse(b.lastBatchAt) - Date.parse(a.lastBatchAt))[0] ?? null
+  const syncClockLabel = latestSyncRow?.lastBatchAt
+    ? `Synced at ${formatLocalClock(latestSyncRow.lastBatchAt)}`
+    : null
+  const syncLabel = latestSyncRow?.lastBatchAt
+    ? `Synced ${formatLocalTimestamp(latestSyncRow.lastBatchAt, today)}`
+    : null
+  const activeEnergyDay =
+    activeEnergyQuery.data?.days.find((d) => d.date === selectedDate)?.metrics.ACTIVE_CALORIES ?? null
+  const totalEnergyDay =
+    activeEnergyQuery.data?.days.find((d) => d.date === selectedDate)?.metrics.TOTAL_CALORIES ?? null
+  const activeGoalKcal =
+    (wellnessQuery.data?.targets as { activeKcal?: number } | undefined)?.activeKcal ?? null
+  const awakeStress = v5StressQuery.data?.awake ?? null
+  const awakeStressBars = awakeStress?.slots?.map((s) => s.score) ?? []
+  const v5Night = v5NightQuery.data?.find((d) => d.wakeDate === selectedDate)?.night ?? null
+  const v5MetricsMap = new Map(
+    (v5OverviewQuery.data?.metrics ?? []).map((m) => [m.metric, m]),
+  )
+  const sleepTargetMin = wellnessQuery.data?.targets.sleepMin ?? null
+  const originState = buildOriginState('/health', {
+    originDate: selectedDate,
+  })
+  const showV5Strip = Boolean(
+    v5StressQuery.data ||
+      v5StressQuery.isError ||
+      v5OverviewQuery.data ||
+      v5OverviewQuery.isError ||
+      v5NightQuery.data ||
+      v5NightQuery.isError ||
+      activeEnergyDay != null,
+  )
+  const heroBg = theme === 'dark' ? sleepDarkSvg : sleepDaySvg
+  const heroSkyClass = theme === 'dark' ? 'v5-health-sleep-hero--dark' : 'v5-health-sleep-hero--day'
+  const nightAsleepMins = v5Night ? Math.max(0, Math.round(v5Night.asleepSec / 60)) : null
+  const nightH = nightAsleepMins != null ? Math.floor(nightAsleepMins / 60) : null
+  const nightM = nightAsleepMins != null ? nightAsleepMins % 60 : null
+
+  const healthVitalTiles: VitalTileItem<V5VitalMetricId>[] = VITAL_ORDER.map((id) => {
+    const meta = VITAL_META[id]
+    const reading = v5MetricsMap.get(id)?.latest ?? null
+    return {
+      key: id,
+      label: meta.tileLabel,
+      value: formatVitalValue(id, reading?.v),
+      unit: id === 'RESPIRATORY_RATE' ? 'brpm' : meta.shortUnit,
+      icon: healthVitalIcon(id),
+      color: meta.vitalVar,
+      iconColor: meta.vitalVar,
+      unavailable: reading?.v == null,
+      ariaLabel: `${meta.tileLabel}: ${formatVitalValue(id, reading?.v)} ${meta.shortUnit}`,
+    }
+  })
+
   return (
-    <main className="mobile-page wellness-domain-page health-page">
+    <main className="v5-page v5-domain-health health-page">
       <PendingResetNotice />
 
-      <header className="screen-header">
+      <header className="v5-health-root-header screen-header">
         <div>
-          <h1>Health</h1>
-          <p>{formatDiaryDayLabel(selectedDate, today)}</p>
+          <h1 className="v5-root-title">Health</h1>
+          <p className="sr-only">
+            {formatDiaryDayLabel(selectedDate, today)}
+            {syncLabel ? ` · ${syncLabel}` : ''}
+          </p>
         </div>
-        <span className="card-icon card-icon-health" aria-hidden="true">
-          <IconHeart />
-        </span>
+        <div className="v5-health-root-header-right">
+          <ThemeToggleButton />
+          <HeaderDatePill date={selectedDate} maxDate={today} onChange={setSelectedDate} />
+        </div>
       </header>
+
+      {syncClockLabel && (
+        <div className="v5-sync-row">
+          <span className="v5-sync-row-left">
+            <IconRefreshCw />
+            Health Connect
+          </span>
+          <span>{syncClockLabel}</span>
+        </div>
+      )}
+
+      {/* v5 Health summary strip: stacked Sleep, Stress, Latest Vitals (110px), Activity triple */}
+      {showV5Strip && (
+        <section className="v5-health-summary-strip" aria-label="Health summary overview">
+          <div data-testid="health-sleep-summary-link">
+            <Link
+              to={`/health/sleep?date=${selectedDate}`}
+              state={originState}
+              className={`v5-health-sleep-hero ${heroSkyClass}`}
+              style={{ backgroundImage: `url(${heroBg})` }}
+            >
+              <div className="v5-health-sleep-hero-top">
+                <span className="v5-health-sleep-title-row">
+                  <IconMoonOutline />
+                  Sleep
+                </span>
+                <IconChevronRight className="v5-header-date-cal" />
+              </div>
+              <div>
+                <p className="v5-sleep-hero-duration">
+                  {v5NightQuery.isError ? (
+                    'Error'
+                  ) : v5Night && nightH != null && nightM != null ? (
+                    <>
+                      <span className="sr-only">{formatSecondsHm(v5Night.asleepSec)}</span>
+                      <span aria-hidden="true">
+                        {nightH}
+                        <span className="v5-sleep-hero-unit">h</span>
+                        {nightM}
+                        <span className="v5-sleep-hero-unit">min</span>
+                      </span>
+                    </>
+                  ) : (
+                    '—'
+                  )}
+                </p>
+                <p className="v5-sleep-hero-target">
+                  {v5NightQuery.isError
+                    ? 'Could not load'
+                    : sleepTargetMin
+                      ? `Last night · ${sleepTargetMin % 60 === 0 ? `${sleepTargetMin / 60} h` : `${sleepTargetMin} min`} goal`
+                      : 'Last night'}
+                </p>
+              </div>
+            </Link>
+            {v5NightQuery.isError && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                style={{ marginTop: '6px' }}
+                onClick={() => void v5NightQuery.refetch()}
+              >
+                Try again
+              </button>
+            )}
+          </div>
+
+          <div data-testid="health-stress-card">
+            <Link
+              to={`/health/stress?mode=awake&date=${selectedDate}`}
+              state={originState}
+              className="v5-health-stress-card"
+            >
+              <div className="v5-health-stress-head">
+                <span className="v5-health-sleep-title-row v5-health-stress-title-row">
+                  <IconActivity />
+                  Stress
+                </span>
+                <IconChevronRight className="v5-header-date-cal" />
+              </div>
+              <div className="v5-health-stress-body">
+                <div>
+                  <p className="v5-health-stress-score">
+                    {v5StressQuery.isError
+                      ? 'Error'
+                      : awakeStress?.status === 'OK' && awakeStress.latest
+                        ? awakeStress.latest.score
+                        : '—'}
+                    {awakeStress?.status === 'OK' && awakeStress.latest && <span>/ 100</span>}
+                  </p>
+                  <span className="v5-metric-card-sub">
+                    {v5StressQuery.isError
+                      ? 'Could not load'
+                      : awakeStress?.status === 'OK' && awakeStress.latest
+                        ? `Latest estimate · ${formatLocalClock(awakeStress.latest.t)}`
+                        : awakeStress
+                          ? 'Unavailable'
+                          : 'Loading…'}
+                  </span>
+                </div>
+                {awakeStressBars.length > 0 && <MiniAwakeStressBars scores={awakeStressBars} />}
+              </div>
+            </Link>
+            {v5StressQuery.isError && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                style={{ marginTop: '6px' }}
+                onClick={() => void v5StressQuery.refetch()}
+              >
+                Try again
+              </button>
+            )}
+          </div>
+
+          {v5OverviewQuery.isError && (
+            <div className="v5-card" role="alert">
+              <p className="error">Could not load latest vitals.</p>
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={() => void v5OverviewQuery.refetch()}
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {v5OverviewQuery.data && (
+            <div>
+              <div className="v5-sleep-section-head" style={{ marginTop: '4px' }}>
+                <h2 className="v5-sleep-section-title">Latest vitals</h2>
+                <Link
+                  to={`/health/vitals/overview?mode=latest&date=${selectedDate}`}
+                  state={originState}
+                  className="v5-sleep-link-inline"
+                  style={{ color: 'var(--v5-secondary)' }}
+                >
+                  View all
+                  <IconChevronRight />
+                </Link>
+              </div>
+              <div data-testid="health-latest-vitals-row">
+                <VitalTileRow
+                  items={healthVitalTiles}
+                  tileHeight={110}
+                  ariaLabel="Latest vitals"
+                  onSelect={(id) =>
+                    navigate(`/health/vitals/${VITAL_META[id].slug}?date=${selectedDate}`, {
+                      state: originState,
+                    })
+                  }
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="v5-card" data-testid="health-activity-triple">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <h2 className="v5-sleep-section-title">Activity</h2>
+              <span className="v5-metric-card-sub">
+                {selectedDate === today ? 'Today' : formatDiaryDayLabel(selectedDate, today)}
+              </span>
+            </div>
+            <div className="v5-activity-triple">
+              <div className="v5-activity-stat">
+                <span className="v5-activity-stat-head">
+                  <span style={{ color: 'var(--v5-nutrition-action)', display: 'inline-flex' }}>
+                    <V5IconFootprints />
+                  </span>
+                  Steps
+                </span>
+                <strong>{stepsValue != null ? formatInt(stepsValue) : '—'}</strong>
+                <ProgressBar
+                  label="Steps progress"
+                  value={stepsValue ?? 0}
+                  max={stepsTarget}
+                  color="var(--v5-nutrition-protein)"
+                  height={6}
+                />
+                <small>of {formatInt(stepsTarget)} steps</small>
+              </div>
+              <div className="v5-activity-stat">
+                <span className="v5-activity-stat-head">
+                  <span style={{ color: 'var(--v5-training-action)', display: 'inline-flex' }}>
+                    <IconFlame />
+                  </span>
+                  Active
+                </span>
+                <strong>
+                  {activeEnergyDay?.sum != null ? (
+                    <>
+                      {Math.round(activeEnergyDay.sum)}
+                      <span className="v5-sleep-stat-unit">kcal</span>
+                    </>
+                  ) : (
+                    '—'
+                  )}
+                </strong>
+                {activeGoalKcal != null && activeGoalKcal > 0 ? (
+                  <>
+                    <ProgressBar
+                      label="Active energy progress"
+                      value={activeEnergyDay?.sum ?? 0}
+                      max={activeGoalKcal}
+                      color="var(--v5-training-action)"
+                      height={6}
+                    />
+                    <small>of {formatInt(activeGoalKcal)} kcal</small>
+                  </>
+                ) : (
+                  <small>Active energy</small>
+                )}
+              </div>
+              <div className="v5-activity-stat">
+                <span className="v5-activity-stat-head">
+                  <span style={{ color: 'var(--v5-stress-moderate)', display: 'inline-flex' }}>
+                    <IconZap />
+                  </span>
+                  Total burned
+                </span>
+                {totalEnergyDay?.sum != null ? (
+                  <strong>
+                    {formatInt(Math.round(totalEnergyDay.sum))}
+                    <span className="v5-sleep-stat-unit">kcal</span>
+                  </strong>
+                ) : (
+                  <strong style={{ fontSize: '12px', color: 'var(--v5-secondary)' }}>Not available</strong>
+                )}
+                <small>Active + rest</small>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <p className="product-meta">
         {isWebReadOnly(access.data)

@@ -23,6 +23,8 @@ API Gateway container — Spring Cloud Gateway. See `docs/calorie-tracker-archit
 | `USER_SERVICE_URL` | user-profile-service base URL |
 | `FOOD_SERVICE_URL` | food-catalog-service base URL |
 | `DIARY_SERVICE_URL` | diary-service base URL (**required on Railway** — unset/empty breaks `/api/diary/**` with gateway 500) |
+| `HEALTH_SERVICE_URL` | health-service base URL (`http://localhost:8087` locally) |
+| `TRAINING_SERVICE_URL` | training-service base URL (`http://localhost:8089` locally) |
 | `RECO_SERVICE_URL` | recommendation-service base URL (optional until Phase 6) |
 | `JWKS_URI` | auth-service JWKS endpoint for JWT validation |
 | `CORS_ALLOWED_ORIGINS` | SPA + Capacitor origins (`https://localhost` for Android WebView) |

@@ -1,0 +1,1780 @@
+/* v5 Today & Nutrition palette & layout styles (spec/tokens.json) */
+
+/* Shared domain accent scoping */
+.v5-domain-nutrition,
+.v5-nutrition-page,
+.v5-lookup-page,
+.v5-product-page,
+.v5-nutrients-page {
+  --v5-active-accent: var(--v5-nutrition-action);
+  --v5-active-on-accent: var(--v5-nutrition-on-action);
+  --v5-active-soft: var(--v5-nutrition-action-soft);
+}
+
+/* Full-viewport Nutrition surface gradient (s11, s13, s14, s15, s32, s58) */
+.v5-nutrition-page,
+.v5-lookup-page,
+.v5-product-page,
+.v5-nutrients-page {
+  background: linear-gradient(
+    176deg,
+    var(--v5-nutrition-surface-start) 0%,
+    var(--v5-nutrition-surface-mid) 32%,
+    var(--v5-nutrition-surface-end) 95%
+  );
+  color: var(--v5-nutrition-ink);
+  min-height: 100vh;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 var(--v5-gutter) 2rem;
+}
+
+.v5-nutrition-page {
+  padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+}
+
+.v5-product-page {
+  padding-bottom: calc(98px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Today surface (s10) */
+.v5-today-page {
+  background: var(--v5-surface);
+  color: var(--v5-ink);
+  min-height: 100vh;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 var(--v5-gutter) calc(92px + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  align-content: start;
+  gap: 0;
+}
+
+@media (min-width: 760px) {
+  .v5-today-page,
+  .v5-nutrition-page,
+  .v5-lookup-page,
+  .v5-product-page,
+  .v5-nutrients-page {
+    max-width: 760px;
+  }
+}
+
+/* Root header (66px) — out-specify legacy .screen-header h1 */
+.v5-today-header,
+.v5-nutrition-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: var(--v5-top-header-h);
+  min-height: var(--v5-top-header-h);
+  padding: 0;
+}
+
+.v5-today-header h1.v5-root-title,
+.v5-nutrition-header h1.v5-root-title {
+  margin: 0;
+  font-family: var(--v5-font-display);
+  font-size: 35px;
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -1.75px;
+}
+
+.v5-today-header h1.v5-root-title {
+  color: var(--v5-ink);
+}
+
+.v5-nutrition-header h1.v5-root-title {
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-root-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.v5-nutrition-header .v5-theme-toggle,
+.v5-nutrition-header .v5-header-date-pill,
+.v5-lookup-page .v5-circle-btn,
+.v5-product-page .v5-circle-btn,
+.v5-nutrients-page .v5-circle-btn {
+  background: var(--v5-nutrition-card);
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-nutrition-header .v5-header-date-pill,
+.v5-today-header .v5-header-date-pill {
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+[data-theme='dark'] .v5-nutrition-header .v5-theme-toggle,
+[data-theme='dark'] .v5-nutrition-header .v5-header-date-pill,
+[data-theme='dark'] .v5-lookup-page .v5-circle-btn,
+[data-theme='dark'] .v5-product-page .v5-circle-btn,
+[data-theme='dark'] .v5-nutrients-page .v5-circle-btn {
+  background: var(--v5-nutrition-card);
+  color: var(--v5-nutrition-ink);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* Nutrition detail top bar (58px: s13, s14, s15, s58) */
+.v5-nutrition-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: var(--v5-detail-bar-h);
+  min-height: var(--v5-detail-bar-h);
+  position: relative;
+}
+
+.v5-nutrition-detail-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  font-family: var(--v5-font-display);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  color: var(--v5-nutrition-ink);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.v5-nutrition-detail-header .v5-circle-btn svg {
+  width: 19px;
+  height: 19px;
+  color: var(--v5-nutrition-action);
+}
+
+[data-theme='dark'] .v5-nutrition-detail-header .v5-circle-btn svg {
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-nutrition-meal-pill-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--v5-nutrition-card);
+  box-shadow: var(--v5-card-shadow);
+  padding: 0 28px 0 14px;
+  color: var(--v5-nutrition-action);
+}
+
+.v5-nutrition-meal-pill-select select {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--v5-nutrition-action);
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 0;
+  outline: none;
+}
+
+.v5-nutrition-meal-pill-select svg {
+  position: absolute;
+  right: 10px;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  color: var(--v5-nutrition-action);
+}
+
+/* ============================================================
+   s10 TODAY
+   ============================================================ */
+.v5-today-fold {
+  display: grid;
+  align-content: start;
+  gap: 0;
+  min-height: calc(100vh - 88px);
+  margin-bottom: 24px;
+}
+
+.v5-today-nutrition-card {
+  display: grid;
+  gap: 16px;
+  background: var(--v5-card);
+  border-radius: var(--v5-card-radius);
+  padding: 18px var(--v5-card-pad) 16px;
+  box-shadow: var(--v5-card-shadow);
+  margin-top: 8px;
+}
+
+.v5-today-nutrition-top {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  align-items: center;
+  gap: 18px;
+}
+
+.v5-today-ring-wrap {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v5-today-ring-svg {
+  width: 112px;
+  height: 112px;
+  transform: rotate(-90deg);
+}
+
+.v5-today-ring-track {
+  fill: none;
+  stroke: var(--v5-nutrition-track);
+  stroke-width: 10;
+}
+
+.v5-today-ring-fill {
+  fill: none;
+  stroke: var(--v5-nutrition-action);
+  stroke-width: 10;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 260ms ease;
+}
+
+.v5-today-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.v5-today-ring-center strong {
+  font-family: var(--v5-font-display);
+  font-size: 27px;
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -1px;
+  color: var(--v5-ink);
+}
+
+.v5-today-ring-center span {
+  font-family: var(--v5-font-body);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--v5-secondary);
+  margin-top: 3px;
+}
+
+.v5-today-nutrition-stats {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.v5-today-nutrition-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-decoration: none;
+  color: var(--v5-ink);
+  margin-bottom: 2px;
+}
+
+.v5-today-nutrition-head h2 {
+  margin: 0;
+  font-family: var(--v5-font-display);
+  font-size: 20px;
+  font-weight: 725;
+  letter-spacing: -0.78px;
+  color: var(--v5-ink);
+}
+
+.v5-today-nutrition-head svg {
+  width: 18px;
+  height: 18px;
+  color: var(--v5-secondary);
+}
+
+.v5-today-stat-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+}
+
+.v5-today-stat-line span {
+  color: var(--v5-secondary);
+}
+
+.v5-today-stat-line strong {
+  color: var(--v5-ink);
+  font-weight: 680;
+  white-space: nowrap;
+}
+
+.v5-today-macros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 13px;
+  border-top: 1px solid var(--v5-divider);
+}
+
+.v5-today-macro {
+  display: grid;
+  gap: 5px;
+}
+
+.v5-today-macro-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--v5-font-body);
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--v5-ink);
+}
+
+.v5-macro-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.v5-macro-dot--protein { background: var(--v5-nutrition-protein); }
+.v5-macro-dot--carbs { background: var(--v5-nutrition-carbs); }
+.v5-macro-dot--fat { background: var(--v5-nutrition-fat); }
+
+.v5-today-macro-value {
+  font-family: var(--v5-font-body);
+  font-size: 12px;
+  color: var(--v5-secondary);
+  white-space: nowrap;
+}
+
+.v5-today-macro-value strong {
+  color: var(--v5-ink);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.v5-today-macro-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--v5-track);
+  overflow: hidden;
+}
+
+.v5-today-macro-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.v5-today-macro-fill--protein { background: var(--v5-nutrition-protein); }
+.v5-today-macro-fill--carbs { background: var(--v5-nutrition-carbs); }
+.v5-today-macro-fill--fat { background: var(--v5-nutrition-fat); }
+
+/* Section header links on Today / Nutrition */
+.v5-today-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 22px 0 11px;
+}
+
+.v5-today-section-head h2 {
+  margin: 0;
+  font-family: var(--v5-font-display);
+  font-size: 20px;
+  font-weight: 725;
+  letter-spacing: -0.78px;
+  color: var(--v5-ink);
+}
+
+.v5-today-section-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  text-decoration: none;
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--v5-secondary);
+}
+
+.v5-today-section-link svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Training dark banner card on Today */
+.v5-today-training-banner {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: 146px;
+  padding: 20px 22px;
+  border-radius: var(--v5-card-radius);
+  background-color: #000000;
+  background-repeat: no-repeat;
+  background-position: right center;
+  background-size: auto 100%;
+  color: #FFFFFF;
+  text-decoration: none;
+  overflow: hidden;
+  box-shadow: var(--v5-card-shadow);
+}
+
+.v5-today-training-eyebrow {
+  font-family: var(--v5-font-body);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: #FF8355;
+}
+
+.v5-today-training-title {
+  margin: 0;
+  font-family: var(--v5-font-display);
+  font-size: 27px;
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.9px;
+  color: #FFFFFF;
+}
+
+.v5-today-training-meta {
+  margin: 2px 0 0;
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.76);
+}
+
+/* Activity & vitals paired cards on Today */
+.v5-today-activity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--v5-card-gap);
+}
+
+.v5-today-activity-card {
+  display: grid;
+  gap: 8px;
+  background: var(--v5-card);
+  border-radius: var(--v5-card-radius);
+  padding: 15px 15px 14px;
+  box-shadow: var(--v5-card-shadow);
+  text-decoration: none;
+  color: var(--v5-ink);
+}
+
+.v5-today-activity-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--v5-ink);
+}
+
+.v5-today-activity-head svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+.v5-today-activity-head--active svg {
+  color: var(--v5-training-action);
+}
+
+.v5-today-activity-head--steps svg {
+  color: var(--v5-stress-low);
+}
+
+.v5-today-activity-value {
+  font-family: var(--v5-font-display);
+  font-size: 24px;
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -0.9px;
+  color: var(--v5-ink);
+}
+
+.v5-today-activity-value small {
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--v5-secondary);
+  letter-spacing: 0;
+  margin-left: 3px;
+}
+
+.v5-today-activity-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--v5-track);
+  overflow: hidden;
+}
+
+.v5-today-activity-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.v5-today-activity-fill--active { background: var(--v5-training-action); }
+.v5-today-activity-fill--steps { background: var(--v5-stress-low); }
+
+.v5-today-activity-caption {
+  font-family: var(--v5-font-body);
+  font-size: 11.5px;
+  color: var(--v5-secondary);
+}
+
+.v5-today-vitals-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 2px 4px;
+  margin-top: 6px;
+  text-decoration: none;
+  color: var(--v5-ink);
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.v5-today-vitals-items {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.v5-today-vital-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v5-today-vital-chip svg {
+  width: 17px;
+  height: 17px;
+}
+
+.v5-today-vital-chip--hr svg { color: var(--v5-vital-heart-rate); }
+.v5-today-vital-chip--sleep svg { color: var(--v5-sleep-action); }
+
+.v5-today-vital-sep {
+  width: 1px;
+  height: 15px;
+  background: var(--v5-divider);
+}
+
+.v5-today-vitals-footer > svg {
+  width: 17px;
+  height: 17px;
+  color: var(--v5-secondary);
+}
+
+.v5-today-secondary {
+  display: grid;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+/* ============================================================
+   s11 / s32 NUTRITION ROOT
+   ============================================================ */
+.v5-nutrition-hero {
+  background: linear-gradient(
+    120deg,
+    var(--v5-nutrition-hero-start),
+    var(--v5-nutrition-hero-end)
+  );
+  color: var(--v5-nutrition-on-hero);
+  border-radius: var(--v5-card-radius);
+  padding: 18px var(--v5-card-pad) 16px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+  margin-bottom: 12px;
+}
+
+.v5-nutrition-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v5-nutrition-hero-value {
+  margin: 0;
+  font-family: var(--v5-font-display);
+  font-size: 29px;
+  font-weight: 750;
+  line-height: 1.05;
+  letter-spacing: -1.35px;
+  color: var(--v5-nutrition-on-hero);
+}
+
+.v5-nutrition-hero-sub {
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+  color: var(--v5-nutrition-on-hero-secondary);
+  font-weight: 500;
+  letter-spacing: 0;
+  margin-left: 5px;
+}
+
+.v5-nutrition-hero-nutrients-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 32px;
+  padding: 0 11px 0 13px;
+  border-radius: 999px;
+  background: #E8F9EE;
+  color: #0D402D;
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  font-weight: 680;
+  text-decoration: none;
+  white-space: nowrap;
+  flex: none;
+}
+
+[data-theme='dark'] .v5-nutrition-hero-nutrients-btn {
+  background: #D6FBE3;
+  color: #0A2B1D;
+}
+
+.v5-nutrition-hero-nutrients-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.v5-nutrition-hero-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+
+.v5-nutrition-hero-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--v5-nutrition-hero-progress);
+  transition: width 220ms ease;
+}
+
+.v5-nutrition-hero-macros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.v5-nutrition-hero-macro {
+  display: grid;
+  gap: 4px;
+}
+
+.v5-nutrition-hero-macro-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--v5-nutrition-on-hero-secondary);
+}
+
+.v5-nutrition-hero-macro-val {
+  font-size: 12px;
+  color: var(--v5-nutrition-on-hero-secondary);
+  white-space: nowrap;
+}
+
+.v5-nutrition-hero-macro-val strong {
+  color: var(--v5-nutrition-on-hero);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.v5-nutrition-hero-macro .v5-nutrition-hero-track {
+  height: 5px;
+}
+
+.v5-nutrition-hero-macro-fill--protein { background: var(--v5-nutrition-hero-protein); }
+.v5-nutrition-hero-macro-fill--carbs { background: var(--v5-nutrition-hero-carbs); }
+.v5-nutrition-hero-macro-fill--fat { background: var(--v5-nutrition-hero-fat); }
+
+.v5-nutrition-hero-macro .v5-macro-dot--protein { background: var(--v5-nutrition-hero-protein); }
+.v5-nutrition-hero-macro .v5-macro-dot--carbs { background: var(--v5-nutrition-hero-carbs); }
+.v5-nutrition-hero-macro .v5-macro-dot--fat { background: var(--v5-nutrition-hero-fat); }
+
+/* Search + scan strip (s11) */
+.v5-nutrition-actions {
+  display: grid;
+  grid-template-columns: 1fr var(--v5-nutrition-scan-w, 51px);
+  gap: 9px;
+  margin-bottom: 12px;
+}
+
+.v5-nutrition-search-link {
+  height: var(--v5-search-h);
+  border-radius: var(--v5-search-radius);
+  background: var(--v5-nutrition-card);
+  color: var(--v5-nutrition-secondary);
+  box-shadow: var(--v5-card-shadow);
+  padding: 0 15px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  font-family: var(--v5-font-body);
+  font-size: 14px;
+  font-weight: 450;
+}
+
+.v5-nutrition-search-link svg {
+  width: 19px;
+  height: 19px;
+  color: var(--v5-nutrition-action);
+  flex: none;
+}
+
+.v5-nutrition-scan-link {
+  width: 51px;
+  height: var(--v5-search-h);
+  border-radius: var(--v5-search-radius);
+  background: var(--v5-nutrition-action);
+  color: var(--v5-nutrition-on-action);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  flex: none;
+}
+
+.v5-nutrition-scan-link svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Slim Undo strip (s32) */
+.v5-undo-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: #E4F2E7;
+  color: #0D794D;
+  margin-bottom: 12px;
+  font-family: var(--v5-font-body);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+[data-theme='dark'] .v5-undo-strip {
+  background: #1C3528;
+  color: var(--v5-nutrition-action);
+  box-shadow: inset 0 0 0 1px rgba(117, 227, 170, 0.14);
+}
+
+.v5-undo-strip-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.v5-undo-strip-left svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.v5-undo-strip-left span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v5-undo-btn {
+  border: 0;
+  background: transparent;
+  color: #0D794D;
+  font-family: var(--v5-font-body);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px 2px;
+  flex: none;
+}
+
+[data-theme='dark'] .v5-undo-btn {
+  color: var(--v5-nutrition-action);
+}
+
+/* Meal cards (s11 / s32) */
+.v5-meal-cards-fold {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: calc(100vh - 350px);
+  margin-bottom: 28px;
+}
+
+.v5-meal-card {
+  background: var(--v5-nutrition-card);
+  border-radius: var(--v5-card-radius);
+  padding: 11px 15px 7px;
+  box-shadow: var(--v5-card-shadow);
+}
+
+/* Compact saved state (s32) — keeps Snacks card rounded bottom & gap visible above bottom nav */
+.v5-nutrition-page--saved .v5-nutrition-header {
+  height: 60px;
+  min-height: 60px;
+}
+
+.v5-nutrition-page--saved .v5-nutrition-hero {
+  padding: 13px var(--v5-card-pad);
+  gap: 9px;
+  margin-top: 2px;
+  margin-bottom: 9px;
+}
+
+.v5-nutrition-page--saved .v5-undo-strip {
+  min-height: 40px;
+  margin-bottom: 9px;
+}
+
+.v5-nutrition-page--saved .v5-meal-cards-fold {
+  gap: 9px;
+  min-height: calc(100vh - 300px);
+  margin-bottom: 24px;
+}
+
+.v5-nutrition-page--saved .v5-meal-card {
+  padding: 10px 15px 6px;
+}
+
+.v5-nutrition-page--saved .v5-food-row {
+  min-height: 51px;
+  padding: 4px 0;
+}
+
+.v5-meal-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.v5-meal-card-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.v5-meal-card-title {
+  margin: 0;
+  font-family: var(--v5-font-display);
+  font-size: 19px;
+  font-weight: 725;
+  letter-spacing: -0.65px;
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-meal-card-subtotal {
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-meal-add-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--v5-nutrition-action-soft);
+  color: var(--v5-nutrition-action);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  flex: none;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+
+.v5-meal-add-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.v5-meal-add-btn--solid {
+  background: var(--v5-nutrition-action);
+  color: var(--v5-nutrition-on-action);
+}
+
+[data-theme='dark'] .v5-meal-add-btn--solid {
+  background: #235A42;
+  color: #E7FFF2;
+}
+
+.v5-food-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.v5-food-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: var(--v5-nutrition-meal-row-h, 59px);
+  padding: 8px 0;
+  text-decoration: none;
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-food-list li + li .v5-food-row {
+  border-top: 1px solid var(--v5-nutrition-divider);
+}
+
+.v5-food-thumb {
+  width: var(--v5-nutrition-thumb, 46px);
+  height: var(--v5-nutrition-thumb, 46px);
+  border-radius: 8px;
+  object-fit: contain;
+  background: transparent;
+  flex: none;
+}
+
+.v5-food-thumb--placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--v5-nutrition-track);
+  color: var(--v5-nutrition-action);
+}
+
+.v5-food-thumb--placeholder svg {
+  width: 20px;
+  height: 20px;
+}
+
+.v5-food-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.v5-food-name {
+  font-family: var(--v5-font-body);
+  font-size: 14.5px;
+  font-weight: 650;
+  letter-spacing: -0.25px;
+  color: var(--v5-nutrition-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v5-food-sub {
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  color: var(--v5-nutrition-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v5-food-kcal {
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+  color: var(--v5-nutrition-secondary);
+  white-space: nowrap;
+  flex: none;
+}
+
+.v5-food-kcal strong {
+  color: var(--v5-nutrition-ink);
+  font-weight: 680;
+  margin-right: 2px;
+}
+
+.v5-meal-empty {
+  margin: 4px 0 10px;
+  font-size: 13px;
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-nutrition-secondary-cards {
+  display: grid;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+/* ============================================================
+   s13 ADD FOOD & s58 FOOD SEARCH
+   ============================================================ */
+.v5-lookup-search-form {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--v5-search-h);
+  border-radius: var(--v5-search-radius);
+  background: var(--v5-nutrition-card);
+  box-shadow: var(--v5-card-shadow);
+  padding: 0 14px;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.v5-lookup-search-form.is-focused {
+  box-shadow: inset 0 0 0 1.5px var(--v5-nutrition-action), var(--v5-card-shadow);
+}
+
+.v5-lookup-search-form > svg {
+  width: 19px;
+  height: 19px;
+  color: var(--v5-nutrition-action);
+  flex: none;
+}
+
+.v5-lookup-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--v5-nutrition-ink);
+  font-family: var(--v5-font-body);
+  font-size: 14.5px;
+  font-weight: 450;
+  outline: none;
+  padding: 0;
+}
+
+.v5-lookup-search-input::placeholder {
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-lookup-clear-btn {
+  border: 0;
+  background: transparent;
+  color: var(--v5-nutrition-secondary);
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.v5-lookup-clear-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.v5-scan-barcode-card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  border: 0;
+  border-radius: var(--v5-card-radius);
+  background: var(--v5-nutrition-card);
+  box-shadow: var(--v5-card-shadow);
+  padding: 13px 15px;
+  margin-top: 12px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-scan-barcode-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: var(--v5-nutrition-action-soft);
+  color: var(--v5-nutrition-action);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.v5-scan-barcode-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.v5-scan-barcode-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.v5-scan-barcode-copy strong {
+  font-family: var(--v5-font-body);
+  font-size: 14.5px;
+  font-weight: 680;
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-scan-barcode-copy span {
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-scan-barcode-card > svg {
+  width: 17px;
+  height: 17px;
+  color: var(--v5-nutrition-secondary);
+  flex: none;
+}
+
+/* Nutrition-themed 3-way segmented control (s13, s15) */
+.v5-segment--nutrition {
+  background: color-mix(in srgb, var(--v5-nutrition-action) 10%, var(--v5-nutrition-surface-mid));
+  margin-top: 14px;
+}
+
+[data-theme='dark'] .v5-segment--nutrition {
+  background: #1A2620;
+}
+
+.v5-segment--nutrition .v5-segment-btn {
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-segment--nutrition .v5-segment-btn.is-selected {
+  background: var(--v5-nutrition-action);
+  color: var(--v5-nutrition-on-action);
+  box-shadow: none;
+  font-weight: 680;
+}
+
+[data-theme='dark'] .v5-segment--nutrition .v5-segment-btn.is-selected {
+  background: #305D46;
+  color: #D8FFE9;
+}
+
+.v5-lookup-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 4px 8px;
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-lookup-list-head--grid {
+  display: grid;
+  grid-template-columns: 46px 1fr 48px 34px;
+  gap: 11px;
+  padding: 14px var(--v5-card-pad) 7px;
+}
+
+.v5-lookup-list-head-food {
+  grid-column: 1 / 3;
+}
+
+.v5-lookup-list-head-kcal {
+  grid-column: 3;
+  text-align: right;
+}
+
+.v5-lookup-recent-row {
+  display: grid;
+  grid-template-columns: 46px 1fr 48px 34px;
+  align-items: center;
+  gap: 11px;
+  min-height: 66px;
+  padding: 8px 0;
+}
+
+.v5-lookup-recent-row .v5-food-kcal {
+  text-align: right;
+}
+
+.v5-search-results-list .v5-food-row {
+  min-height: 79px;
+  padding: 10px 0;
+}
+
+.v5-lookup-list-card {
+  background: var(--v5-nutrition-card);
+  border-radius: var(--v5-card-radius);
+  padding: 2px var(--v5-card-pad);
+  box-shadow: var(--v5-card-shadow);
+}
+
+.v5-lookup-list-card--single {
+  padding: 2px 15px;
+}
+
+.v5-lookup-filter-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.v5-lookup-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--v5-nutrition-action-soft);
+  color: var(--v5-nutrition-action);
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  font-weight: 620;
+  cursor: pointer;
+}
+
+.v5-lookup-chip.is-active {
+  background: var(--v5-nutrition-action);
+  color: var(--v5-nutrition-on-action);
+}
+
+[data-theme='dark'] .v5-lookup-chip.is-active {
+  background: #75E3AA;
+  color: #0A2B1D;
+}
+
+.v5-lookup-chip svg {
+  width: 14px;
+  height: 14px;
+}
+
+.v5-lookup-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 20px 2px 10px;
+}
+
+.v5-lookup-section-head h2 {
+  margin: 0;
+  font-family: var(--v5-font-display);
+  font-size: 18px;
+  font-weight: 725;
+  letter-spacing: -0.6px;
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-lookup-section-head span {
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-lookup-row-chevron {
+  width: 16px;
+  height: 16px;
+  color: var(--v5-nutrition-secondary);
+  flex: none;
+}
+
+.v5-lookup-extras {
+  margin-top: 120px;
+  display: grid;
+  gap: 12px;
+  padding-top: 18px;
+}
+
+.v5-lookup-extras .lookup-form input {
+  background: var(--v5-nutrition-card);
+  border-color: var(--v5-nutrition-divider);
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-lookup-extras .lookup-form label {
+  color: var(--v5-nutrition-secondary);
+}
+
+/* ============================================================
+   s14 FOOD DETAILS
+   ============================================================ */
+.v5-product-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 12px 0 18px;
+}
+
+.v5-product-photo {
+  width: 175px;
+  height: 175px;
+  border-radius: 0;
+  object-fit: contain;
+  background: transparent;
+  filter: drop-shadow(0 6px 14px rgba(13, 64, 45, 0.12));
+  margin-bottom: 14px;
+}
+
+[data-theme='dark'] .v5-product-photo {
+  filter: none;
+}
+
+.v5-product-photo--placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--v5-nutrition-card);
+  color: var(--v5-nutrition-action);
+}
+
+.v5-product-photo--placeholder svg {
+  width: 52px;
+  height: 52px;
+}
+
+.v5-product-title {
+  margin: 0;
+  font-family: var(--v5-font-display);
+  font-size: 28px;
+  font-weight: 750;
+  line-height: 1.12;
+  letter-spacing: -1.1px;
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-product-subtitle {
+  margin: 6px 0 0;
+  font-family: var(--v5-font-body);
+  font-size: 13.5px;
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-product-card {
+  background: var(--v5-nutrition-card);
+  border-radius: var(--v5-card-radius);
+  padding: 16px var(--v5-card-pad);
+  box-shadow: var(--v5-card-shadow);
+  margin-bottom: 12px;
+}
+
+.v5-product-amount-label {
+  margin: 0 0 10px;
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-product-stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.v5-stepper-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--v5-nutrition-action-soft);
+  color: var(--v5-nutrition-action);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+}
+
+.v5-stepper-circle svg {
+  width: 18px;
+  height: 18px;
+}
+
+.v5-product-amount-input {
+  width: 78px;
+  border: 0;
+  background: transparent;
+  text-align: center;
+  font-family: var(--v5-font-display);
+  font-size: 27px;
+  font-weight: 750;
+  letter-spacing: -0.9px;
+  color: var(--v5-nutrition-ink);
+  outline: none;
+  padding: 0;
+  appearance: textfield;
+}
+
+.v5-product-amount-input::-webkit-outer-spin-button,
+.v5-product-amount-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.v5-product-unit-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 30px 0 14px;
+  border-radius: 12px;
+  background: var(--v5-nutrition-action-soft);
+  color: var(--v5-nutrition-action);
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+  font-weight: 650;
+  flex: none;
+}
+
+.v5-product-unit-pill select {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--v5-nutrition-action);
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  outline: none;
+}
+
+.v5-product-unit-pill svg {
+  position: absolute;
+  right: 10px;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  color: var(--v5-nutrition-action);
+}
+
+.v5-product-meal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--v5-nutrition-divider);
+}
+
+.v5-product-meal-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--v5-font-body);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-product-meal-label svg {
+  width: 18px;
+  height: 18px;
+  color: var(--v5-nutrition-action);
+}
+
+.v5-product-meal-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding-right: 18px;
+}
+
+.v5-product-meal-select-wrap select {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--v5-nutrition-ink);
+  font-family: var(--v5-font-body);
+  font-size: 14px;
+  font-weight: 650;
+  text-align: right;
+  cursor: pointer;
+  outline: none;
+}
+
+.v5-product-meal-select-wrap svg {
+  position: absolute;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  color: var(--v5-nutrition-action);
+}
+
+.v5-product-energy-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--v5-nutrition-divider);
+}
+
+.v5-product-energy-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--v5-font-body);
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-product-energy-label svg {
+  width: 18px;
+  height: 18px;
+  color: var(--v5-nutrition-action);
+}
+
+.v5-product-energy-value {
+  font-family: var(--v5-font-display);
+  font-size: 16.5px;
+  font-weight: 725;
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-product-macros-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 12px;
+}
+
+.v5-product-macro-col {
+  display: grid;
+  gap: 4px;
+}
+
+.v5-product-macro-col span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--v5-font-body);
+  font-size: 12px;
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-product-macro-col strong {
+  font-family: var(--v5-font-display);
+  font-size: 16px;
+  font-weight: 725;
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-product-micro-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  background: var(--v5-nutrition-card);
+  border-radius: var(--v5-card-radius);
+  padding: 15px var(--v5-card-pad);
+  box-shadow: var(--v5-card-shadow);
+  color: var(--v5-nutrition-ink);
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+
+.v5-product-micro-link-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--v5-font-body);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.v5-product-micro-link-left svg {
+  width: 18px;
+  height: 18px;
+  color: var(--v5-nutrition-action);
+}
+
+.v5-product-micro-link > svg {
+  width: 17px;
+  height: 17px;
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-fixed-cta-bar--nutrition {
+  background: var(--v5-nutrition-surface-end);
+  border-top: 1px solid var(--v5-nutrition-divider);
+}
+
+/* ============================================================
+   s15 DAILY NUTRIENTS
+   ============================================================ */
+.v5-nutrients-subtitle {
+  margin: 14px 2px 4px;
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-nutrient-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 20px 2px 10px;
+}
+
+.v5-nutrient-section-head h2 {
+  margin: 0;
+  font-family: var(--v5-font-display);
+  font-size: 20px;
+  font-weight: 725;
+  letter-spacing: -0.78px;
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-nutrient-section-head span {
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-nutrient-group {
+  background: var(--v5-nutrition-card);
+  border-radius: var(--v5-card-radius);
+  padding: 4px var(--v5-card-pad);
+  box-shadow: var(--v5-card-shadow);
+  margin-bottom: 14px;
+}
+
+.v5-nutrient-row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  min-height: 62px;
+  padding: 10px 0;
+}
+
+.v5-nutrient-row + .v5-nutrient-row {
+  border-top: 1px solid var(--v5-nutrition-divider);
+}
+
+.v5-nutrient-row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--v5-font-body);
+  font-size: 13.5px;
+}
+
+.v5-nutrient-row-name {
+  font-weight: 600;
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-nutrient-row-right {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.v5-nutrient-row-val {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-nutrient-row-pct {
+  min-width: 34px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--v5-nutrition-ink);
+}
+
+.v5-nutrient-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--v5-nutrition-track);
+  color: var(--v5-nutrition-secondary);
+}
+
+.v5-nutrients-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--v5-nutrition-action);
+  text-decoration: none;
+}
+
+.v5-nutrients-link:hover {
+  text-decoration: underline;
+}
+
+/* Dark-mode contrast polish for legacy controls inside nutrition pages */
+[data-theme='dark'] .v5-lookup-page .lookup-method-nav {
+  background: var(--v5-nutrition-card);
+  border-color: var(--v5-nutrition-divider);
+}
+
+[data-theme='dark'] .v5-lookup-page .lookup-method-tab.is-active {
+  background: var(--v5-nutrition-action-soft);
+  color: var(--v5-nutrition-action);
+}
+
+[data-theme='dark'] .v5-nutrition-page .meal-add-btn,
+[data-theme='dark'] .v5-lookup-page .frequent-food-add {
+  background: var(--v5-nutrition-action-soft);
+  color: var(--v5-nutrition-action);
+}
+
+.v5-product-extras {
+  margin-top: 10px;
+  padding: 14px var(--v5-card-pad);
+  background: var(--v5-nutrition-card);
+  border-radius: var(--v5-card-radius);
+  box-shadow: var(--v5-card-shadow);
+}

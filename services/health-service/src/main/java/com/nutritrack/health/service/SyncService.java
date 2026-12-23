@@ -422,7 +422,15 @@ public class SyncService {
       case HEART_RATE -> validateHeartRateSamples(item, maxAllowedStart);
       case SLEEP_SESSION -> validateSleepStages(item.stages());
       case EXERCISE_SESSION -> null;
+      case MOVEMENT -> validateMovement(item);
     };
+  }
+
+  private static String validateMovement(UpsertItem item) {
+    if (!item.end().isAfter(item.start())) {
+      return "movement end must be after start";
+    }
+    return validateNonNegative(item.value());
   }
 
   private static boolean isOutsidePgTimestamptz(Instant instant) {
