@@ -907,9 +907,30 @@ function buildMockInitScript(theme, fixtures, options = {}) {
         ]);
       }
       if (p === '/api/health/vitals') {
+        const typeParam = u.searchParams.get('type') || 'RESTING_HEART_RATE';
+        const fromParam = u.searchParams.get('from') || '';
+        const toParam = u.searchParams.get('to') || '';
+        // Single-day intraday trace for s46 (07:04 - 09:38 CET = 06:04 - 08:38 UTC)
+        if (fromParam === toParam && fromParam === DATE) {
+          const idByType = {
+            HEART_RATE: 'heartRate',
+            OXYGEN_SATURATION: 'spo2',
+            HRV_RMSSD: 'hrv',
+            RESPIRATORY_RATE: 'respiratoryRate',
+            BODY_TEMPERATURE: 'temperature',
+          };
+          const vDef = F.vitals.find((v) => VITAL_ID_MAP[v.id] === typeParam || v.id === idByType[typeParam]) || F.vitals[0];
+          const sMs = Date.parse('2026-12-22T06:04:00Z');
+          const eMs = Date.parse('2026-12-22T08:38:00Z');
+          const step = (eMs - sMs) / Math.max(1, vDef.latestPlot.length - 1);
+          return json(vDef.latestPlot.map((val, i) => {
+            const t = new REAL_DATE(sMs + i * step).toISOString();
+            return { id: i + 1, hcRecordId: 'iv-' + i, recordType: typeParam, startTime: t, endTime: t, localDate: DATE, value: val, value2: null, subtype: null, location: null, dataOrigin: 'com.example.ring' };
+          }));
+        }
         const vals = [59, 60, 58, 57, 58, 59, 58];
         return json(WEEK_DATES.map((d, i) => ({
-          id: i + 1, hcRecordId: 'v-' + i, recordType: u.searchParams.get('type') || 'RESTING_HEART_RATE',
+          id: i + 1, hcRecordId: 'v-' + i, recordType: typeParam,
           startTime: d + 'T06:00:00Z', endTime: d + 'T06:00:00Z', localDate: d,
           value: vals[i], value2: null, subtype: null, location: null, dataOrigin: 'com.example.ring',
         })));
@@ -1174,20 +1195,16 @@ async function runAction(cdp, sessionId, action) {
       sessionId,
       `(async () => {
         // Click Heart tile to enable HR overlay.
-        const heartTile = Array.from(document.querySelectorAll('button')).find((b) => /heart/i.test(b.textContent || '') && b.closest('.v5-vital-tile-row, [role="group"], [class*="vital"]'));
+        const heartTile = Array.from(document.querySelectorAll('button.v5-vital-tile')).find((b) => /heart/i.test(b.getAttribute('aria-label') || b.textContent || ''));
         if (heartTile) heartTile.click();
         await new Promise((r) => setTimeout(r, 300));
-        // Dispatch pointerdown at 03:21 (offset 255 / 478 min) inside the SVG plot area.
+        // Dispatch pointerdown at 03:21 (offset 255 / 478 min) inside the SVG plot area (PLOT_W=326, PLOT_LEFT=46, PLOT_RIGHT=293).
         const svg = document.querySelector('svg.v5-sleep-svg');
         if (!svg) return 'no-svg';
-        svg.scrollIntoView({ behavior: 'instant', block: 'center' });
-        await new Promise((r) => setTimeout(r, 150));
         const rect = svg.getBoundingClientRect();
-        // ViewBox PLOT_W=340, PLOT_LEFT=36, PLOT_RIGHT=330 (from sleepChart.ts / SleepStagesChart.tsx)
-        const vb = svg.viewBox.baseVal;
-        const plotW = vb && vb.width ? vb.width : 340;
-        const plotLeft = 36;
-        const plotRight = plotW - 10;
+        const plotW = 326;
+        const plotLeft = 46;
+        const plotRight = 293;
         const ratio = 255 / 478;
         const viewX = plotLeft + ratio * (plotRight - plotLeft);
         const clientX = rect.left + (viewX / plotW) * rect.width;
@@ -1195,6 +1212,7 @@ async function runAction(cdp, sessionId, action) {
         svg.dispatchEvent(new PointerEvent('pointerdown', { clientX, clientY, bubbles: true, pointerId: 1 }));
         svg.dispatchEvent(new PointerEvent('pointerup', { clientX, clientY, bubbles: true, pointerId: 1 }));
         await new Promise((r) => setTimeout(r, 250));
+        window.scrollTo(0, 0);
         return 'ok';
       })()`,
     )
@@ -1204,11 +1222,9 @@ async function runAction(cdp, sessionId, action) {
       sessionId,
       `(async () => {
         const btn = document.querySelector('button.v5-movement-toggle');
-        if (btn && !btn.disabled) {
-          btn.click();
-          btn.scrollIntoView({ behavior: 'instant', block: 'center' });
-        }
+        if (btn && !btn.disabled) btn.click();
         await new Promise((r) => setTimeout(r, 250));
+        window.scrollTo(0, 0);
         return btn ? (btn.disabled ? 'disabled' : 'clicked') : 'missing';
       })()`,
     )
