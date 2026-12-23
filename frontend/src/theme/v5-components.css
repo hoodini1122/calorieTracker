@@ -734,6 +734,12 @@ a.v5-list-row:focus-visible {
   transition: opacity 140ms ease, transform 120ms ease;
 }
 
+.v5-primary-btn svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
 .v5-primary-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;

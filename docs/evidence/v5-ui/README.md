@@ -13,7 +13,7 @@
 | `s10` | Today | Today | `/today` | None | [s10-today.png](day/s10-today.png) | [s10-today.png](dark/s10-today.png) |
 | `s11` | Nutrition | Nutrition | `/diary?date=2026-12-22` | None | [s11-nutrition.png](day/s11-nutrition.png) | [s11-nutrition.png](dark/s11-nutrition.png) |
 | `s13` | Nutrition | Add food | `/lookup?meal=SNACK` | Default barcode/add-food mode | [s13-add-food.png](day/s13-add-food.png) | [s13-add-food.png](dark/s13-add-food.png) |
-| `s58` | Nutrition | Food search | `/lookup?mode=search&meal=SNACK` | Search "Greek yogurt" and submit | [s58-food-search.png](day/s58-food-search.png) | [s58-food-search.png](dark/s58-food-search.png) |
+| `s58` | Nutrition | Food search | `/lookup?mode=search&meal=SNACK` | Search "Yogurt" and submit | [s58-food-search.png](day/s58-food-search.png) | [s58-food-search.png](dark/s58-food-search.png) |
 | `s14` | Nutrition | Food details | `/products/prod-greek-yogurt?meal=SNACK` | Set serving 150 g | [s14-food-details.png](day/s14-food-details.png) | [s14-food-details.png](dark/s14-food-details.png) |
 | `s32` | Nutrition | Snack added | `/products/prod-greek-yogurt?meal=SNACK -> /diary` | Add 150 g Greek yogurt to Snacks (shows undo banner + 1354 kcal) | [s32-snack-added.png](day/s32-snack-added.png) | [s32-snack-added.png](dark/s32-snack-added.png) |
 | `s15` | Nutrition | Daily nutrients | `/nutrition/nutrients?date=2026-12-22` | None | [s15-daily-nutrients.png](day/s15-daily-nutrients.png) | [s15-daily-nutrients.png](dark/s15-daily-nutrients.png) |

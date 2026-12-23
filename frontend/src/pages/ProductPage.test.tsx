@@ -120,6 +120,7 @@ describe('ProductPage estimated nutrients', () => {
 
     renderProduct()
 
+    fireEvent.click(await screen.findByRole('button', { name: /Vitamins & minerals/i }))
     expect(await screen.findByText(/≈ vitamin b3/i)).toBeInTheDocument()
     expect(
       screen.getByText(/≈ estimated from USDA FoodData Central generic data/i),
@@ -193,7 +194,7 @@ describe('ProductPage diary amount units', () => {
     renderProduct('oil')
 
     fireEvent.change(await screen.findByLabelText(/^amount$/i), { target: { value: '-1' } })
-    fireEvent.click(screen.getByRole('button', { name: /add to diary/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add to (breakfast|lunch|dinner|snacks)/i }))
 
     expect(await screen.findByText('Enter a positive amount.')).toBeInTheDocument()
   })
@@ -214,7 +215,7 @@ describe('ProductPage diary amount units', () => {
     renderProduct('oil?meal=BREAKFAST')
 
     fireEvent.change(await screen.findByLabelText(/^amount$/i), { target: { value: '250' } })
-    fireEvent.click(screen.getByRole('button', { name: /add to diary/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add to (breakfast|lunch|dinner|snacks)/i }))
 
     await waitFor(() => {
       expect(create).toHaveBeenCalledWith(
@@ -310,7 +311,7 @@ describe('ProductPage piece entry', () => {
     fireEvent.change(screen.getByLabelText(/Amount \(pieces\)/i), { target: { value: '2' } })
     expect(screen.getByText(/2 pieces ≈ 30 g/i)).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /Add to diary/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add to (breakfast|lunch|dinner|snacks)/i }))
 
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledWith(
@@ -332,7 +333,7 @@ describe('ProductPage piece entry', () => {
     await screen.findByRole('button', { name: /^Pieces$/i })
     fireEvent.click(screen.getByRole('button', { name: /^Pieces$/i }))
     fireEvent.change(screen.getByLabelText(/Amount \(pieces\)/i), { target: { value: '1.5' } })
-    fireEvent.click(screen.getByRole('button', { name: /Add to diary/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add to (breakfast|lunch|dinner|snacks)/i }))
 
     expect(await screen.findByText(/positive whole number of pieces/i)).toBeInTheDocument()
     expect(createSpy).not.toHaveBeenCalled()
@@ -401,7 +402,7 @@ describe('ProductPage meal selection', () => {
     renderProduct()
 
     fireEvent.change(await screen.findByLabelText('Meal'), { target: { value: 'SNACK' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add to diary' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add to snacks' }))
 
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledWith({

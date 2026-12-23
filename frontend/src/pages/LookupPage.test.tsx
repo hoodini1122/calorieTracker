@@ -20,6 +20,7 @@ function renderLookup(initialEntry = '/lookup') {
         <Routes>
           <Route path="/lookup" element={<LookupPage />} />
           <Route path="/today" element={<div>Today page</div>} />
+          <Route path="/diary" element={<div>Diary page</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -46,30 +47,31 @@ describe('LookupPage', () => {
     vi.restoreAllMocks()
   })
 
-  it('defaults to barcode mode and shows a method navbar', async () => {
+  it('defaults to Add food layout with search, scan card, tabs and manual barcode', async () => {
     renderLookup()
 
-    expect(screen.getByRole('navigation', { name: /add method/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Barcode' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Add food' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Scan barcode/i })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Recent' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Favourites' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'My foods' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /add your own/i })).toBeInTheDocument()
-
-    expect(screen.getByLabelText('Barcode')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Product name')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Manual barcode')).toBeInTheDocument()
     await waitFor(() => expect(client.fetchFrequentProducts).toHaveBeenCalled())
   })
 
-  it('switches to search mode when selected', async () => {
+  it('switches to search mode when submitting the search box', async () => {
     renderLookup()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    const searchBox = screen.getByLabelText('Search by name or brand')
+    fireEvent.submit(searchBox.closest('form')!)
 
+    expect(screen.getByRole('heading', { name: 'Food search' })).toBeInTheDocument()
     expect(screen.getByLabelText('Product name')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Barcode')).not.toBeInTheDocument()
     await waitFor(() => expect(client.fetchFrequentProducts).toHaveBeenCalled())
   })
 
-  it('renders Quick add rows from frequent products', async () => {
+  it('renders Recent rows from frequent products', async () => {
     vi.spyOn(client, 'fetchFrequentProducts').mockResolvedValue([frequentItem])
 
     renderLookup()
@@ -77,17 +79,14 @@ describe('LookupPage', () => {
     expect(
       await screen.findByRole('button', { name: /Add Greek yogurt, 150 grams/i }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Quick add' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Greek yogurt' })).toBeInTheDocument()
   })
 
-  it('hides Quick add when frequent list is empty', async () => {
+  it('shows honest empty state when frequent list is empty', async () => {
     renderLookup()
 
     await waitFor(() => expect(client.fetchFrequentProducts).toHaveBeenCalled())
-    await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: 'Quick add' })).not.toBeInTheDocument(),
-    )
+    expect(await screen.findByText(/No recently logged foods yet/i)).toBeInTheDocument()
   })
 
   it('one-tap add uses usual weight and lastMealType when meal param absent', async () => {
@@ -116,7 +115,7 @@ describe('LookupPage', () => {
         mealType: 'LUNCH',
       }),
     )
-    expect(await screen.findByText('Today page')).toBeInTheDocument()
+    expect(await screen.findByText('Diary page')).toBeInTheDocument()
   })
 
   it('one-tap add prefers meal query param over lastMealType', async () => {
@@ -147,15 +146,14 @@ describe('LookupPage', () => {
     )
   })
 
-  it('keeps barcode/search nav when frequent fetch fails', async () => {
+  it('keeps manual barcode entry when frequent fetch fails', async () => {
     vi.spyOn(client, 'fetchFrequentProducts').mockRejectedValue(new Error('network'))
 
     renderLookup()
 
     expect(await screen.findByRole('button', { name: /retry/i })).toBeInTheDocument()
-    expect(screen.getByText(/load quick add/i)).toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: /add method/i })).toBeInTheDocument()
-    expect(screen.getByLabelText('Barcode')).toBeInTheDocument()
+    expect(screen.getByText(/load recent foods/i)).toBeInTheDocument()
+    expect(screen.getByLabelText('Manual barcode')).toBeInTheDocument()
   })
 
   it('links NEVO search results to their reference food detail while preserving meal', async () => {
@@ -186,9 +184,8 @@ describe('LookupPage', () => {
       ],
     } as client.ProductSearchResult)
 
-    renderLookup('/lookup?meal=LUNCH')
+    renderLookup('/lookup?mode=search&meal=LUNCH')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
     const input = screen.getByLabelText('Product name')
     fireEvent.change(input, { target: { value: 'paprika' } })
     fireEvent.submit(input.closest('form')!)

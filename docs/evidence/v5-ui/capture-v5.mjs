@@ -39,6 +39,38 @@ const FIXTURES_PATH = path.join(
   'spec',
   'fixtures.json',
 )
+const FOOD_ASSETS_DIR = path.join(
+  REPO_ROOT,
+  'front-end mockup',
+  'Health-App-Handoff-v5',
+  'Health-App-Handoff-v5',
+  'assets',
+  'food',
+)
+
+function loadFoodDataUrls() {
+  const names = [
+    ['greekYogurt', 'greek-yogurt.png'],
+    ['yogurtBerryBowl', 'yogurt-and-berry-bowl.png'],
+    ['latte', 'latte.png'],
+    ['salad', 'chicken-avocado-salad.png'],
+    ['banana', 'banana.png'],
+    ['blueberries', 'blueberries.png'],
+    ['granola', 'granola.png'],
+    ['rolledOats', 'rolled-oats.png'],
+    ['avocado', 'avocado.png'],
+  ]
+  const out = {}
+  for (const [key, file] of names) {
+    const full = path.join(FOOD_ASSETS_DIR, file)
+    if (fs.existsSync(full)) {
+      out[key] = 'data:image/png;base64,' + fs.readFileSync(full).toString('base64')
+    } else {
+      out[key] = null
+    }
+  }
+  return out
+}
 
 const VIEWPORT_WIDTH = 400
 const VIEWPORT_HEIGHT = 872
@@ -224,11 +256,13 @@ function buildMockInitScript(theme, fixtures, options = {}) {
     theme,
     fakeNowMs: Date.parse(FAKE_NOW_ISO),
     fixtures,
+    foodImages: options.foodImages || {},
     addedYogurt: Boolean(options.addedYogurt),
   })
   return `(() => {
     const CFG = ${payload};
     const F = CFG.fixtures;
+    const IMG = CFG.foodImages || {};
 
     // 1. Offset Date so local "today" is 2026-12-22 09:39 CET while still ticking normally.
     const REAL_DATE = Date;
@@ -445,11 +479,11 @@ function buildMockInitScript(theme, fixtures, options = {}) {
       barcode: '8712345678901',
       source: 'OFF',
       name: 'Greek yogurt',
-      brand: 'Dairy Co',
-      quantityLabel: '500 g',
-      servingSizeG: 150,
-      densityGPerMl: 1.03,
-      imageUrl: null,
+      brand: 'Plain',
+      quantityLabel: '100 g',
+      servingSizeG: null,
+      densityGPerMl: null,
+      imageUrl: IMG.greekYogurt || null,
       nutriScore: 'A',
       ingredientsText: 'Pasteurized milk, live yogurt cultures.',
       allergenTags: ['en:milk'],
@@ -471,11 +505,11 @@ function buildMockInitScript(theme, fixtures, options = {}) {
         ...GREEK_YOGURT,
         id: 'prod-yogurt-bowl',
         name: 'Yogurt & berry bowl',
-        brand: 'Fresh Kitchen',
+        brand: '1 bowl',
         quantityLabel: '320 g',
-        servingSizeG: 320,
+        imageUrl: IMG.yogurtBerryBowl || null,
         nutrients: [
-          { code: 'energy_kcal', amountPer100g: 120, unit: 'kcal', estimated: false },
+          { code: 'energy_kcal', amountPer100g: 384, unit: 'kcal', estimated: false },
           { code: 'protein', amountPer100g: 6.5, unit: 'g', estimated: false },
           { code: 'carbohydrates', amountPer100g: 16, unit: 'g', estimated: false },
           { code: 'fat', amountPer100g: 3.2, unit: 'g', estimated: false },
@@ -483,11 +517,53 @@ function buildMockInitScript(theme, fixtures, options = {}) {
       },
       {
         ...GREEK_YOGURT,
+        id: 'prod-natural-yogurt',
+        name: 'Natural yogurt',
+        brand: 'Plain',
+        quantityLabel: '100 g',
+        imageUrl: IMG.greekYogurt || null,
+        nutrients: [
+          { code: 'energy_kcal', amountPer100g: 65, unit: 'kcal', estimated: false },
+          { code: 'protein', amountPer100g: 5.5, unit: 'g', estimated: false },
+          { code: 'carbohydrates', amountPer100g: 4.7, unit: 'g', estimated: false },
+          { code: 'fat', amountPer100g: 2.5, unit: 'g', estimated: false },
+        ],
+      },
+      {
+        ...GREEK_YOGURT,
+        id: 'prod-greek-lowfat',
+        name: 'Greek yogurt',
+        brand: 'Low fat',
+        quantityLabel: '100 g',
+        imageUrl: IMG.greekYogurt || null,
+        nutrients: [
+          { code: 'energy_kcal', amountPer100g: 73, unit: 'kcal', estimated: false },
+          { code: 'protein', amountPer100g: 9.8, unit: 'g', estimated: false },
+          { code: 'carbohydrates', amountPer100g: 3.8, unit: 'g', estimated: false },
+          { code: 'fat', amountPer100g: 2.0, unit: 'g', estimated: false },
+        ],
+      },
+      {
+        ...GREEK_YOGURT,
+        id: 'prod-yogurt-berries',
+        name: 'Yogurt with berries',
+        brand: '1 pot',
+        quantityLabel: '150 g',
+        imageUrl: IMG.yogurtBerryBowl || null,
+        nutrients: [
+          { code: 'energy_kcal', amountPer100g: 128, unit: 'kcal', estimated: false },
+          { code: 'protein', amountPer100g: 7.2, unit: 'g', estimated: false },
+          { code: 'carbohydrates', amountPer100g: 14.0, unit: 'g', estimated: false },
+          { code: 'fat', amountPer100g: 2.9, unit: 'g', estimated: false },
+        ],
+      },
+      {
+        ...GREEK_YOGURT,
         id: 'prod-rolled-oats',
         name: 'Rolled oats',
         brand: 'Grain Mill',
-        quantityLabel: '1 kg',
-        servingSizeG: 50,
+        quantityLabel: '50 g',
+        imageUrl: IMG.rolledOats || null,
         nutrients: [
           { code: 'energy_kcal', amountPer100g: 379, unit: 'kcal', estimated: false },
           { code: 'protein', amountPer100g: 13.2, unit: 'g', estimated: false },
@@ -501,7 +577,7 @@ function buildMockInitScript(theme, fixtures, options = {}) {
         name: 'Banana',
         brand: null,
         quantityLabel: '1 medium',
-        servingSizeG: 118,
+        imageUrl: IMG.banana || null,
         nutrients: [
           { code: 'energy_kcal', amountPer100g: 89, unit: 'kcal', estimated: false },
           { code: 'protein', amountPer100g: 1.1, unit: 'g', estimated: false },
@@ -514,8 +590,9 @@ function buildMockInitScript(theme, fixtures, options = {}) {
     const BASE_ENTRIES = [
       {
         id: 'e-bowl', productId: 'prod-yogurt-bowl', submissionId: null,
-        productName: 'Yogurt & berry bowl', brand: 'Fresh Kitchen',
+        productName: 'Yogurt & berry bowl', brand: '1 bowl',
         weightG: 320, mealType: 'BREAKFAST',
+        imageUrl: IMG.yogurtBerryBowl || null,
         consumedAt: '2026-12-22T07:30:00Z', createdAt: '2026-12-22T07:30:00Z',
         nutrients: [
           { code: 'energy_kcal', amount: 384, amountPer100g: 120, unit: 'kcal' },
@@ -526,8 +603,9 @@ function buildMockInitScript(theme, fixtures, options = {}) {
       },
       {
         id: 'e-latte', productId: 'p-latte', submissionId: null,
-        productName: 'Latte', brand: null,
+        productName: 'Latte', brand: '1 cup · 250 ml',
         weightG: 250, mealType: 'BREAKFAST',
+        imageUrl: IMG.latte || null,
         consumedAt: '2026-12-22T07:45:00Z', createdAt: '2026-12-22T07:45:00Z',
         nutrients: [
           { code: 'energy_kcal', amount: 130, amountPer100g: 52, unit: 'kcal' },
@@ -538,8 +616,9 @@ function buildMockInitScript(theme, fixtures, options = {}) {
       },
       {
         id: 'e-salad', productId: 'p-salad', submissionId: null,
-        productName: 'Chicken avocado salad', brand: null,
+        productName: 'Chicken avocado salad', brand: '1 bowl',
         weightG: 420, mealType: 'LUNCH',
+        imageUrl: IMG.salad || null,
         consumedAt: '2026-12-22T12:15:00Z', createdAt: '2026-12-22T12:15:00Z',
         nutrients: [
           { code: 'energy_kcal', amount: 615, amountPer100g: 146.4, unit: 'kcal' },
@@ -550,8 +629,9 @@ function buildMockInitScript(theme, fixtures, options = {}) {
       },
       {
         id: 'e-banana', productId: 'prod-banana', submissionId: null,
-        productName: 'Banana', brand: null,
+        productName: 'Banana', brand: '1 medium',
         weightG: 118, mealType: 'SNACK',
+        imageUrl: IMG.banana || null,
         consumedAt: '2026-12-22T14:30:00Z', createdAt: '2026-12-22T14:30:00Z',
         nutrients: [
           { code: 'energy_kcal', amount: 105, amountPer100g: 89, unit: 'kcal' },
@@ -564,8 +644,9 @@ function buildMockInitScript(theme, fixtures, options = {}) {
 
     const ADDED_YOGURT = {
       id: 'e-new-yogurt', productId: GREEK_YOGURT.id, submissionId: null,
-      productName: 'Greek yogurt', brand: 'Dairy Co',
+      productName: 'Greek yogurt', brand: null,
       weightG: 150, mealType: 'SNACK',
+      imageUrl: IMG.greekYogurt || null,
       consumedAt: '2026-12-22T08:30:00Z', createdAt: '2026-12-22T08:30:00Z',
       nutrients: [
         { code: 'energy_kcal', amount: 120, amountPer100g: 80, unit: 'kcal' },
@@ -584,19 +665,14 @@ function buildMockInitScript(theme, fixtures, options = {}) {
           { code: 'protein', amount: added ? F.nutrition.afterGrams[0] : F.nutrition.consumedGrams[0], unit: 'g', target: F.nutrition.targetGrams[0] },
           { code: 'carbohydrates', amount: added ? F.nutrition.afterGrams[1] : F.nutrition.consumedGrams[1], unit: 'g', target: F.nutrition.targetGrams[1] },
           { code: 'fat', amount: added ? F.nutrition.afterGrams[2] : F.nutrition.consumedGrams[2], unit: 'g', target: F.nutrition.targetGrams[2] },
-          { code: 'fiber', amount: 22, unit: 'g', target: 30 },
-          { code: 'sugars', amount: added ? 44 : 38, unit: 'g', target: 50 },
-          { code: 'vitamin_a', amount: 640, unit: 'ug', target: 900 },
-          { code: 'vitamin_b12', amount: 2.1, unit: 'ug', target: 2.4 },
-          { code: 'vitamin_c', amount: 68, unit: 'mg', target: 90 },
-          { code: 'vitamin_d', amount: 8, unit: 'ug', target: 20 },
-          { code: 'vitamin_e', amount: 0, unit: 'mg', target: 15 },
-          { code: 'calcium', amount: added ? 785 : 620, unit: 'mg', target: 1000 },
-          { code: 'iron', amount: 11.2, unit: 'mg', target: 18 },
-          { code: 'magnesium', amount: 290, unit: 'mg', target: 400 },
-          { code: 'potassium', amount: 2450, unit: 'mg', target: 3500 },
-          { code: 'sodium', amount: 1420, unit: 'mg', target: 2300 },
-          { code: 'zinc', amount: 7.4, unit: 'mg', target: 11 },
+          { code: 'vitamin_a', amount: 525, unit: 'ug', target: 750 },
+          { code: 'vitamin_c', amount: 68, unit: 'mg', target: 80 },
+          { code: 'vitamin_d', amount: 6, unit: 'ug', target: 10 },
+          { code: 'vitamin_b12', amount: 2, unit: 'ug', target: 2.5 },
+          { code: 'calcium', amount: 615, unit: 'mg', target: 1000 },
+          { code: 'iron', amount: 9, unit: 'mg', target: 14 },
+          { code: 'potassium', amount: 2100, unit: 'mg', target: 3500 },
+          { code: 'zinc', amount: 7, unit: 'mg', target: 10 },
         ],
         water: { amountMl: 1200, targetMl: 2500 },
       };
@@ -826,9 +902,13 @@ function buildMockInitScript(theme, fixtures, options = {}) {
       }
       if (p === '/api/diary/frequent') {
         return json([
-          { productId: GREEK_YOGURT.id, submissionId: null, productName: 'Greek yogurt', brand: 'Dairy Co', usualWeightG: 150, lastMealType: 'SNACK', logCount: 9 },
-          { productId: 'prod-banana', submissionId: null, productName: 'Banana', brand: null, usualWeightG: 118, lastMealType: 'SNACK', logCount: 14 },
-          { productId: 'prod-rolled-oats', submissionId: null, productName: 'Rolled oats', brand: 'Grain Mill', usualWeightG: 50, lastMealType: 'BREAKFAST', logCount: 7 },
+          { productId: GREEK_YOGURT.id, submissionId: null, productName: 'Greek yogurt', brand: null, usualWeightG: 150, kcal: 120, lastMealType: 'SNACK', logCount: 9, imageUrl: IMG.greekYogurt || null },
+          { productId: 'prod-banana', submissionId: null, productName: 'Banana', brand: '1 medium', usualWeightG: 118, kcal: 105, lastMealType: 'SNACK', logCount: 14, imageUrl: IMG.banana || null },
+          { productId: 'prod-blueberries', submissionId: null, productName: 'Blueberries', brand: null, usualWeightG: 80, kcal: 46, lastMealType: 'BREAKFAST', logCount: 8, imageUrl: IMG.blueberries || null },
+          { productId: 'prod-granola', submissionId: null, productName: 'Granola', brand: null, usualWeightG: 40, kcal: 184, lastMealType: 'BREAKFAST', logCount: 6, imageUrl: IMG.granola || null },
+          { productId: 'prod-rolled-oats', submissionId: null, productName: 'Rolled oats', brand: null, usualWeightG: 50, kcal: 190, lastMealType: 'BREAKFAST', logCount: 7, imageUrl: IMG.rolledOats || null },
+          { productId: 'p-latte', submissionId: null, productName: 'Latte', brand: '1 cup · 250 ml', usualWeightG: 250, kcal: 130, lastMealType: 'BREAKFAST', logCount: 11, imageUrl: IMG.latte || null },
+          { productId: 'prod-avocado', submissionId: null, productName: 'Avocado', brand: '½ avocado', usualWeightG: 75, kcal: 120, lastMealType: 'LUNCH', logCount: 5, imageUrl: IMG.avocado || null },
         ]);
       }
       if (p === '/api/diary/water') {
@@ -1036,7 +1116,7 @@ const SCREENS = [
   // Nutrition / Diary (6)
   { id: 's11', domain: 'Nutrition', title: 'Nutrition', file: 's11-nutrition.png', route: '/diary?date=2026-12-22', interaction: 'None' },
   { id: 's13', domain: 'Nutrition', title: 'Add food', file: 's13-add-food.png', route: '/lookup?meal=SNACK', interaction: 'Default barcode/add-food mode' },
-  { id: 's58', domain: 'Nutrition', title: 'Food search', file: 's58-food-search.png', route: '/lookup?mode=search&meal=SNACK', interaction: 'Search "Greek yogurt" and submit', action: 'foodSearch' },
+  { id: 's58', domain: 'Nutrition', title: 'Food search', file: 's58-food-search.png', route: '/lookup?mode=search&meal=SNACK', interaction: 'Search "Yogurt" and submit', action: 'foodSearch' },
   { id: 's14', domain: 'Nutrition', title: 'Food details', file: 's14-food-details.png', route: '/products/prod-greek-yogurt?meal=SNACK', interaction: 'Set serving 150 g', action: 'foodDetails150' },
   { id: 's32', domain: 'Nutrition', title: 'Snack added', file: 's32-snack-added.png', route: '/products/prod-greek-yogurt?meal=SNACK -> /diary', interaction: 'Add 150 g Greek yogurt to Snacks (shows undo banner + 1354 kcal)', action: 'snackAdded' },
   { id: 's15', domain: 'Nutrition', title: 'Daily nutrients', file: 's15-daily-nutrients.png', route: '/nutrition/nutrients?date=2026-12-22', interaction: 'None' },
@@ -1107,21 +1187,16 @@ async function runAction(cdp, sessionId, action) {
       cdp,
       sessionId,
       `(async () => {
-        const input = document.querySelector('input[type="search"], input[placeholder*="oat milk" i], input[placeholder*="Search" i], input[placeholder*="food" i], form input[type="text"]');
+        const input = document.querySelector('input[type="search"], input[placeholder*="Search" i], form input[type="text"]');
         if (!input) return 'no-input';
         const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-        setter.call(input, 'Greek yogurt');
+        setter.call(input, 'Yogurt');
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
         const form = input.closest('form');
         if (form) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-        else {
-          const btn = Array.from(document.querySelectorAll('button')).find((b) => /search/i.test(b.textContent || ''));
-          if (btn) btn.click();
-        }
         await new Promise((r) => setTimeout(r, 450));
-        const resHeading = Array.from(document.querySelectorAll('h2, h3, ul')).find((n) => /yogurt/i.test(n.textContent || ''));
-        if (resHeading) resHeading.scrollIntoView({ behavior: 'instant', block: 'end' });
+        window.scrollTo(0, 0);
         return 'ok';
       })()`,
     )
@@ -1151,8 +1226,8 @@ async function runAction(cdp, sessionId, action) {
           input.dispatchEvent(new Event('input', { bubbles: true }));
           input.dispatchEvent(new Event('change', { bubbles: true }));
         }
-        const btn = Array.from(document.querySelectorAll('button')).find((b) => /add to diary|save|log/i.test(b.textContent || '') && b.type === 'submit')
-          || Array.from(document.querySelectorAll('button')).find((b) => /add to diary/i.test(b.textContent || ''));
+        const btn = Array.from(document.querySelectorAll('button')).find((b) => /add to snacks|add to diary|save|log/i.test(b.textContent || '') && b.type === 'submit')
+          || Array.from(document.querySelectorAll('button')).find((b) => /add to snacks|add to diary/i.test(b.textContent || ''));
         if (btn) btn.click();
         await new Promise((r) => setTimeout(r, 600));
         return window.location.pathname;
@@ -1279,6 +1354,7 @@ async function main() {
   const screens = onlySet ? SCREENS.filter((s) => onlySet.has(s.id)) : SCREENS
 
   const fixtures = JSON.parse(fs.readFileSync(FIXTURES_PATH, 'utf8'))
+  const foodImages = loadFoodDataUrls()
   const chromePath = findChrome()
 
   let vite = null
@@ -1328,7 +1404,7 @@ async function main() {
           }, sessionId)
 
           const navRoute = s.route.includes(' -> ') ? s.route.split(' -> ')[0] : s.route
-          const initScript = buildMockInitScript(theme, fixtures, { addedYogurt: false })
+          const initScript = buildMockInitScript(theme, fixtures, { addedYogurt: false, foodImages })
           await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: initScript }, sessionId)
 
           const loaded = new Promise((resolve) => {

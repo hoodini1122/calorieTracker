@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import {
   deleteDiaryEntry,
   fetchDiaryEntries,
@@ -7,18 +8,44 @@ import {
   fetchGoals,
   fetchWater,
   fetchWeightHistory,
+  type DiaryEntry,
 } from '../api/client'
-import {
-  formatDiaryDayLabel,
-  formatLocalDate,
-  shiftLocalDate,
-} from '../diary/formatDay'
+import { formatDiaryDayLabel, formatLocalDate } from '../diary/formatDay'
 import { mergeSummaryWithGoals } from '../diary/mergeSummaryGoals'
 import DiaryView from '../screens/DiaryView'
 
+interface DiaryLocationState {
+  addedEntry?: DiaryEntry
+  restoreDate?: string
+}
+
 export default function DiaryPage() {
-  const [selectedDate, setSelectedDate] = useState(() => formatLocalDate())
+  const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
+  const locState = (location.state ?? null) as DiaryLocationState | null
+  const [selectedDate, setSelectedDate] = useState(
+    () => searchParams.get('date') || locState?.restoreDate || formatLocalDate(),
+  )
+  const [undoEntry, setUndoEntry] = useState<DiaryEntry | null>(
+    () => locState?.addedEntry ?? null,
+  )
   const queryClient = useQueryClient()
+
+  useEffect(() => {
+    if (locState?.addedEntry) {
+      setUndoEntry(locState.addedEntry)
+    }
+    if (locState?.restoreDate) {
+      setSelectedDate(locState.restoreDate)
+    }
+  }, [locState?.addedEntry?.id, locState?.restoreDate])
+
+  function changeDate(nextDate: string) {
+    setSelectedDate(nextDate)
+    const next = new URLSearchParams(searchParams)
+    next.set('date', nextDate)
+    setSearchParams(next, { replace: true })
+  }
 
   const summaryQuery = useQuery({
     queryKey: ['diary-summary', selectedDate],
@@ -42,11 +69,15 @@ export default function DiaryPage() {
   })
 
   const removeEntry = useMutation({
-    mutationFn: deleteDiaryEntry,
-    onSuccess: async () => {
+    mutationFn: (id: string) => deleteDiaryEntry(id),
+    onSuccess: async (_res, deletedId) => {
+      if (undoEntry?.id === deletedId) {
+        setUndoEntry(null)
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['diary-summary', selectedDate] }),
         queryClient.invalidateQueries({ queryKey: ['diary-entries', selectedDate] }),
+        queryClient.invalidateQueries({ queryKey: ['diary-summary'] }),
       ])
     },
   })
@@ -64,29 +95,38 @@ export default function DiaryPage() {
     removeEntry.error,
   ].filter(Boolean)
 
-  return (
-    <main className="mobile-page diary-page">
-      {(summaryQuery.isLoading || entriesQuery.isLoading || waterQuery.isLoading || weightQuery.isLoading) && (
-        <p>Loading diary…</p>
-      )}
-      {errors.map((error, index) => (
-        <p className="error" key={index}>
-          {(error as Error).message}
-        </p>
-      ))}
+  if (!summary) {
+    return (
+      <main className="v5-nutrition-page v5-domain-nutrition">
+        {(summaryQuery.isLoading || entriesQuery.isLoading || waterQuery.isLoading || weightQuery.isLoading) && (
+          <p style={{ paddingTop: 24 }}>Loading diary…</p>
+        )}
+        {errors.map((error, index) => (
+          <p className="error" key={index}>
+            {(error as Error).message}
+          </p>
+        ))}
+      </main>
+    )
+  }
 
-      {summary && (
-        <DiaryView
-          selectedDateLabel={formatDiaryDayLabel(selectedDate)}
-          summary={mergeSummaryWithGoals(summary, goalsQuery.data)}
-          entries={entries}
-          waterLogs={waterLogs}
-          weightHistory={weights}
-          onPreviousDay={() => setSelectedDate((current) => shiftLocalDate(current, -1))}
-          onNextDay={() => setSelectedDate((current) => shiftLocalDate(current, 1))}
-          onDeleteEntry={(id) => removeEntry.mutate(id)}
-        />
-      )}
-    </main>
+  return (
+    <DiaryView
+      selectedDate={selectedDate}
+      selectedDateLabel={formatDiaryDayLabel(selectedDate)}
+      summary={mergeSummaryWithGoals(summary, goalsQuery.data)}
+      entries={entries}
+      waterLogs={waterLogs}
+      weightHistory={weights}
+      undoEntry={undoEntry}
+      undoPending={removeEntry.isPending}
+      onUndo={() => {
+        if (undoEntry && !removeEntry.isPending) {
+          removeEntry.mutate(undoEntry.id)
+        }
+      }}
+      onSelectDate={changeDate}
+      onDeleteEntry={(id) => removeEntry.mutate(id)}
+    />
   )
 }
