@@ -21,7 +21,8 @@ import org.springframework.test.context.TestPropertySource;
       "FOOD_SERVICE_URL=http://127.0.0.1:8083",
       "DIARY_SERVICE_URL=http://127.0.0.1:8084",
       "NEVO_SERVICE_URL=http://127.0.0.1:8085",
-      "HEALTH_SERVICE_URL=http://127.0.0.1:8087"
+      "HEALTH_SERVICE_URL=http://127.0.0.1:8087",
+      "TRAINING_SERVICE_URL=http://127.0.0.1:8089"
     })
 class GatewayApplicationTest {
 
@@ -47,7 +48,9 @@ class GatewayApplicationTest {
             "nevo-service",
             "nevo-api-docs",
             "health-service",
-            "health-api-docs");
+            "health-api-docs",
+            "training-service",
+            "training-api-docs");
   }
 
   @Test
@@ -65,5 +68,22 @@ class GatewayApplicationTest {
     assertThat(matched).isNotNull();
     assertThat(matched.getId()).isEqualTo("health-service");
     assertThat(matched.getUri().toString()).isEqualTo("http://127.0.0.1:8087");
+  }
+
+  @Test
+  void resolvesApiTrainingPathToTrainingServiceRoute() {
+    MockServerWebExchange exchange =
+        MockServerWebExchange.from(MockServerHttpRequest.get("/api/training/exercises").build());
+
+    Route matched =
+        routeLocator
+            .getRoutes()
+            .filterWhen(route -> route.getPredicate().apply(exchange))
+            .next()
+            .block();
+
+    assertThat(matched).isNotNull();
+    assertThat(matched.getId()).isEqualTo("training-service");
+    assertThat(matched.getUri().toString()).isEqualTo("http://127.0.0.1:8089");
   }
 }

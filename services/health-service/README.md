@@ -88,6 +88,7 @@ names in the `metrics` parameter of `GET /api/health/daily`. The two sets differ
 | `RESPIRATORY_RATE` | `RESP_RATE` | breaths/min | |
 | `BODY_TEMPERATURE` | `BODY_TEMP` | °C | |
 | `BLOOD_PRESSURE` | `BP_SYSTOLIC`, `BP_DIASTOLIC` | mmHg | Sent as `value` (systolic) and `value2` (diastolic) |
+| `MOVEMENT` | _(none)_ | source unit | Interval record (`end > start`, `value >= 0`). No `HealthMetric`, no daily rollup, no samples/stages/dailyTotals. Used by `GET /api/health/sleep/nights/{wakeDate}` only; not synced from Health Connect / Android plugin. |
 
 A day with no data is `null` for that metric, never `0`. A 0 is a real zero.
 
@@ -112,3 +113,20 @@ device read its daily totals as an ISO-8601 UTC instant, for example `"2026-12-1
 24 hours ahead of the server clock. The server stores it as the time the totals were read, and a newer
 `totalsReadAt` replaces an older total for the same date. The validation error names the field, the condition and
 the format.
+
+## v5 Health & Sleep extensions
+
+See [health-service v5 extensions](../../docs/design/health-service-v5-extensions.md) for the full contract,
+payload shapes, and stress derivation rule. No Flyway migration is added (schema stays at V5); existing
+endpoints, response fields, and rollups are unchanged.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/health/sleep/nights?from=&to=` | Resolved main sleep night per wake date (at most 92 days). Highest-duration origin, 60-minute fragment join, naps excluded, stages tiled over `[start, end)`. |
+| `GET /api/health/sleep/nights/{wakeDate}` | Full sleep night detail: tiled stages, all 5 overnight vital series (exact stats before 30 s thinning), and clipped `MOVEMENT` points (or `null`). |
+| `GET /api/health/vitals/overview?date=&zone=&days=7` | Latest reading (before end of `date`, however old), morning reading (last in `[night.end or 04:00, 12:00)` local), and overnight sleep stats for the 5 v5 vitals over 1–31 days, plus `restingHeartRate`. |
+| `GET /api/health/stress?date=&zone=` | Derived stress score (`hrv-hr-v1`, bands Low 0–33 / Moderate 34–66 / High 67–100) for `awake` and `duringSleep`. Requires `HRV_RMSSD`, `HEART_RATE`, and ≥ 3 baseline days from the prior 14 days; otherwise returns an explicit non-`OK` status with `null` scores. |
+| `GET /api/health/activity/window?from=&to=` | Heart-rate summary (`from <= t < to`), prorated highest-origin `activeKcal`, and overlapping `EXERCISE_SESSION` rows for an instant window up to 24 hours. |
+
+The `MOVEMENT` record type is accepted by `POST /api/health/sync/MOVEMENT` for generated/synthetic overnight
+movement series only (not added to the Android Health Connect plugin or `HC_TYPES`).

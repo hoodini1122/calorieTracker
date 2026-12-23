@@ -3,6 +3,7 @@ import { AccountDeletionRefused, requestAccountDeletion } from '../api/client'
 import { clearTokens, currentSub } from '../auth/tokenStorage'
 import { clearPendingLocalReset, setPendingLocalReset } from '../health/pendingStore'
 import { resetLocalHealthState } from '../health/healthSyncRuntime'
+import { clearStoredWorkoutForUser } from '../training/workoutStore'
 import type { DeleteAccountDeps } from './deleteAccount'
 
 /** The query that tells the public page the local reset did not complete. */
@@ -16,7 +17,11 @@ export function productionDeleteDeps(navigate: (to: string) => void, queryClient
     requestDeletion: requestAccountDeletion,
     clearPending: clearPendingLocalReset,
     markAccepted: (sub) => setPendingLocalReset(sub, 'accepted'),
-    resetLocalHealthState,
+    resetLocalHealthState: async (sub) => {
+      // Remove any local in-progress workout immediately so a failed health lock never leaves it behind.
+      clearStoredWorkoutForUser(sub)
+      await resetLocalHealthState(sub)
+    },
     clearTokens,
     clearQueries: () => queryClient.clear(),
     navigateToDeleted: ({ localResetComplete }) =>

@@ -36,11 +36,12 @@ account") and in the device check doc; if you change one, change all three.
   upsert used by sign-in is 409 with the same code, so no token is issued. `GET /api/users/internal/accounts/{id}/state`
   (shared key) reports `ACTIVE` or `PENDING` for auth's refresh check.
 - **Worker.** Runs every minute under a Postgres session advisory lock (only one worker does the work). It calls
-  auth (revoke tokens), diary, health and food with `X-Internal-Api-Key`, in that order, and records each step's
-  success. A failed step is retried with backoff: 1 minute, doubling, capped at 1 hour. A blank key fails the job
-  without any call.
+  auth (revoke tokens), diary, health (followed by training-service) and food with `X-Internal-Api-Key`, in that order,
+  and records each step's success (the `HEALTH` step completes only when both health-service and training-service return
+  2xx). A failed step is retried with backoff: 1 minute, doubling, capped at 1 hour. A blank key fails the job without
+  any call.
 - **Sweep.** Once the access-token TTL plus a grace period has passed (`sweep_after`, default 20 minutes after the
-  request), all four services are called again, because a token issued before the lock can still write to them during
+  request), all five services are called again, because a token issued before the lock can still write to them during
   the first TTL. Then one transaction deletes the account's update acknowledgements, feedback, goals, weight log and the
   profile itself. The job row stays with only the user id, timestamps, counters and the last error.
 - **Not enforced here.** The privacy policy's bound on backups (30 days) is text only; nothing in this service
@@ -56,7 +57,7 @@ account") and in the device check doc; if you change one, change all three.
 | `DATABASE_URL` | PostgreSQL `users` database |
 | `JWKS_URI` | auth-service JWKS endpoint for JWT validation |
 | `FOOD_SERVICE_URL` | food-catalog-service (nutrient reference-intake data), and the account-deletion sweep |
-| `AUTH_SERVICE_URL`, `DIARY_SERVICE_URL`, `HEALTH_SERVICE_URL` | downstream base URLs for the account-deletion worker |
+| `AUTH_SERVICE_URL`, `DIARY_SERVICE_URL`, `HEALTH_SERVICE_URL`, `TRAINING_SERVICE_URL` | downstream base URLs for the account-deletion worker |
 | `INTERNAL_API_KEY` | shared key for internal endpoints; blank fails closed |
 | `ACCESS_TOKEN_TTL` | must match auth's; sets the sweep time |
 | `ACCOUNT_DELETION_WORKER_ENABLED`, `ACCOUNT_DELETION_SWEEP_GRACE`, `ACCOUNT_DELETION_INITIAL_BACKOFF`, `ACCOUNT_DELETION_MAX_BACKOFF`, `ACCOUNT_DELETION_ALERT_AFTER` | worker timing; the alert logs at ERROR for a job pending longer than the value |

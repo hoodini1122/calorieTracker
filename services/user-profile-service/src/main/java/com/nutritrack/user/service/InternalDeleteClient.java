@@ -9,9 +9,10 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * Calls the four internal per-user endpoints with the shared key. Every call is idempotent on the other side, so the
- * worker may repeat any of them. A failure is reported with a step name and an HTTP status or exception class only:
- * no response body and no identifier is put into the error.
+ * Calls the internal per-user endpoints with the shared key. The {@code HEALTH} step calls health-service then
+ * training-service and completes only when both return 2xx. Every call is idempotent on the other side, so the worker
+ * may repeat any of them. A failure is reported with a step name and an HTTP status or exception class only: no
+ * response body and no identifier is put into the error.
  */
 @Component
 public class InternalDeleteClient {
@@ -27,12 +28,14 @@ public class InternalDeleteClient {
   private final RestClient diary;
   private final RestClient food;
   private final RestClient health;
+  private final RestClient training;
 
   public InternalDeleteClient(AccountDeletionProperties properties) {
     this.auth = client(properties.authUrl());
     this.diary = client(properties.diaryUrl());
     this.food = client(properties.foodUrl());
     this.health = client(properties.healthUrl());
+    this.training = client(properties.trainingUrl());
   }
 
   private static RestClient client(String baseUrl) {
@@ -47,7 +50,10 @@ public class InternalDeleteClient {
             call(auth, HttpMethod.POST, "/internal/users/" + userId + "/revoke-tokens", internalApiKey);
         case DIARY -> call(diary, HttpMethod.DELETE, "/internal/users/" + userId + "/data", internalApiKey);
         case FOOD -> call(food, HttpMethod.DELETE, "/internal/users/" + userId + "/data", internalApiKey);
-        case HEALTH -> call(health, HttpMethod.DELETE, "/internal/users/" + userId + "/data", internalApiKey);
+        case HEALTH -> {
+          call(health, HttpMethod.DELETE, "/internal/users/" + userId + "/data", internalApiKey);
+          call(training, HttpMethod.DELETE, "/internal/users/" + userId + "/data", internalApiKey);
+        }
       }
     } catch (RestClientException ex) {
       throw new StepFailedException(step, ex);

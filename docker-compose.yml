@@ -51,6 +51,10 @@ services:
       USER_SERVICE_URL: http://user-profile-service:8080
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key}
       JWT_ISSUER: http://auth-service
+      # Stable signing key: without JWT_PRIVATE_KEY_PEM auth-service generates a new RSA
+      # key on every restart, invalidating cached JWKS (static kid) in the gateway and services.
+      JWT_KEY_ID: ${JWT_KEY_ID:-nutritrack-1}
+      JWT_PRIVATE_KEY_PEM: ${JWT_PRIVATE_KEY_PEM:-}
       ACCESS_TOKEN_TTL: 15m
       REFRESH_TOKEN_TTL: 14d
     depends_on:
@@ -61,17 +65,21 @@ services:
     profiles: ["full"]
     build: ./services/user-profile-service
     healthcheck: *java-healthcheck
+    volumes:
+      - ./k8s/overlays/acc-db/acc-db-ca.crt:/etc/ssl/certs/acc-db-ca.crt:ro
     environment:
       PORT: 8080
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/users
-      SPRING_DATASOURCE_USERNAME: nutritrack
-      SPRING_DATASOURCE_PASSWORD: nutritrack
+      # ACC is a DML-only weekly prod copy refreshed Sundays 03:00 UTC; a branch with migrations newer than the copy fails Flyway validation until the next refresh.
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://${ACC_DB_HOST:-192.168.1.70}:${ACC_DB_PORT:-30432}/users?sslmode=${ACC_DB_SSLMODE:-verify-full}&sslrootcert=/etc/ssl/certs/acc-db-ca.crt"
+      SPRING_DATASOURCE_USERNAME: ${ACC_DB_USER:-acc_user}
+      SPRING_DATASOURCE_PASSWORD: ${ACC_DB_PASSWORD:-}
       JWKS_URI: http://auth-service:8080/.well-known/jwks.json
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key}
       AUTH_SERVICE_URL: http://auth-service:8080
       DIARY_SERVICE_URL: http://diary-service:8080
       FOOD_SERVICE_URL: http://food-catalog-service:8080
       HEALTH_SERVICE_URL: http://health-service:8080
+      TRAINING_SERVICE_URL: http://training-service:8080
     depends_on:
       postgres:
         condition: service_healthy
@@ -80,11 +88,13 @@ services:
     profiles: ["full"]
     build: ./services/food-catalog-service
     healthcheck: *java-healthcheck
+    volumes:
+      - ./k8s/overlays/acc-db/acc-db-ca.crt:/etc/ssl/certs/acc-db-ca.crt:ro
     environment:
       PORT: 8080
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/food_catalog
-      SPRING_DATASOURCE_USERNAME: nutritrack
-      SPRING_DATASOURCE_PASSWORD: nutritrack
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://${ACC_DB_HOST:-192.168.1.70}:${ACC_DB_PORT:-30432}/food_catalog?sslmode=${ACC_DB_SSLMODE:-verify-full}&sslrootcert=/etc/ssl/certs/acc-db-ca.crt"
+      SPRING_DATASOURCE_USERNAME: ${ACC_DB_USER:-acc_user}
+      SPRING_DATASOURCE_PASSWORD: ${ACC_DB_PASSWORD:-}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       JWKS_URI: http://auth-service:8080/.well-known/jwks.json
@@ -112,11 +122,13 @@ services:
     profiles: ["full"]
     build: ./services/nutrient-enrichment-service
     healthcheck: *java-healthcheck
+    volumes:
+      - ./k8s/overlays/acc-db/acc-db-ca.crt:/etc/ssl/certs/acc-db-ca.crt:ro
     environment:
       PORT: 8080
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/enrichment
-      SPRING_DATASOURCE_USERNAME: nutritrack
-      SPRING_DATASOURCE_PASSWORD: nutritrack
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://${ACC_DB_HOST:-192.168.1.70}:${ACC_DB_PORT:-30432}/enrichment?sslmode=${ACC_DB_SSLMODE:-verify-full}&sslrootcert=/etc/ssl/certs/acc-db-ca.crt"
+      SPRING_DATASOURCE_USERNAME: ${ACC_DB_USER:-acc_user}
+      SPRING_DATASOURCE_PASSWORD: ${ACC_DB_PASSWORD:-}
       FDC_BASE_URL: ${FDC_BASE_URL:-https://api.nal.usda.gov/fdc/v1}
       FDC_API_KEY: ${FDC_API_KEY:-DEMO_KEY}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key}
@@ -128,11 +140,13 @@ services:
     profiles: ["full"]
     build: ./services/nevo-service
     healthcheck: *java-healthcheck
+    volumes:
+      - ./k8s/overlays/acc-db/acc-db-ca.crt:/etc/ssl/certs/acc-db-ca.crt:ro
     environment:
       PORT: 8080
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/nevo
-      SPRING_DATASOURCE_USERNAME: nutritrack
-      SPRING_DATASOURCE_PASSWORD: nutritrack
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://${ACC_DB_HOST:-192.168.1.70}:${ACC_DB_PORT:-30432}/nevo?sslmode=${ACC_DB_SSLMODE:-verify-full}&sslrootcert=/etc/ssl/certs/acc-db-ca.crt"
+      SPRING_DATASOURCE_USERNAME: ${ACC_DB_USER:-acc_user}
+      SPRING_DATASOURCE_PASSWORD: ${ACC_DB_PASSWORD:-}
       # Empty uses classpath:nevo/NEVO2025_v9.0.csv baked into the JAR.
       NEVO_CSV_PATH: ${NEVO_CSV_PATH:-}
       NEVO_VERSION: ${NEVO_VERSION:-2025/9.0}
@@ -159,12 +173,14 @@ services:
     profiles: ["full"]
     build: ./services/diary-service
     healthcheck: *java-healthcheck
+    volumes:
+      - ./k8s/overlays/acc-db/acc-db-ca.crt:/etc/ssl/certs/acc-db-ca.crt:ro
     environment:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key}
       PORT: 8080
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/diary
-      SPRING_DATASOURCE_USERNAME: nutritrack
-      SPRING_DATASOURCE_PASSWORD: nutritrack
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://${ACC_DB_HOST:-192.168.1.70}:${ACC_DB_PORT:-30432}/diary?sslmode=${ACC_DB_SSLMODE:-verify-full}&sslrootcert=/etc/ssl/certs/acc-db-ca.crt"
+      SPRING_DATASOURCE_USERNAME: ${ACC_DB_USER:-acc_user}
+      SPRING_DATASOURCE_PASSWORD: ${ACC_DB_PASSWORD:-}
       JWKS_URI: http://auth-service:8080/.well-known/jwks.json
       FOOD_SERVICE_URL: http://food-catalog-service:8080
       USER_SERVICE_URL: http://user-profile-service:8080
@@ -182,10 +198,31 @@ services:
     profiles: ["full"]
     build: ./services/health-service
     healthcheck: *java-healthcheck
+    volumes:
+      - ./k8s/overlays/acc-db/acc-db-ca.crt:/etc/ssl/certs/acc-db-ca.crt:ro
     environment:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key}
       PORT: 8080
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/health
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://${ACC_DB_HOST:-192.168.1.70}:${ACC_DB_PORT:-30432}/health?sslmode=${ACC_DB_SSLMODE:-verify-full}&sslrootcert=/etc/ssl/certs/acc-db-ca.crt"
+      SPRING_DATASOURCE_USERNAME: ${ACC_DB_USER:-acc_user}
+      SPRING_DATASOURCE_PASSWORD: ${ACC_DB_PASSWORD:-}
+      JWKS_URI: http://auth-service:8080/.well-known/jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+
+  # Training uses the local postgres container (database `training`), not ACC: the ACC copy has no
+  # `training` database until production has one, and it is DML-only so Flyway cannot create the schema.
+  training-service:
+    profiles: ["full"]
+    build: ./services/training-service
+    healthcheck: *java-healthcheck
+    environment:
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-internal-key}
+      PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/training
       SPRING_DATASOURCE_USERNAME: nutritrack
       SPRING_DATASOURCE_PASSWORD: nutritrack
       JWKS_URI: http://auth-service:8080/.well-known/jwks.json
@@ -208,6 +245,7 @@ services:
       FOOD_SERVICE_URL: http://food-catalog-service:8080
       DIARY_SERVICE_URL: http://diary-service:8080
       HEALTH_SERVICE_URL: http://health-service:8080
+      TRAINING_SERVICE_URL: http://training-service:8080
       NEVO_SERVICE_URL: http://nevo-service:8080
       RECO_SERVICE_URL: http://recommendation-service:8080
       JWKS_URI: http://auth-service:8080/.well-known/jwks.json
@@ -223,6 +261,8 @@ services:
       diary-service:
         condition: service_healthy
       health-service:
+        condition: service_healthy
+      training-service:
         condition: service_healthy
       nevo-service:
         condition: service_started

@@ -1,24 +1,30 @@
 #!/usr/bin/env node
 /**
- * Seed two days of demo health data for the dev account (dev-user@example.com, the same account as the
- * frontend "Dev login").
+ * Seed generated health data for the dev account (dev-user@example.com, the same account as the
+ * frontend "Dev login"). Dev only.
+ *
+ * It covers the eight nights before today, so the v5 screens have a full seven-night sleep-debt window and
+ * enough history for the stress baseline (three days of slots). For each night it writes sleep stages,
+ * MOVEMENT intervals and steps; for each calendar day it writes heart rate; and for every type that a
+ * wearable reports overnight and in the daytime (HRV, SpO2, respiratory rate, body temperature) it writes one
+ * reading every 30 minutes. Nothing here is a production fixture: production code never reads this file.
  *
  * It talks only to the gateway, through the real sync contract: POST /api/health/sync/{TYPE} with the dev
  * token. It does not touch the database. Dev only: it refuses any host except localhost and 127.0.0.1
  * unless that exact host is passed with --allow-host.
  *
- * Idempotent: every record has a fixed hc_record_id and a fixed lastModified, computed from the day, so a
- * re-run sends the same records and the server stores each once. Daily totals carry a fresh totalsReadAt, so
- * a re-run replaces them with equal values.
+ * Idempotent: every record has a fixed id and a fixed lastModified, computed from its own time, so a re-run
+ * sends the same records and the server stores each once. Daily totals carry a fresh totalsReadAt, so a
+ * re-run replaces them with equal values.
  *
- * Dates are relative to today (in --zone): yesterday and the day before, so the data does not rot.
+ * Dates are relative to today (in --zone): the eight nights ending yesterday, so the data does not rot.
  *
  * Prerequisite (a fresh database): the web app redirects every page, Health included, to onboarding until the
  * profile is complete. This script completes onboarding for the dev account when a profile field is missing,
  * with the same dev persona as scripts/seed-dev-data.ps1. It does not change a profile that is already complete.
  *
- * Deliberate gap: on the older day there is no ACTIVE_CALORIES record and no ACTIVE_CALORIES total, so the UI
- * shows its empty state for that metric on that day.
+ * Deliberate gap: on the oldest of the eight days there is no ACTIVE_CALORIES record and no ACTIVE_CALORIES
+ * total, so the UI shows its empty state for that metric on that day. Every other type is complete.
  *
  * Usage:
  *   node scripts/seed-health-demo.mjs                      # gateway at http://localhost:8080
@@ -41,6 +47,16 @@ const DEV_PERSONA = {
   objective: 'LOSE',
 }
 const DATA_ORIGIN = 'com.nutritrack.demo'
+
+/** Nights (wake dates) generated: at least 8 for v5 (seven-night debt window plus stress baseline). */
+const NIGHTS = 8
+const STEP_BUCKET_MIN = 15
+/** Overnight and daytime readings are at most 30 minutes apart (v5 architecture, section 5). */
+const READING_EVERY_MIN = 30
+const HEART_RATE_EVERY_MIN = 5
+const MOVEMENT_EVERY_MIN = 15
+const ACTIVE_KCAL_PER_STEP = 0.045
+const METERS_PER_STEP = 0.72
 
 function parseArgs(list) {
   const out = {}
@@ -97,6 +113,16 @@ function zonedInstant(date, hhmm, zone = ZONE) {
   return guess - off * 1000
 }
 
+/** Minutes after local midnight in a zone, for an instant. */
+function localMinuteOfDay(ms, zone = ZONE) {
+  const shifted = new Date(ms + offsetSeconds(zone, ms) * 1000)
+  return shifted.getUTCHours() * 60 + shifted.getUTCMinutes()
+}
+
+function hhmmOf(totalMinutes) {
+  return `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`
+}
+
 function todayIn(zone) {
   const p = Object.fromEntries(partsFormat(zone).formatToParts(new Date()).map((x) => [x.type, x.value]))
   return `${p.year}-${p.month}-${p.day}`
@@ -109,6 +135,8 @@ function addDays(date, n) {
 }
 
 const iso = (ms) => new Date(ms).toISOString()
+const secs = (ms) => Math.floor(ms / 1000)
+const round2 = (x) => Math.round(x * 100) / 100
 
 // ---- deterministic randomness ------------------------------------------------------------------------
 
@@ -125,14 +153,16 @@ function prng(seedText) {
   }
 }
 
-// ---- the day plan --------------------------------------------------------------------------------------
+// ---- the plan --------------------------------------------------------------------------------------
 
-const STEP_TARGET = { older: 6625, newer: 8240 } // total steps per day, both within 6,000–9,000
-const STEP_BUCKET_MIN = 15
-const ACTIVE_KCAL_PER_STEP = 0.045
-const METERS_PER_STEP = 0.72
+/** Wake dates of the generated nights, oldest first, ending yesterday. */
+function nightDates(today) {
+  const dates = []
+  for (let n = NIGHTS; n >= 1; n--) dates.push(addDays(today, -n))
+  return dates
+}
 
-/** 15-minute step buckets, 07:00–23:00 local, summing exactly to the day target. */
+/** One 15-minute step bucket per slot from 07:00 to 23:00 local, summing exactly to the day target. */
 function stepBuckets(date, target) {
   const rnd = prng(`steps:${date}`)
   const slots = []
@@ -143,7 +173,7 @@ function stepBuckets(date, target) {
   return slots.map((minute, i) => {
     const value = i === slots.length - 1 ? target - running : Math.round((target * weights[i]) / sum)
     running += value
-    const start = zonedInstant(date, `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`)
+    const start = zonedInstant(date, hhmmOf(minute))
     return { start, end: start + STEP_BUCKET_MIN * 60_000, steps: value }
   })
 }
@@ -166,157 +196,148 @@ function sleepStages(startMs, endMs, seed) {
   return stages
 }
 
+/** Shared envelope fields for a record that covers [startMs, endMs]. */
+function envelope(id, startMs, endMs, lastModifiedMs) {
+  return {
+    id,
+    lastModified: iso(lastModifiedMs),
+    dataOrigin: DATA_ORIGIN,
+    start: iso(startMs),
+    end: iso(endMs),
+    startOffsetSec: offsetSeconds(ZONE, startMs),
+    endOffsetSec: offsetSeconds(ZONE, endMs),
+    value: null,
+    value2: null,
+    subtype: null,
+    location: null,
+    title: null,
+    samples: null,
+    stages: null,
+  }
+}
+
+/** A single reading: an instant record, start = end. */
+function instantRecord(type, t, value) {
+  return { ...envelope(`demo-${slug(type)}-${secs(t)}`, t, t, t + 60_000), value }
+}
+
+const slug = (type) => type.toLowerCase().replace(/_/g, '-')
+
 function buildPlan(today) {
-  const newer = addDays(today, -1)
-  const older = addDays(today, -2)
-  const days = [
-    { key: 'older', date: older, steps: STEP_TARGET.older, sleep: { bed: addDays(older, -1), bedTime: '23:30', wake: older, wakeTime: '05:45' } },
-    { key: 'newer', date: newer, steps: STEP_TARGET.newer, sleep: { bed: addDays(newer, -1), bedTime: '23:00', wake: newer, wakeTime: '07:00' } },
-  ]
-  // Fixed lastModified per record (the record's own time + 1 minute): the same input on a re-run, so the
-  // server's "newer wins" rule keeps one copy.
+  const wakeDates = nightDates(today)
+  const oldest = wakeDates[0]
+  const newest = wakeDates[wakeDates.length - 1]
+  // Heart rate and readings run from the evening before the oldest night to the end of the newest wake date.
+  const calendarDays = []
+  for (let d = addDays(oldest, -1); d <= newest; d = addDays(d, 1)) calendarDays.push(d)
+
   const batches = {}
   const totals = { STEPS: [], DISTANCE: [], ACTIVE_CALORIES: [], SLEEP_SESSION: [] }
   const readAt = new Date().toISOString()
+  const add = (type, rows) => {
+    batches[type] = [...(batches[type] ?? []), ...rows]
+  }
 
-  for (const day of days) {
-    const buckets = stepBuckets(day.date, day.steps)
+  // Steps, distance and active energy per wake date (the deliberate gap is ACTIVE_CALORIES on the oldest day).
+  wakeDates.forEach((date, index) => {
+    const target = 6000 + Math.floor(prng(`target:${date}`)() * 3001)
+    const buckets = stepBuckets(date, target)
     const stepRows = buckets.map((b) => ({
-      id: `demo-steps-${b.start}`,
-      lastModified: iso(b.start + 60_000),
-      dataOrigin: DATA_ORIGIN,
-      start: iso(b.start),
-      end: iso(b.end),
-      startOffsetSec: offsetSeconds(ZONE, b.start),
-      endOffsetSec: offsetSeconds(ZONE, b.end),
+      ...envelope(`demo-steps-${secs(b.start)}`, b.start, b.end, b.start + 60_000),
       value: b.steps,
-      value2: null,
-      subtype: null,
-      location: null,
-      title: null,
-      samples: null,
-      stages: null,
     }))
     const distanceRows = buckets.map((b) => ({
-      ...stepRows[buckets.indexOf(b)],
-      id: `demo-distance-${b.start}`,
-      value: Math.round(b.steps * METERS_PER_STEP * 100) / 100,
+      ...envelope(`demo-distance-${secs(b.start)}`, b.start, b.end, b.start + 60_000),
+      value: round2(b.steps * METERS_PER_STEP),
     }))
-    const stepTotal = buckets.reduce((s, b) => s + b.steps, 0)
-    const distanceTotal = Math.round(distanceRows.reduce((s, r) => s + r.value, 0) * 100) / 100
-    batches.STEPS = [...(batches.STEPS ?? []), ...stepRows]
-    batches.DISTANCE = [...(batches.DISTANCE ?? []), ...distanceRows]
-    totals.STEPS.push({ date: day.date, value: stepTotal })
-    totals.DISTANCE.push({ date: day.date, value: distanceTotal })
+    add('STEPS', stepRows)
+    add('DISTANCE', distanceRows)
+    totals.STEPS.push({ date, value: buckets.reduce((s, b) => s + b.steps, 0) })
+    totals.DISTANCE.push({ date, value: round2(distanceRows.reduce((s, r) => s + r.value, 0)) })
 
-    // The deliberate gap: no ACTIVE_CALORIES on the older day, neither records nor totals.
-    if (day.key === 'newer') {
-      const calRows = buckets.map((b, i) => ({
-        ...stepRows[i],
-        id: `demo-active-kcal-${b.start}`,
-        value: Math.round(b.steps * ACTIVE_KCAL_PER_STEP * 100) / 100,
+    if (index > 0) {
+      const calRows = buckets.map((b) => ({
+        ...envelope(`demo-active-kcal-${secs(b.start)}`, b.start, b.end, b.start + 60_000),
+        value: round2(b.steps * ACTIVE_KCAL_PER_STEP),
       }))
-      const calTotal = Math.round(calRows.reduce((s, r) => s + r.value, 0) * 100) / 100
-      batches.ACTIVE_CALORIES = calRows
-      totals.ACTIVE_CALORIES.push({ date: day.date, value: calTotal })
+      add('ACTIVE_CALORIES', calRows)
+      totals.ACTIVE_CALORIES.push({ date, value: round2(calRows.reduce((s, r) => s + r.value, 0)) })
     }
+  })
 
-    // Sleep: one session per night, with stages covering it exactly.
-    const bedMs = zonedInstant(day.sleep.bed, day.sleep.bedTime)
-    const wakeMs = zonedInstant(day.sleep.wake, day.sleep.wakeTime)
+  // Nights: sleep session with stages covering it exactly, plus MOVEMENT intervals and a resting heart rate.
+  for (const wake of wakeDates) {
+    const rnd = prng(`night:${wake}`)
+    const bed = addDays(wake, -1)
+    const bedMs = zonedInstant(bed, hhmmOf(22 * 60 + 30 + Math.floor(rnd() * 80)))
+    const wakeMs = zonedInstant(wake, hhmmOf(6 * 60 + 20 + Math.floor(rnd() * 70)))
     const minutes = Math.round((wakeMs - bedMs) / 60_000)
-    batches.SLEEP_SESSION = [
-      ...(batches.SLEEP_SESSION ?? []),
+    const stages = sleepStages(bedMs, wakeMs, wake)
+    add('SLEEP_SESSION', [
       {
-        id: `demo-sleep-${day.sleep.wake}`,
-        lastModified: iso(wakeMs + 60_000),
-        dataOrigin: DATA_ORIGIN,
-        start: iso(bedMs),
-        end: iso(wakeMs),
-        startOffsetSec: offsetSeconds(ZONE, bedMs),
-        endOffsetSec: offsetSeconds(ZONE, wakeMs),
-        value: null,
-        value2: null,
-        subtype: null,
-        location: null,
-        title: null,
-        samples: null,
-        stages: sleepStages(bedMs, wakeMs, day.sleep.wake),
+        ...envelope(`demo-sleep-${wake}`, bedMs, wakeMs, wakeMs + 60_000),
+        stages,
       },
-    ]
-    totals.SLEEP_SESSION.push({ date: day.sleep.wake, value: minutes })
-    day.sleepMinutes = minutes
-    day.stepTotal = stepTotal
-    day.distanceTotal = distanceTotal
+    ])
+    totals.SLEEP_SESSION.push({ date: wake, value: minutes })
+
+    const moveRnd = prng(`movement:${wake}`)
+    const movement = []
+    for (let t = bedMs; t < wakeMs; t += MOVEMENT_EVERY_MIN * 60_000) {
+      const end = Math.min(wakeMs, t + MOVEMENT_EVERY_MIN * 60_000)
+      const spike = moveRnd() < 0.15
+      const value = spike ? 40 + Math.round(moveRnd() * 40) : Math.round(moveRnd() * 25)
+      movement.push({ ...envelope(`demo-movement-${secs(t)}`, t, end, end + 60_000), value })
+    }
+    add('MOVEMENT', movement)
+
+    add('RESTING_HEART_RATE', [instantRecord('RESTING_HEART_RATE', zonedInstant(wake, '07:00'), 56 + Math.round(rnd() * 5))])
   }
 
-  // Heart rate: one envelope per day, a sample every 5 minutes, with two elevated stretches.
-  for (const day of days) {
-    const startMs = zonedInstant(day.date, '00:00')
-    const endMs = zonedInstant(addDays(day.date, 1), '00:00') - 1000
-    const rnd = prng(`hr:${day.date}`)
+  // Heart rate: one envelope per calendar day, a sample every 5 minutes, with two elevated stretches a day.
+  for (const day of calendarDays) {
+    const rnd = prng(`hr:${day}`)
+    const startMs = zonedInstant(day, '00:00')
+    const endMs = zonedInstant(addDays(day, 1), '00:00') - 1000
     const samples = []
-    for (let t = startMs; t <= endMs; t += 5 * 60_000) {
-      const hhmm = new Date(t).toISOString()
+    for (let t = startMs; t <= endMs; t += HEART_RATE_EVERY_MIN * 60_000) {
       const minuteOfDay = (t - startMs) / 60_000
       let bpm = 54 + Math.round(rnd() * 6) + (minuteOfDay > 7 * 60 && minuteOfDay < 23 * 60 ? 8 : 0)
-      const elevated = (minuteOfDay >= 8 * 60 + 15 && minuteOfDay <= 8 * 60 + 35) || (minuteOfDay >= 18 * 60 + 10 && minuteOfDay <= 18 * 60 + 40)
+      const elevated =
+        (minuteOfDay >= 8 * 60 + 15 && minuteOfDay <= 8 * 60 + 35) || (minuteOfDay >= 18 * 60 + 10 && minuteOfDay <= 18 * 60 + 40)
       if (elevated) bpm = 118 + Math.round(rnd() * 22)
-      samples.push({ t: hhmm, bpm })
+      samples.push({ t: iso(t), bpm })
     }
-    batches.HEART_RATE = [
-      ...(batches.HEART_RATE ?? []),
-      {
-        id: `demo-hr-${day.date}`,
-        lastModified: iso(endMs + 1000),
-        dataOrigin: DATA_ORIGIN,
-        start: iso(startMs),
-        end: iso(endMs),
-        startOffsetSec: offsetSeconds(ZONE, startMs),
-        endOffsetSec: offsetSeconds(ZONE, endMs),
-        value: null,
-        value2: null,
-        subtype: null,
-        location: null,
-        title: null,
-        samples,
-        stages: null,
-      },
-    ]
+    add('HEART_RATE', [{ ...envelope(`demo-hr-${day}`, startMs, endMs, endMs + 1000), samples }])
   }
 
-  // Single readings per day. Each is an instant record: start = end.
-  const instant = (type, date, hhmm, value, value2 = null, location = null) => {
-    const t = zonedInstant(date, hhmm)
-    return {
-      id: `demo-${type.toLowerCase().replace(/_/g, '-')}-${date}`,
-      lastModified: iso(t + 60_000),
-      dataOrigin: DATA_ORIGIN,
-      start: iso(t),
-      end: iso(t),
-      startOffsetSec: offsetSeconds(ZONE, t),
-      endOffsetSec: offsetSeconds(ZONE, t),
-      value,
-      value2,
-      subtype: null,
-      location,
-      title: null,
-      samples: null,
-      stages: null,
-    }
+  // Overnight and daytime readings: one every 30 minutes across the whole span, so no gap exceeds 30 minutes.
+  const spanStart = zonedInstant(addDays(oldest, -1), '00:00')
+  const spanEnd = zonedInstant(newest, '23:30')
+  const readingRnd = {
+    HRV_RMSSD: prng('hrv'),
+    OXYGEN_SATURATION: prng('spo2'),
+    RESPIRATORY_RATE: prng('rr'),
+    BODY_TEMPERATURE: prng('temp'),
   }
-  const readings = {
-    RESTING_HEART_RATE: [instant('RESTING_HEART_RATE', days[0].date, '07:00', 59), instant('RESTING_HEART_RATE', days[1].date, '07:00', 58)],
-    HRV_RMSSD: [instant('HRV_RMSSD', days[0].date, '07:05', 47), instant('HRV_RMSSD', days[1].date, '07:05', 52)],
-    OXYGEN_SATURATION: [instant('OXYGEN_SATURATION', days[0].date, '07:10', 96), instant('OXYGEN_SATURATION', days[1].date, '07:10', 97)],
-    RESPIRATORY_RATE: [instant('RESPIRATORY_RATE', days[0].date, '07:15', 15), instant('RESPIRATORY_RATE', days[1].date, '07:15', 14)],
-    BLOOD_PRESSURE: [instant('BLOOD_PRESSURE', days[1].date, '09:30', 118, 76)],
-    BODY_TEMPERATURE: [instant('BODY_TEMPERATURE', days[1].date, '07:20', 36.6)],
+  const readingRows = { HRV_RMSSD: [], OXYGEN_SATURATION: [], RESPIRATORY_RATE: [], BODY_TEMPERATURE: [] }
+  for (let t = spanStart; t <= spanEnd; t += READING_EVERY_MIN * 60_000) {
+    const night = localMinuteOfDay(t) < 6 * 60 + 30 || localMinuteOfDay(t) >= 23 * 60
+    readingRows.HRV_RMSSD.push(instantRecord('HRV_RMSSD', t, Math.round((night ? 52 : 38) + readingRnd.HRV_RMSSD() * (night ? 18 : 14))))
+    readingRows.OXYGEN_SATURATION.push(instantRecord('OXYGEN_SATURATION', t, 95 + Math.round(readingRnd.OXYGEN_SATURATION() * 3)))
+    readingRows.RESPIRATORY_RATE.push(
+      instantRecord('RESPIRATORY_RATE', t, Math.round((night ? 13 : 14) + readingRnd.RESPIRATORY_RATE() * (night ? 2 : 3))),
+    )
+    readingRows.BODY_TEMPERATURE.push(
+      instantRecord('BODY_TEMPERATURE', t, round2((night ? 36.2 : 36.4) + readingRnd.BODY_TEMPERATURE() * 0.4)),
+    )
   }
-  for (const [type, rows] of Object.entries(readings)) batches[type] = rows
+  for (const [type, rows] of Object.entries(readingRows)) add(type, rows)
 
-  // Only the totals the server accepts go with a batch. Day order in the totals is oldest first.
-  return { days, batches, totals, readAt }
+  // One blood pressure reading, as before.
+  add('BLOOD_PRESSURE', [{ ...instantRecord('BLOOD_PRESSURE', zonedInstant(newest, '09:30'), 118), value2: 76 }])
+
+  return { wakeDates, batches, totals, readAt, newest, oldest }
 }
 
 // ---- HTTP -------------------------------------------------------------------------------------------------
@@ -387,7 +408,7 @@ async function main() {
     if (c.items > 1000 || c.samples > 20000) throw new Error(`${c.type} exceeds a batch cap`)
   }
 
-  console.log(`zone ${ZONE}; today ${today}; days ${plan.days.map((d) => d.date).join(', ')}`)
+  console.log(`zone ${ZONE}; today ${today}; nights ${plan.wakeDates[0]} to ${plan.newest} (${plan.wakeDates.length})`)
   console.table(counts)
 
   if (DRY_RUN) {
@@ -419,16 +440,28 @@ async function main() {
   }
 
   console.log('verify (read API):')
-  const from = plan.days[0].date
-  const to = plan.days[1].date
-  const daily = await call('GET', `/api/health/daily?from=${from}&to=${to}&metrics=STEPS,DISTANCE_M,ACTIVE_KCAL,SLEEP_MIN`, { token })
+  const daily = await call(
+    'GET',
+    `/api/health/daily?from=${plan.oldest}&to=${plan.newest}&metrics=STEPS,DISTANCE_M,ACTIVE_KCAL,SLEEP_MIN`,
+    { token },
+  )
   console.log(JSON.stringify(daily.json, null, 2))
-  const sleep = await call('GET', `/api/health/sleep?from=${from}&to=${to}`, { token })
+  const sleep = await call('GET', `/api/health/sleep?from=${plan.oldest}&to=${plan.newest}`, { token })
   console.log(JSON.stringify(sleep.json, null, 2))
   const vitals = await call('GET', `/api/health/vitals/latest`, { token })
   console.log(JSON.stringify(vitals.json, null, 2))
   const status = await call('GET', `/api/health/sync/status`, { token })
   console.log(JSON.stringify(status.json, null, 2))
+
+  // The newest day's stress must be OK: the awake window is the one the Health summary shows.
+  const stress = await call('GET', `/api/health/stress?date=${plan.newest}&zone=${encodeURIComponent(ZONE)}`, { token })
+  const awake = stress.json?.awake?.status
+  const duringSleep = stress.json?.duringSleep?.status
+  console.log(`stress ${plan.newest}: awake ${awake ?? `HTTP ${stress.status}`}, duringSleep ${duringSleep ?? 'n/a'}`)
+  if (awake !== 'OK') {
+    console.error(`stress for ${plan.newest} is not OK (awake status ${awake ?? 'missing'})`)
+    process.exitCode = 1
+  }
 }
 
 main().catch((err) => {

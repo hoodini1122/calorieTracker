@@ -8,7 +8,8 @@ production services.
 
 Connect to `192.168.1.70:30432` using PostgreSQL user `acc_user` and one of
 these databases: `diary`, `enrichment`, `food_catalog`, `health`, `nevo`,
-`postgres`, or `users`. From the repository root, run:
+`postgres`, or `users`. `training` appears after the first weekly refresh that
+runs once production has that database. From the repository root, run:
 
 ```sh
 psql "host=192.168.1.70 port=30432 dbname=users user=acc_user sslmode=verify-full sslrootcert=k8s/overlays/acc-db/acc-db-ca.crt"

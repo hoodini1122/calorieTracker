@@ -20,6 +20,8 @@ final class DownstreamStub implements AutoCloseable {
   private final HttpServer server;
   final AtomicInteger hits = new AtomicInteger();
   final List<String> keys = Collections.synchronizedList(new ArrayList<>());
+  final List<String> methods = Collections.synchronizedList(new ArrayList<>());
+  final List<String> paths = Collections.synchronizedList(new ArrayList<>());
   volatile int status = 204;
   volatile CountDownLatch arrived;
   volatile CountDownLatch release;
@@ -32,6 +34,8 @@ final class DownstreamStub implements AutoCloseable {
 
   private void handle(HttpExchange exchange) throws IOException {
     hits.incrementAndGet();
+    methods.add(exchange.getRequestMethod());
+    paths.add(exchange.getRequestURI().getRawPath());
     List<String> values = exchange.getRequestHeaders().get("X-Internal-Api-Key");
     keys.add(values == null ? null : values.get(0));
     CountDownLatch gateArrived = arrived;
@@ -57,6 +61,8 @@ final class DownstreamStub implements AutoCloseable {
   void reset() {
     hits.set(0);
     keys.clear();
+    methods.clear();
+    paths.clear();
     status = 204;
     arrived = null;
     release = null;

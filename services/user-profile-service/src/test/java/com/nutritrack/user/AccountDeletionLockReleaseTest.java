@@ -63,6 +63,7 @@ class AccountDeletionLockReleaseTest {
     registry.add("nutritrack.user.account-deletion.diary-url", Downstreams.DIARY::url);
     registry.add("nutritrack.user.account-deletion.food-url", Downstreams.FOOD::url);
     registry.add("nutritrack.user.account-deletion.health-url", Downstreams.HEALTH::url);
+    registry.add("nutritrack.user.account-deletion.training-url", Downstreams.TRAINING::url);
   }
 
   @Autowired private MockMvc mockMvc;

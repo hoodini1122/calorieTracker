@@ -19,4 +19,5 @@ public record AccountDeletionProperties(
     String authUrl,
     String diaryUrl,
     String foodUrl,
-    String healthUrl) {}
+    String healthUrl,
+    String trainingUrl) {}

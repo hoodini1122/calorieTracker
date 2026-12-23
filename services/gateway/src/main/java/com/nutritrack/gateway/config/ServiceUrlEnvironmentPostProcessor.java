@@ -24,6 +24,7 @@ public class ServiceUrlEnvironmentPostProcessor implements EnvironmentPostProces
           "FOOD_SERVICE_URL",
           "DIARY_SERVICE_URL",
           "HEALTH_SERVICE_URL",
+          "TRAINING_SERVICE_URL",
           "NEVO_SERVICE_URL",
           "RECO_SERVICE_URL",
           "JWKS_URI");

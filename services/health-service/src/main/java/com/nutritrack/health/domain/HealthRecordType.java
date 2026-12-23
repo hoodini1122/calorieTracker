@@ -14,7 +14,8 @@ public enum HealthRecordType {
   OXYGEN_SATURATION,
   RESPIRATORY_RATE,
   BLOOD_PRESSURE,
-  BODY_TEMPERATURE;
+  BODY_TEMPERATURE,
+  MOVEMENT;
 
   public static HealthRecordType fromPath(String raw) {
     if (raw == null || raw.isBlank()) {
