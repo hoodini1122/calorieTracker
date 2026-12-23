@@ -632,7 +632,7 @@ export default function VitalsOverviewPage() {
                   <IconChevronRight />
                 </Link>
               </div>
-              <div className="v5-vital-stats-triple">
+              <div className="v5-vital-stats-triple v5-vital-stats-triple--no-top">
                 <div>
                   <span>Average</span>
                   <strong>{formatVitalValue(selectedMetric, sleepVital?.avg ?? todayEntry?.sleep?.avg)}</strong>

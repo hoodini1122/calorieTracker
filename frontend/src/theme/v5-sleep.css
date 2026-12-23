@@ -55,13 +55,25 @@
   color: var(--v5-secondary);
 }
 
-/* Root Health header (s12) */
+/* Root Health header (s12) — out-specify legacy .screen-header h1 */
 .v5-health-root-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-height: var(--v5-top-header-h);
+  height: var(--v5-top-header-h);
+  padding: 0;
+}
+
+.v5-health-root-header h1.v5-root-title {
+  margin: 0;
+  font-family: var(--v5-font-display);
+  font-size: 35px;
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -1.75px;
+  color: var(--v5-ink);
 }
 
 .v5-health-root-header-right {
@@ -136,8 +148,8 @@
   overflow: hidden;
   height: 148px;
   padding: 16px 17px;
-  background-size: 100% auto;
-  background-position: right -10px;
+  background-size: cover;
+  background-position: right bottom;
   background-repeat: no-repeat;
   box-shadow: var(--v5-card-shadow);
 }
@@ -172,6 +184,10 @@
   width: 18px;
   height: 18px;
   color: var(--v5-sleep-action);
+}
+
+.v5-health-stress-title-row svg {
+  color: var(--v5-training-action);
 }
 
 .v5-sleep-hero-eyebrow {
@@ -962,10 +978,17 @@
   height: 15px;
 }
 
+.v5-vital-stats-triple--no-top {
+  border-top: 0;
+  padding-top: 6px;
+}
+
 .v5-health-summary-strip {
   display: grid;
+  align-content: start;
   gap: 12px;
-  margin-bottom: 64px;
+  min-height: calc(100vh - 156px);
+  margin-bottom: 18px;
 }
 
 .v5-health-secondary-copy {

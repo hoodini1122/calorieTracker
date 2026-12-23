@@ -587,10 +587,8 @@ export default function HealthPage() {
               className="v5-health-stress-card"
             >
               <div className="v5-health-stress-head">
-                <span className="v5-health-sleep-title-row">
-                  <span style={{ color: 'var(--v5-training-action)', display: 'inline-flex' }}>
-                    <IconActivity />
-                  </span>
+                <span className="v5-health-sleep-title-row v5-health-stress-title-row">
+                  <IconActivity />
                   Stress
                 </span>
                 <IconChevronRight className="v5-header-date-cal" />

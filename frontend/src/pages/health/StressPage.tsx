@@ -89,34 +89,45 @@ function StressSeriesChart({
   const innerW = W - PAD_L - PAD_R
   const innerH = H - PAD_T - PAD_B
 
-  // Compute 5 clean ticks using elapsed round hours where possible (e.g. 23:06, 01:00, 03:00, 05:00, 07:04).
-  const ticks: Array<{ x: number; label: string; anchor: 'start' | 'middle' | 'end' }> = [
-    { x: PAD_L, label: formatLocalClock(new Date(startMs).toISOString(), offsetSec), anchor: 'start' },
-  ]
-  const offsetMs = (offsetSec ?? 0) * 1000
+  // Awake window (<= 3.5 h): 5 evenly-spaced ticks (e.g. 07:04, 07:42, 08:21, 09:00, 09:38).
+  // Sleep window (> 3.5 h): round-hour interior ticks (e.g. 23:06, 01:00, 03:00, 05:00, 07:04).
+  const ticks: Array<{ x: number; label: string; anchor: 'start' | 'middle' | 'end' }> = []
   const hourMs = 3600 * 1000
-  const firstLocal = startMs + offsetMs
-  const endLocal = endMs + offsetMs
   const spanHours = spanMs / hourMs
-  const stepMs = spanHours <= 3.5 ? hourMs : 2 * hourMs
-  const minEdgeStartMs = spanHours <= 3.5 ? 25 * 60 * 1000 : 90 * 60 * 1000
-  const minEdgeEndMs = spanHours <= 3.5 ? 25 * 60 * 1000 : 75 * 60 * 1000
-  let tickLocal = Math.ceil((firstLocal + minEdgeStartMs) / hourMs) * hourMs
-  while (tickLocal < endLocal - minEdgeEndMs) {
-    const tickUtc = tickLocal - offsetMs
-    const r = (tickUtc - startMs) / spanMs
+  if (spanHours <= 3.5) {
+    for (const r of [0, 0.25, 0.5, 0.75, 1]) {
+      const ms = startMs + r * spanMs
+      ticks.push({
+        x: PAD_L + r * innerW,
+        label: formatLocalClock(new Date(ms).toISOString(), offsetSec),
+        anchor: r === 0 ? 'start' : r === 1 ? 'end' : 'middle',
+      })
+    }
+  } else {
     ticks.push({
-      x: PAD_L + r * innerW,
-      label: formatLocalClock(new Date(tickUtc).toISOString(), offsetSec),
-      anchor: 'middle',
+      x: PAD_L,
+      label: formatLocalClock(new Date(startMs).toISOString(), offsetSec),
+      anchor: 'start',
     })
-    tickLocal += stepMs
+    const offsetMs = (offsetSec ?? 0) * 1000
+    const firstLocal = startMs + offsetMs
+    const endLocal = endMs + offsetMs
+    let tickLocal = Math.ceil((firstLocal + 90 * 60 * 1000) / hourMs) * hourMs
+    while (tickLocal < endLocal - 75 * 60 * 1000) {
+      const tickUtc = tickLocal - offsetMs
+      ticks.push({
+        x: PAD_L + ((tickUtc - startMs) / spanMs) * innerW,
+        label: formatLocalClock(new Date(tickUtc).toISOString(), offsetSec),
+        anchor: 'middle',
+      })
+      tickLocal += 2 * hourMs
+    }
+    ticks.push({
+      x: PAD_L + innerW,
+      label: formatLocalClock(new Date(endMs).toISOString(), offsetSec),
+      anchor: 'end',
+    })
   }
-  ticks.push({
-    x: PAD_L + innerW,
-    label: formatLocalClock(new Date(endMs).toISOString(), offsetSec),
-    anchor: 'end',
-  })
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="v5-sleep-svg" role="img" aria-label={`${mode === 'awake' ? 'Awake' : 'Sleep'} stress series`}>
