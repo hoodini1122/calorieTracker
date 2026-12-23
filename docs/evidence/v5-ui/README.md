@@ -50,5 +50,5 @@
 - `s3` ("Log bench press") currently shares `/training/session` with `s2` ("Push day") — the active workout renders all exercises in one scrollable page rather than per-exercise screens.
 - `s16` ("Filter by muscle") currently uses inline filter chips on `/training/exercises` rather than a separate picker sheet.
 - `s18` ("Bench press history") currently shares `/training/exercises/bench-press` with `s7` ("Bench press details") — history & PB trend chart sit below the muscle map.
-- `s59` ("Movement during sleep") reference is in `walkthrough.pdf` (dark p. 17 / day p. 104); no standalone PNG in `reference/day|dark/`.
+- `s59` ("Movement during sleep") has no standalone PNG in `reference/day/` or `reference/dark/`, only in `spec/screens.json`.
 - Production screens keep real API wiring and honest empty states; mocks exist only in `capture-v5.mjs`.

@@ -1,7 +1,66 @@
-import { useState } from 'react'
-import { Link, NavLink } from 'react-router-dom'
-import { IconBars, IconBook, IconGear, IconHome, IconPlus } from '../ui/Icons'
-import QuickLogSheet from '../wellness/QuickLogSheet'
+import { Link, useLocation } from 'react-router-dom'
+import { ThemeToggleButton } from '../theme/theme'
+import {
+  IconDumbbell,
+  IconHeartPulse,
+  IconNavHome,
+  IconSettingsOutline,
+  IconUtensils,
+} from '../ui/v5/v5Icons'
+
+type DomainKey = 'today' | 'nutrition' | 'training' | 'health'
+
+const PRIMARY_TABS: Array<{
+  key: DomainKey
+  label: string
+  to: string
+  Icon: typeof IconNavHome
+}> = [
+  { key: 'today', label: 'Today', to: '/today', Icon: IconNavHome },
+  { key: 'nutrition', label: 'Nutrition', to: '/diary', Icon: IconUtensils },
+  { key: 'training', label: 'Training', to: '/training', Icon: IconDumbbell },
+  { key: 'health', label: 'Health', to: '/health', Icon: IconHeartPulse },
+]
+
+function isTabActive(key: DomainKey, pathname: string): boolean {
+  if (key === 'today') return pathname === '/today'
+  if (key === 'nutrition') {
+    return (
+      pathname.startsWith('/diary') ||
+      pathname.startsWith('/nutrition') ||
+      pathname.startsWith('/lookup') ||
+      pathname.startsWith('/products') ||
+      pathname.startsWith('/nevo') ||
+      pathname.startsWith('/submit-product')
+    )
+  }
+  if (key === 'training') return pathname.startsWith('/training')
+  if (key === 'health') {
+    return pathname.startsWith('/health') || pathname.startsWith('/sleep')
+  }
+  return false
+}
+
+const ROOT_PATHS = new Set(['/today', '/diary', '/nutrition', '/training', '/health'])
+
+function isRootRoute(pathname: string): boolean {
+  return ROOT_PATHS.has(pathname)
+}
+
+function isV5ShellRoute(pathname: string): boolean {
+  return (
+    isRootRoute(pathname) ||
+    pathname.startsWith('/diary') ||
+    pathname.startsWith('/nutrition') ||
+    pathname.startsWith('/lookup') ||
+    pathname.startsWith('/products') ||
+    pathname.startsWith('/nevo') ||
+    pathname.startsWith('/submit-product') ||
+    pathname.startsWith('/training') ||
+    pathname.startsWith('/health') ||
+    pathname.startsWith('/sleep')
+  )
+}
 
 export default function AppNavigation({
   loggedIn,
@@ -10,70 +69,80 @@ export default function AppNavigation({
   loggedIn: boolean
   canModerate: boolean
 }) {
-  const [quickLogOpen, setQuickLogOpen] = useState(false)
+  const { pathname } = useLocation()
+  const hideTopbarOnMobile = loggedIn && isV5ShellRoute(pathname)
+  const hideBottomNavOnMobile = !isRootRoute(pathname)
 
   return (
     <>
-      <header className="topbar app-topbar">
+      <header className={`v5-topbar ${hideTopbarOnMobile ? 'v5-topbar--mobile-hidden' : ''}`.trim()}>
         <Link to={loggedIn ? '/today' : '/'} className="brand">
           NutriTrack
         </Link>
         {loggedIn && (
-          <nav className="topnav desktop-nav" aria-label="Primary">
-            <NavLink to="/today">Dashboard</NavLink>
-            <NavLink to="/diary">Diary</NavLink>
-            <NavLink to="/health">Health</NavLink>
-            <NavLink to="/sleep">Sleep</NavLink>
-            <NavLink to="/analytics">Analytics</NavLink>
-            <NavLink to="/lookup">Lookup</NavLink>
-            {canModerate && <NavLink to="/moderation">Moderation</NavLink>}
-            <NavLink to="/settings">Settings</NavLink>
+          <nav className="v5-desktop-nav" aria-label="Primary">
+            {PRIMARY_TABS.map(({ key, label, to }) => {
+              const active = isTabActive(key, pathname)
+              return (
+                <Link
+                  key={key}
+                  to={to}
+                  data-domain={key}
+                  className={active ? 'is-active' : undefined}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  {label}
+                </Link>
+              )
+            })}
+            {canModerate && (
+              <Link
+                to="/moderation"
+                className={pathname.startsWith('/moderation') ? 'is-active' : undefined}
+                aria-current={pathname.startsWith('/moderation') ? 'page' : undefined}
+              >
+                Moderation
+              </Link>
+            )}
           </nav>
         )}
+        <div className="v5-topbar-actions">
+          <ThemeToggleButton />
+          {loggedIn && (
+            <Link
+              to="/settings"
+              className="v5-icon-link"
+              aria-label="Settings"
+              title="Settings"
+            >
+              <IconSettingsOutline />
+            </Link>
+          )}
+        </div>
       </header>
       {loggedIn && (
-        <>
-          <nav className="bottom-nav bottom-nav-split" aria-label="Primary mobile">
-            <NavLink to="/today" className="tab-link">
-              <IconHome className="tab-icon" />
-              <span>Dashboard</span>
-            </NavLink>
-            <NavLink to="/diary" className="tab-link">
-              <IconBook className="tab-icon" />
-              <span>Diary</span>
-            </NavLink>
-            <div className="bottom-nav-split-fab" role="group" aria-label="Quick logging">
-              <Link to="/lookup" className="bottom-nav-fab-primary" aria-label="Track food">
-                <IconPlus className="bottom-nav-fab-icon" />
-              </Link>
-              <button
-                type="button"
-                className="bottom-nav-fab-secondary"
-                aria-label="More logging options"
-                aria-haspopup="dialog"
-                aria-expanded={quickLogOpen}
-                onClick={() => setQuickLogOpen((current) => !current)}
+        <nav
+          className={`v5-bottom-nav ${hideBottomNavOnMobile ? 'v5-bottom-nav--hidden' : ''}`.trim()}
+          aria-label="Primary mobile"
+        >
+          {PRIMARY_TABS.map(({ key, label, to, Icon }) => {
+            const active = isTabActive(key, pathname)
+            return (
+              <Link
+                key={key}
+                to={to}
+                data-domain={key}
+                className={`v5-bottom-nav-item ${active ? 'is-active' : ''}`.trim()}
+                aria-current={active ? 'page' : undefined}
               >
-                <svg viewBox="0 0 24 24" className="preview-split-fab-chevron" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M7.4 14.6a1 1 0 0 1 0-1.4l3.9-3.9a1 1 0 0 1 1.4 0l3.9 3.9a1 1 0 0 1-1.4 1.4L12 11.4l-3.2 3.2a1 1 0 0 1-1.4 0z"
-                  />
-                </svg>
-              </button>
-            </div>
-            <NavLink to="/analytics" className="tab-link">
-              <IconBars className="tab-icon" />
-              <span>Analytics</span>
-            </NavLink>
-            <NavLink to="/settings" className="tab-link">
-              <IconGear className="tab-icon" />
-              <span>Settings</span>
-            </NavLink>
-          </nav>
-
-          <QuickLogSheet open={quickLogOpen} onClose={() => setQuickLogOpen(false)} />
-        </>
+                <span className="v5-bottom-nav-pill" aria-hidden="true">
+                  <Icon />
+                </span>
+                <span>{label}</span>
+              </Link>
+            )
+          })}
+        </nav>
       )}
     </>
   )

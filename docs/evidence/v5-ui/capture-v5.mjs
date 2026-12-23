@@ -846,7 +846,7 @@ function buildMockInitScript(theme, fixtures, options = {}) {
       if (p === '/api/diary/wellness/summary') {
         return json({
           date: u.searchParams.get('date') || DATE,
-          targets: { steps: F.activity.stepGoal, activeMinutes: 45, sleepMin: F.sleep.targetMin },
+          targets: { steps: F.activity.stepGoal, activeMinutes: 45, activeKcal: F.activity.activeGoalKcal, sleepMin: F.sleep.targetMin },
           sleep: { durationMinutes: F.sleep.asleepMin, source: 'HEALTH_CONNECT' },
           activity: { activeMinutes: 34, source: 'DIARY' },
           mood: { score: 4, label: 'Good' },
@@ -873,6 +873,7 @@ function buildMockInitScript(theme, fixtures, options = {}) {
             metrics: {
               STEPS: metricsParam.includes('STEPS') ? { sum: stepsArr[i], min: 0, max: 0, avg: 0, count: 1 } : null,
               ACTIVE_CALORIES: metricsParam.includes('ACTIVE_CALORIES') ? { sum: F.activity.activeKcal, min: 0, max: 0, avg: 0, count: 1 } : null,
+              TOTAL_CALORIES: metricsParam.includes('ACTIVE_CALORIES') ? { sum: F.activity.totalBurnedKcal, min: 0, max: 0, avg: 0, count: 1 } : null,
             },
           })),
         });

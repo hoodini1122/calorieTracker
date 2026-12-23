@@ -1,0 +1,985 @@
+/* v5 Health, Sleep, Stress & Vitals styles (spec/tokens.json) */
+
+.v5-domain-sleep {
+  background: var(--v5-sleep-surface);
+  color: var(--v5-sleep-ink);
+  min-height: 100vh;
+}
+
+.v5-domain-health {
+  background: var(--v5-surface);
+  color: var(--v5-ink);
+  min-height: 100vh;
+}
+
+/* Header date pill (Tue, 22 Dec v) */
+.v5-header-date-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.v5-header-date-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--v5-control);
+  color: var(--v5-ink);
+  box-shadow: var(--v5-card-shadow);
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.v5-header-date-btn:disabled {
+  cursor: default;
+}
+
+.v5-header-date-cal {
+  width: 14px;
+  height: 14px;
+  color: var(--v5-secondary);
+}
+
+.v5-header-date-chev {
+  width: 13px;
+  height: 13px;
+  color: var(--v5-secondary);
+}
+
+/* Root Health header (s12) */
+.v5-health-root-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--v5-top-header-h);
+}
+
+.v5-health-root-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.v5-sync-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+  color: var(--v5-secondary);
+}
+
+.v5-sync-row-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--v5-ink);
+  font-weight: 550;
+}
+
+.v5-sync-row-left svg {
+  width: 14px;
+  height: 14px;
+  color: var(--v5-nutrition-action);
+}
+
+/* Split Sleep hero card (s41, s52, s59) */
+.v5-sleep-hero-card {
+  border-radius: var(--v5-sleep-summary-radius);
+  overflow: hidden;
+  background: var(--v5-sleep-card);
+  box-shadow: var(--v5-card-shadow);
+  margin-bottom: 12px;
+}
+
+.v5-sleep-hero-sky {
+  position: relative;
+  height: 123px;
+  padding: 15px 17px 13px;
+  background-size: 100% auto;
+  background-position: right -8px;
+  background-repeat: no-repeat;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.v5-sleep-hero-sky--day {
+  background-color: #EEF0FA;
+  color: #211F2A;
+}
+
+.v5-sleep-hero-sky--dark {
+  background-color: #29254A;
+  color: #FFFFFF;
+}
+
+/* Compact Health summary Sleep hero (s12) */
+.v5-health-sleep-hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-decoration: none;
+  border-radius: var(--v5-sleep-summary-radius);
+  overflow: hidden;
+  height: 148px;
+  padding: 16px 17px;
+  background-size: 100% auto;
+  background-position: right -10px;
+  background-repeat: no-repeat;
+  box-shadow: var(--v5-card-shadow);
+}
+
+.v5-health-sleep-hero--day {
+  background-color: #EEF0FA;
+  color: #211F2A;
+}
+
+.v5-health-sleep-hero--dark {
+  background-color: #29254A;
+  color: #FFFFFF;
+}
+
+.v5-health-sleep-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.v5-health-sleep-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--v5-font-display);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.7px;
+}
+
+.v5-health-sleep-title-row svg {
+  width: 18px;
+  height: 18px;
+  color: var(--v5-sleep-action);
+}
+
+.v5-sleep-hero-eyebrow {
+  margin: 0;
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  font-weight: 550;
+  letter-spacing: -0.2px;
+  opacity: 0.92;
+}
+
+.v5-sleep-hero-duration {
+  margin: 2px 0 0;
+  font-family: var(--v5-font-display);
+  font-size: 36px;
+  font-weight: 750;
+  line-height: 1.05;
+  letter-spacing: -1.35px;
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+}
+
+.v5-sleep-hero-unit {
+  font-family: var(--v5-font-body);
+  font-size: 0.57em;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+  margin-left: 2px;
+  margin-right: 6px;
+}
+
+.v5-sleep-hero-target {
+  margin: 2px 0 0;
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  opacity: 0.78;
+}
+
+.v5-sleep-hero-sky--day .v5-sleep-hero-target,
+.v5-health-sleep-hero--day .v5-sleep-hero-target {
+  color: #4D4A5E;
+  opacity: 1;
+}
+
+.v5-sleep-hero-sky--dark .v5-sleep-hero-target,
+.v5-health-sleep-hero--dark .v5-sleep-hero-target {
+  color: #DDD7FE;
+  opacity: 1;
+}
+
+.v5-sleep-hero-progress {
+  width: 54%;
+}
+
+.v5-sleep-hero-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 11px 16px 12px;
+  background: var(--v5-sleep-card);
+  border-top: 1px solid var(--v5-sleep-divider);
+}
+
+.v5-sleep-hero-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.v5-sleep-hero-stat + .v5-sleep-hero-stat {
+  border-left: 1px solid var(--v5-sleep-divider);
+  padding-left: 12px;
+}
+
+.v5-sleep-hero-stat > span {
+  font-size: 11.5px;
+  color: var(--v5-sleep-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.v5-sleep-hero-stat strong > span[aria-hidden='true'] {
+  font-family: var(--v5-font-display);
+  font-size: 20px;
+  font-weight: 725;
+  letter-spacing: -0.6px;
+  color: var(--v5-sleep-ink);
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.v5-sleep-hero-stat strong {
+  font-family: var(--v5-font-display);
+  font-size: 20px;
+  font-weight: 725;
+  letter-spacing: -0.6px;
+  color: var(--v5-sleep-ink);
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.v5-sleep-stat-unit {
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  font-weight: 500;
+  margin-left: 2px;
+  margin-right: 4px;
+  color: var(--v5-sleep-secondary);
+}
+
+/* Section row helpers */
+.v5-sleep-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 0 8px;
+}
+
+.v5-sleep-section-title {
+  margin: 0;
+  font-family: var(--v5-font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+  color: var(--v5-sleep-ink);
+}
+
+.v5-sleep-link-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--v5-font-body);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--v5-sleep-action);
+  text-decoration: none;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+
+.v5-sleep-link-inline svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Sleep stages chart panel */
+.v5-sleep-chart-card {
+  background: var(--v5-sleep-card);
+  border-radius: var(--v5-card-radius);
+  padding: 15px 16px 13px;
+  box-shadow: var(--v5-card-shadow);
+  margin-bottom: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.v5-sleep-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v5-sleep-chart-title {
+  margin: 0;
+  font-family: var(--v5-font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+  color: var(--v5-sleep-ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v5-sleep-chart-title svg {
+  width: 17px;
+  height: 17px;
+}
+
+.v5-sleep-chart-unit {
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-left: 2px;
+}
+
+.v5-sleep-chart-interval {
+  font-family: var(--v5-font-body);
+  font-size: 12.5px;
+  color: var(--v5-sleep-secondary);
+  font-weight: 500;
+}
+
+.v5-sleep-chart-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+  min-height: 30px;
+}
+
+.v5-sleep-chart-hint {
+  font-size: 12.5px;
+  color: var(--v5-sleep-secondary);
+  letter-spacing: -0.15px;
+}
+
+.v5-sleep-readout-inline {
+  font-size: 12.5px;
+  color: var(--v5-sleep-ink);
+  letter-spacing: -0.15px;
+}
+
+.v5-movement-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--v5-sleep-secondary);
+}
+
+.v5-movement-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--v5-overlay-movement);
+}
+
+.v5-movement-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--v5-sleep-action-soft);
+  color: var(--v5-sleep-action);
+  font-family: var(--v5-font-body);
+  font-size: 12px;
+  font-weight: 650;
+  padding: 6px 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.v5-movement-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+
+.v5-movement-toggle.is-on {
+  background: var(--v5-sleep-action);
+  color: #FFFFFF;
+}
+
+[data-theme='dark'] .v5-movement-toggle.is-on {
+  background: var(--v5-sleep-action);
+  color: #1B112F;
+}
+
+.v5-movement-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.v5-sleep-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  touch-action: pan-y;
+  cursor: crosshair;
+  outline: none;
+}
+
+/* Compact Sleep stress spark row (s41, s52, s59) & Health Stress card (s12) */
+.v5-stress-spark-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--v5-sleep-card);
+  border-radius: var(--v5-card-radius);
+  padding: 13px 16px;
+  box-shadow: var(--v5-card-shadow);
+  text-decoration: none;
+  color: var(--v5-sleep-ink);
+  margin-top: 12px;
+}
+
+.v5-stress-spark-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.v5-stress-spark-copy strong {
+  font-family: var(--v5-font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.45px;
+}
+
+.v5-stress-spark-copy span {
+  font-size: 12px;
+  color: var(--v5-sleep-secondary);
+}
+
+.v5-stress-spark-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.v5-stress-spark-score {
+  font-family: var(--v5-font-display);
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -0.9px;
+  color: var(--v5-sleep-ink);
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.v5-stress-spark-score span {
+  font-family: var(--v5-font-body);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--v5-sleep-secondary);
+  margin-left: 1px;
+}
+
+/* Health s12 Stress card */
+.v5-health-stress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--v5-card);
+  border-radius: var(--v5-card-radius);
+  padding: 15px 17px;
+  box-shadow: var(--v5-card-shadow);
+  text-decoration: none;
+  color: var(--v5-ink);
+}
+
+.v5-health-stress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.v5-health-stress-body {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v5-health-stress-score {
+  font-family: var(--v5-font-display);
+  font-size: 32px;
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -1.2px;
+  margin: 2px 0 4px;
+}
+
+.v5-health-stress-score span {
+  font-family: var(--v5-font-body);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--v5-secondary);
+  margin-left: 2px;
+}
+
+/* Breakdown rows (s57) */
+.v5-stage-row {
+  display: grid;
+  gap: 5px;
+  padding: 6px 0;
+}
+
+.v5-stage-row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.v5-stage-label-name {
+  font-weight: 550;
+  color: var(--v5-sleep-ink);
+}
+
+.v5-stage-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 7px;
+}
+
+.v5-stage-row-meta {
+  font-size: 12.5px;
+  color: var(--v5-sleep-secondary);
+}
+
+.v5-stage-marker-key {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--v5-sleep-secondary);
+  margin-top: 8px;
+}
+
+.v5-stage-marker-tick {
+  display: inline-block;
+  width: 2.5px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--v5-ink);
+}
+
+/* Debt page (s43) */
+.v5-debt-hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.v5-debt-hero-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--v5-sleep-ink);
+}
+
+.v5-debt-hero-label svg {
+  width: 18px;
+  height: 18px;
+  color: var(--v5-sleep-action);
+}
+
+.v5-debt-badge {
+  background: var(--v5-sleep-action-soft);
+  color: var(--v5-sleep-action);
+  font-size: 12px;
+  font-weight: 650;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.v5-debt-totals-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--v5-sleep-divider);
+}
+
+.v5-debt-totals-pair > div + div {
+  border-left: 1px solid var(--v5-sleep-divider);
+  padding-left: 12px;
+}
+
+.v5-debt-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--v5-sleep-secondary);
+  margin: 4px 0 8px;
+}
+
+.v5-debt-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+
+.v5-debt-math-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  font-size: 14px;
+}
+
+.v5-debt-math-row + .v5-debt-math-row {
+  border-top: 1px solid var(--v5-sleep-divider);
+}
+
+/* Stress screens (s42 / s44) */
+.v5-stress-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v5-stress-score {
+  font-family: var(--v5-font-display);
+  font-size: 44px;
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -1.6px;
+  margin: 4px 0 0;
+  display: flex;
+  align-items: baseline;
+}
+
+.v5-stress-score span {
+  font-family: var(--v5-font-body);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--v5-secondary);
+  margin-left: 4px;
+}
+
+.v5-stress-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.v5-stress-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.v5-stress-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--v5-divider);
+}
+
+.v5-stress-stats-row > div + div {
+  border-left: 1px solid var(--v5-divider);
+  padding-left: 10px;
+}
+
+.v5-stress-stats-row span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--v5-secondary);
+  margin-bottom: 2px;
+}
+
+.v5-stress-stats-row strong {
+  font-family: var(--v5-font-display);
+  font-size: 19px;
+  font-weight: 725;
+  letter-spacing: -0.6px;
+  display: flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.v5-stress-stack-bar {
+  display: flex;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--v5-track);
+  gap: 2px;
+  margin: 12px 0 8px;
+}
+
+.v5-stress-stack-seg {
+  height: 100%;
+  border-radius: 2px;
+}
+
+.v5-stress-level-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 0;
+  font-size: 13.5px;
+}
+
+.v5-stress-level-row + .v5-stress-level-row {
+  border-top: 1px solid var(--v5-divider);
+}
+
+.v5-stress-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--v5-control-muted);
+  color: var(--v5-secondary);
+  border-radius: 16px;
+  padding: 12px 14px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  margin-top: 12px;
+}
+
+.v5-stress-note--sleep {
+  background: color-mix(in srgb, var(--v5-sleep-action) 9%, var(--v5-sleep-card));
+}
+
+.v5-stress-note svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--v5-secondary);
+}
+
+.v5-stress-note--sleep svg {
+  color: var(--v5-sleep-action);
+}
+
+/* Health s12 Activity card */
+.v5-activity-triple {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin-top: 10px;
+}
+
+.v5-activity-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 10px;
+}
+
+.v5-activity-stat + .v5-activity-stat {
+  border-left: 1px solid var(--v5-divider);
+  padding-left: 12px;
+  padding-right: 6px;
+}
+
+.v5-activity-stat-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--v5-secondary);
+}
+
+.v5-activity-stat-head svg {
+  width: 14px;
+  height: 14px;
+}
+
+.v5-activity-stat strong {
+  font-family: var(--v5-font-display);
+  font-size: 20.5px;
+  font-weight: 725;
+  letter-spacing: -0.7px;
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.v5-activity-stat .v5-sleep-stat-unit {
+  font-size: 11.5px;
+  font-weight: 500;
+  margin-left: 2px;
+}
+
+.v5-activity-stat small {
+  font-size: 11px;
+  color: var(--v5-secondary);
+}
+
+/* Vitals detail & overview (s45-s51) */
+.v5-vital-latest-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v5-vital-latest-left {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.v5-vital-icon-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.v5-vital-icon-badge svg {
+  width: 21px;
+  height: 21px;
+}
+
+.v5-vital-time-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.v5-vital-stats-triple {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--v5-divider);
+}
+
+.v5-vital-stats-triple > div + div {
+  border-left: 1px solid var(--v5-divider);
+  padding-left: 10px;
+}
+
+.v5-vital-stats-triple span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--v5-secondary);
+  margin-bottom: 2px;
+}
+
+.v5-vital-stats-triple strong {
+  font-family: var(--v5-font-display);
+  font-size: 19px;
+  font-weight: 725;
+  letter-spacing: -0.6px;
+}
+
+.v5-vital-stats-triple small {
+  font-family: var(--v5-font-body);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--v5-secondary);
+  margin-left: 2px;
+}
+
+.v5-vital-detail-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 4px 16px;
+}
+
+.v5-vital-detail-footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--v5-ink);
+}
+
+.v5-vital-detail-footer svg {
+  width: 15px;
+  height: 15px;
+}
+
+.v5-health-summary-strip {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 64px;
+}
+
+.v5-health-secondary-copy {
+  margin: 12px 0 10px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
