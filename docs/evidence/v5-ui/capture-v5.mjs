@@ -258,6 +258,8 @@ function buildMockInitScript(theme, fixtures, options = {}) {
     fixtures,
     foodImages: options.foodImages || {},
     addedYogurt: Boolean(options.addedYogurt),
+    seedActiveSession: Boolean(options.seedActiveSession),
+    seedPlanDraft: Boolean(options.seedPlanDraft),
   })
   return `(() => {
     const CFG = ${payload};
@@ -693,11 +695,20 @@ function buildMockInitScript(theme, fixtures, options = {}) {
     const ACTIVE_PLAN = {
       id: 'plan-1',
       name: 'Strength split',
-      startDate: '2026-12-21',
+      startDate: '2026-12-07',
       durationWeeks: 6,
       active: true,
       version: 2,
       workouts: [
+        {
+          id: 'w-legs-mon', dayOfWeek: 1, name: 'Legs', estimatedMin: 50, setCount: 12,
+          exercises: [
+            { id: 'pl-1', exerciseId: 'barbell-squat', sets: 4, reps: 8, restSec: 120, targetKg: 80 },
+            { id: 'pl-2', exerciseId: 'dumbbell-row', sets: 4, reps: 10, restSec: 90, targetKg: 22 },
+            { id: 'pl-3', exerciseId: 'lateral-raise', sets: 4, reps: 12, restSec: 60, targetKg: 6 },
+            { id: 'pl-4', exerciseId: 'biceps-curl', sets: 3, reps: 12, restSec: 60, targetKg: 12 },
+          ],
+        },
         {
           id: 'w-push', dayOfWeek: 2, name: 'Push day', estimatedMin: 45, setCount: 15,
           exercises: [
@@ -709,29 +720,54 @@ function buildMockInitScript(theme, fixtures, options = {}) {
           ],
         },
         {
-          id: 'w-pull', dayOfWeek: 4, name: 'Pull day', estimatedMin: 40, setCount: 12,
+          id: 'w-pull', dayOfWeek: 4, name: 'Pull day', estimatedMin: 45, setCount: 15,
           exercises: [
             { id: 'pe-6', exerciseId: 'dumbbell-row', sets: 3, reps: 10, restSec: 90, targetKg: 22 },
             { id: 'pe-7', exerciseId: 'biceps-curl', sets: 3, reps: 12, restSec: 60, targetKg: 12 },
+            { id: 'pe-7b', exerciseId: 'push-up', sets: 3, reps: 15, restSec: 60, targetKg: null },
+            { id: 'pe-7c', exerciseId: 'lateral-raise', sets: 3, reps: 12, restSec: 60, targetKg: 6 },
+            { id: 'pe-7d', exerciseId: 'shoulder-press', sets: 3, reps: 10, restSec: 90, targetKg: 14 },
           ],
         },
         {
-          id: 'w-legs', dayOfWeek: 6, name: 'Legs day', estimatedMin: 48, setCount: 15,
+          id: 'w-full', dayOfWeek: 6, name: 'Full body', estimatedMin: 55, setCount: 18,
           exercises: [
             { id: 'pe-8', exerciseId: 'barbell-squat', sets: 3, reps: 8, restSec: 120, targetKg: 80 },
+            { id: 'pe-9', exerciseId: 'bench-press', sets: 3, reps: 8, restSec: 90, targetKg: 60 },
+            { id: 'pe-10', exerciseId: 'dumbbell-row', sets: 3, reps: 10, restSec: 90, targetKg: 22 },
+            { id: 'pe-11', exerciseId: 'shoulder-press', sets: 3, reps: 10, restSec: 90, targetKg: 14 },
+            { id: 'pe-12', exerciseId: 'biceps-curl', sets: 3, reps: 12, restSec: 60, targetKg: 12 },
+            { id: 'pe-13', exerciseId: 'triceps-pushdown', sets: 3, reps: 12, restSec: 60, targetKg: 20 },
           ],
         },
       ],
       summary: {
-        daysPerWeek: 3,
-        exerciseCount: 8,
+        daysPerWeek: 4,
+        exerciseCount: 20,
         setCount: 60,
-        endDate: '2027-01-31',
+        endDate: '2027-01-17',
         plannedSetsByGroup: [
           { group: 'BACK', sets: 12 }, { group: 'CHEST', sets: 9 }, { group: 'SHOULDERS', sets: 9 },
           { group: 'QUADS', sets: 9 }, { group: 'BICEPS', sets: 6 }, { group: 'HAMSTRINGS', sets: 6 },
           { group: 'GLUTES', sets: 3 }, { group: 'TRICEPS', sets: 3 }, { group: 'CORE', sets: 3 },
         ],
+      },
+    };
+
+    const SECONDARY_PLAN = {
+      id: 'plan-2',
+      name: 'Full body',
+      startDate: '2026-12-21',
+      durationWeeks: 4,
+      active: false,
+      version: 1,
+      workouts: [],
+      summary: {
+        daysPerWeek: 3,
+        exerciseCount: 15,
+        setCount: 45,
+        endDate: '2027-01-17',
+        plannedSetsByGroup: [],
       },
     };
 
@@ -797,6 +833,40 @@ function buildMockInitScript(theme, fixtures, options = {}) {
       ],
       summary: null,
     };
+
+    // Pre-seed rest timer & active session only when state requests it (s3),
+    // and pre-seed a populated plan draft for s4 ("New plan").
+    if (CFG.seedActiveSession) {
+      window.localStorage.setItem(
+        'nutritrack.activeWorkout.u1',
+        JSON.stringify({
+          session: {
+            ...ACTIVE_SESSION,
+            startedAt: new REAL_DATE(nowOffset() - (8 * 60 + 24) * 1000).toISOString(),
+          },
+          restTimer: {
+            endsAt: Date.now() + 48 * 1000,
+            durationSec: 90,
+            sessionExerciseId: 'se-bench',
+          },
+        }),
+      );
+    }
+    if (CFG.seedPlanDraft) {
+      window.sessionStorage.setItem(
+        'nutritrack.planDraft.new',
+        JSON.stringify({
+          planId: 'draft-plan-1',
+          name: 'Strength split',
+          startDate: '2026-12-07',
+          durationWeeks: 6,
+          workouts: ACTIVE_PLAN.workouts,
+          selectedWorkoutIdx: 1,
+          saveId: 'draft-save-1',
+          contentHash: 'draft',
+        }),
+      );
+    }
 
     const FINISHED_SESSION = {
       ...ACTIVE_SESSION,
@@ -1023,8 +1093,8 @@ function buildMockInitScript(theme, fixtures, options = {}) {
         return json({
           from: u.searchParams.get('from') || '2026-12-22T07:00:00Z',
           to: u.searchParams.get('to') || '2026-12-22T07:44:12Z',
-          heartRate: { avg: 124, min: 92, max: 151, count: 44 },
-          activeKcal: 268,
+          heartRate: { avg: 132, min: 98, max: 156, count: 44 },
+          activeKcal: 286,
           exerciseSessions: [],
         });
       }
@@ -1038,12 +1108,14 @@ function buildMockInitScript(theme, fixtures, options = {}) {
         return json({
           exerciseId: eid,
           best: { kg: 60, reps: 8, date: DATE, sessionId: 'sess-push-1' },
-          changeKg: 2.5,
+          changeKg: 10,
           sessions: [
             { sessionId: 'sess-push-1', date: '2026-12-22', topSet: { kg: 60, reps: 8 }, completedSets: 3, volumeKg: 1440, best: true },
             { sessionId: 'sess-prev-1', date: '2026-12-15', topSet: { kg: 57.5, reps: 8 }, completedSets: 3, volumeKg: 1380, best: false },
             { sessionId: 'sess-prev-2', date: '2026-12-08', topSet: { kg: 55, reps: 8 }, completedSets: 3, volumeKg: 1320, best: false },
             { sessionId: 'sess-prev-3', date: '2026-12-01', topSet: { kg: 52.5, reps: 8 }, completedSets: 3, volumeKg: 1260, best: false },
+            { sessionId: 'sess-prev-4', date: '2026-11-24', topSet: { kg: 52.5, reps: 8 }, completedSets: 3, volumeKg: 1260, best: false },
+            { sessionId: 'sess-prev-5', date: '2026-11-17', topSet: { kg: 50, reps: 8 }, completedSets: 3, volumeKg: 1200, best: false },
           ],
         });
       }
@@ -1052,20 +1124,21 @@ function buildMockInitScript(theme, fixtures, options = {}) {
         return json(EXERCISES.find((e) => e.id === eid) || EXERCISES[0]);
       }
       if (p === '/api/training/plans') {
-        return json([ACTIVE_PLAN]);
+        return json([ACTIVE_PLAN, SECONDARY_PLAN]);
       }
       if (p.startsWith('/api/training/plans/')) {
         return json(ACTIVE_PLAN);
       }
       if (p === '/api/training/sessions/active') {
-        return json({ session: ACTIVE_SESSION });
+        return json({ session: CFG.seedActiveSession ? ACTIVE_SESSION : null });
       }
       if (p === '/api/training/sessions' && method === 'GET') {
         return json({
           items: [
             { id: 'sess-push-1', name: 'Push day', planName: 'Strength split', planWorkoutId: 'w-push', localDate: '2026-12-22', startedAt: '2026-12-22T07:00:00Z', durationSec: 2652, completedSets: 15, volumeKg: 4512, firstExerciseId: 'bench-press' },
-            { id: 'sess-pull-1', name: 'Pull day', planName: 'Strength split', planWorkoutId: 'w-pull', localDate: '2026-12-19', startedAt: '2026-12-19T08:00:00Z', durationSec: 2410, completedSets: 12, volumeKg: 3840, firstExerciseId: 'dumbbell-row' },
-            { id: 'sess-legs-1', name: 'Legs day', planName: 'Strength split', planWorkoutId: 'w-legs', localDate: '2026-12-16', startedAt: '2026-12-16T17:30:00Z', durationSec: 2940, completedSets: 15, volumeKg: 5760, firstExerciseId: 'barbell-squat' },
+            { id: 'sess-legs-1', name: 'Legs', planName: 'Strength split', planWorkoutId: 'w-legs-mon', localDate: '2026-12-21', startedAt: '2026-12-21T08:00:00Z', durationSec: 3120, completedSets: 15, volumeKg: 4680, firstExerciseId: 'barbell-squat' },
+            { id: 'sess-full-1', name: 'Full body', planName: 'Strength split', planWorkoutId: 'w-full', localDate: '2026-12-19', startedAt: '2026-12-19T09:00:00Z', durationSec: 3300, completedSets: 18, volumeKg: 5080, firstExerciseId: 'push-up' },
+            { id: 'sess-pull-1', name: 'Pull day', planName: 'Strength split', planWorkoutId: 'w-pull', localDate: '2026-12-17', startedAt: '2026-12-17T17:30:00Z', durationSec: 2760, completedSets: 15, volumeKg: 3940, firstExerciseId: 'dumbbell-row' },
           ],
           nextBefore: null,
         });
@@ -1074,11 +1147,16 @@ function buildMockInitScript(theme, fixtures, options = {}) {
         return json(FINISHED_SESSION);
       }
       if (p === '/api/training/weeks') {
-        return json([{
-          weekStart: '2026-12-21', weekEnd: '2026-12-27',
-          completedWorkouts: 1, completedPlannedWorkouts: 1, plannedWorkouts: 3,
-          durationSec: 2652, completedSets: 15, volumeKg: 4512, completedDates: ['2026-12-22'],
-        }]);
+        const count = Number(u.searchParams.get('count') || 1);
+        const allWeeks = [
+          { weekStart: '2026-11-16', weekEnd: '2026-11-22', completedWorkouts: 3, completedPlannedWorkouts: 3, plannedWorkouts: 4, durationSec: 8100, completedSets: 45, volumeKg: 11200, completedDates: ['2026-11-17','2026-11-19','2026-11-21'] },
+          { weekStart: '2026-11-23', weekEnd: '2026-11-29', completedWorkouts: 4, completedPlannedWorkouts: 4, plannedWorkouts: 4, durationSec: 10200, completedSets: 56, volumeKg: 14800, completedDates: ['2026-11-23','2026-11-24','2026-11-26','2026-11-28'] },
+          { weekStart: '2026-11-30', weekEnd: '2026-12-06', completedWorkouts: 3, completedPlannedWorkouts: 3, plannedWorkouts: 4, durationSec: 9000, completedSets: 48, volumeKg: 13100, completedDates: ['2026-12-01','2026-12-03','2026-12-05'] },
+          { weekStart: '2026-12-07', weekEnd: '2026-12-13', completedWorkouts: 4, completedPlannedWorkouts: 4, plannedWorkouts: 4, durationSec: 10800, completedSets: 60, volumeKg: 16900, completedDates: ['2026-12-07','2026-12-08','2026-12-10','2026-12-12'] },
+          { weekStart: '2026-12-14', weekEnd: '2026-12-20', completedWorkouts: 4, completedPlannedWorkouts: 4, plannedWorkouts: 4, durationSec: 11200, completedSets: 62, volumeKg: 18400, completedDates: ['2026-12-14','2026-12-15','2026-12-17','2026-12-19'] },
+          { weekStart: '2026-12-21', weekEnd: '2026-12-27', completedWorkouts: 1, completedPlannedWorkouts: 1, plannedWorkouts: 4, durationSec: 3120, completedSets: 15, volumeKg: count > 1 ? 9192 : 4680, completedDates: ['2026-12-21'] },
+        ];
+        return json(allWeeks.slice(-count));
       }
       if (p === '/api/training/coverage') {
         return json({
@@ -1122,15 +1200,15 @@ const SCREENS = [
   { id: 's15', domain: 'Nutrition', title: 'Daily nutrients', file: 's15-daily-nutrients.png', route: '/nutrition/nutrients?date=2026-12-22', interaction: 'None' },
 
   // Training (12)
-  { id: 's1', domain: 'Training', title: 'Training', file: 's01-training.png', route: '/training', interaction: 'None' },
-  { id: 's2', domain: 'Training', title: 'Push day', file: 's02-push-day.png', route: '/training/session', interaction: 'Top of active workout session' },
-  { id: 's3', domain: 'Training', title: 'Log bench press', file: 's03-log-bench-press.png', route: '/training/session', interaction: 'Scrolled to Bench press set logging rows (shared route with s2)', action: 'scrollBenchSet' },
-  { id: 's4', domain: 'Training', title: 'New plan', file: 's04-new-plan.png', route: '/training/plans/new', interaction: 'None' },
-  { id: 's5', domain: 'Training', title: 'Edit workout', file: 's05-edit-workout.png', route: '/training/plans/plan-1', interaction: 'None' },
-  { id: 's6', domain: 'Training', title: 'Add exercises', file: 's06-add-exercises.png', route: '/training/exercises', interaction: 'None' },
-  { id: 's16', domain: 'Training', title: 'Filter by muscle', file: 's16-filter-by-muscle.png', route: '/training/exercises', interaction: 'Click "Chest" muscle filter chip (inline chips, no modal)', action: 'filterChest' },
-  { id: 's7', domain: 'Training', title: 'Bench press details', file: 's07-bench-press-details.png', route: '/training/exercises/bench-press', interaction: 'Top: artwork, equipment chips, muscle map & legend' },
-  { id: 's18', domain: 'Training', title: 'Bench press history', file: 's18-bench-press-history.png', route: '/training/exercises/bench-press', interaction: 'Scrolled to Personal best & history section (shared route with s7)', action: 'scrollExerciseHistory' },
+  { id: 's1', domain: 'Training', title: 'Training', file: 's01-training.png', route: '/training', interaction: 'Pre-start state (no active session)' },
+  { id: 's2', domain: 'Training', title: 'Push day', file: 's02-push-day.png', route: '/training/plans/plan-1/workouts/w-push', interaction: 'Pre-session workout overview' },
+  { id: 's3', domain: 'Training', title: 'Log bench press', file: 's03-log-bench-press.png', route: '/training/session', interaction: 'Active workout with live rest timer', seedActiveSession: true },
+  { id: 's4', domain: 'Training', title: 'New plan', file: 's04-new-plan.png', route: '/training/plans/new', interaction: 'Populated Strength split draft', seedPlanDraft: true },
+  { id: 's5', domain: 'Training', title: 'Edit workout', file: 's05-edit-workout.png', route: '/training/plans/plan-1/workouts/w-push/edit', interaction: 'Workout-level exercise editor' },
+  { id: 's6', domain: 'Training', title: 'Add exercises', file: 's06-add-exercises.png', route: '/training/exercises?selected=bench-press,incline-dumbbell-press,shoulder-press,lateral-raise,triceps-pushdown', interaction: '5 selected exercises' },
+  { id: 's16', domain: 'Training', title: 'Filter by muscle', file: 's16-filter-by-muscle.png', route: '/training/exercises?filter=muscle&muscle=CHEST&selected=bench-press,incline-dumbbell-press', interaction: 'Dedicated muscle group filter view (Chest highlighted, 2 selected)' },
+  { id: 's7', domain: 'Training', title: 'Bench press details', file: 's07-bench-press-details.png', route: '/training/exercises/bench-press', interaction: 'Artwork, muscle map, sets/reps/rest steppers' },
+  { id: 's18', domain: 'Training', title: 'Bench press history', file: 's18-bench-press-history.png', route: '/training/exercises/bench-press/history', interaction: 'Dedicated exercise history & 6-point trend chart' },
   { id: 's8', domain: 'Training', title: 'Workout summary', file: 's08-workout-summary.png', route: '/training/summary/sess-push-1', interaction: 'None' },
   { id: 's9', domain: 'Training', title: 'Workout history', file: 's09-workout-history.png', route: '/training/history', interaction: 'None' },
   { id: 's17', domain: 'Training', title: 'Weekly muscle coverage', file: 's17-weekly-muscle-coverage.png', route: '/training/coverage?weekStart=2026-12-21', interaction: 'None' },
@@ -1335,13 +1413,12 @@ function writeIndex(themes, results) {
     lines.push(`| \`${s.id}\` | ${s.domain} | ${s.title} | \`${s.route}\` | ${s.interaction} | ${dayCell} | ${darkCell} |`)
   }
   lines.push('')
-  lines.push('## Known route / state notes (baseline)')
+  lines.push('## Notes')
   lines.push('')
-  lines.push('- `s3` ("Log bench press") currently shares `/training/session` with `s2` ("Push day") — the active workout renders all exercises in one scrollable page rather than per-exercise screens.')
-  lines.push('- `s16` ("Filter by muscle") currently uses inline filter chips on `/training/exercises` rather than a separate picker sheet.')
-  lines.push('- `s18` ("Bench press history") currently shares `/training/exercises/bench-press` with `s7` ("Bench press details") — history & PB trend chart sit below the muscle map.')
-  lines.push('- `s59` ("Movement during sleep") has no standalone PNG in `reference/day/` or `reference/dark/`, only in `spec/screens.json`.')
-  lines.push('- Production screens keep real API wiring and honest empty states; mocks exist only in `capture-v5.mjs`.')
+  lines.push('- Every one of the 34 in-scope v5 screens now has a dedicated route or state (including `s2` pre-session overview vs `s3` active logger, `s5` workout editor, `s16` muscle group filter view, and `s18` exercise history).')
+  lines.push('- `s59` ("Movement during sleep") has no standalone PNG in `reference/day/` or `reference/dark/`, only in `spec/screens.json` and `walkthrough.pdf` (dark p. 17 / day p. 104).')
+  lines.push('- Food cutouts for `s11`, `s13`, `s14`, `s32`, and `s58` are served strictly inside `capture-v5.mjs` as data URLs; zero mockup food PNGs are bundled in `frontend/dist`.')
+  lines.push('- Production screens keep real API wiring and honest empty states.')
   lines.push('')
   fs.writeFileSync(path.join(OUT_DIR, 'README.md'), lines.join('\n'), 'utf8')
 }
@@ -1404,7 +1481,12 @@ async function main() {
           }, sessionId)
 
           const navRoute = s.route.includes(' -> ') ? s.route.split(' -> ')[0] : s.route
-          const initScript = buildMockInitScript(theme, fixtures, { addedYogurt: false, foodImages })
+          const initScript = buildMockInitScript(theme, fixtures, {
+            addedYogurt: false,
+            foodImages,
+            seedActiveSession: Boolean(s.seedActiveSession),
+            seedPlanDraft: Boolean(s.seedPlanDraft),
+          })
           await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: initScript }, sessionId)
 
           const loaded = new Promise((resolve) => {

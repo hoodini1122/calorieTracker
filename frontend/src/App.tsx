@@ -20,8 +20,11 @@ import SettingsFeedbackSection from './pages/settings/SettingsFeedbackSection'
 import SleepV5Page from './pages/health/SleepV5Page'
 import TrainingHomePage from './pages/training/TrainingHomePage'
 import PlanEditorPage from './pages/training/PlanEditorPage'
+import WorkoutOverviewPage from './pages/training/WorkoutOverviewPage'
+import WorkoutEditorPage from './pages/training/WorkoutEditorPage'
 import ExerciseLibraryPage from './pages/training/ExerciseLibraryPage'
 import ExerciseDetailPage from './pages/training/ExerciseDetailPage'
+import ExerciseHistoryPage from './pages/training/ExerciseHistoryPage'
 import ActiveWorkoutPage from './pages/training/ActiveWorkoutPage'
 import WorkoutSummaryPage from './pages/training/WorkoutSummaryPage'
 import WorkoutHistoryPage from './pages/training/WorkoutHistoryPage'
@@ -250,6 +253,26 @@ export default function App() {
           }
         />
         <Route
+          path="/training/plans/:planId/workouts/:workoutId"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <WorkoutOverviewPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/training/plans/:planId/workouts/:workoutId/edit"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <WorkoutEditorPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
           path="/training/exercises"
           element={
             <RequireAuth>
@@ -265,6 +288,16 @@ export default function App() {
             <RequireAuth>
               <RequireOnboardingComplete>
                 <ExerciseDetailPage />
+              </RequireOnboardingComplete>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/training/exercises/:id/history"
+          element={
+            <RequireAuth>
+              <RequireOnboardingComplete>
+                <ExerciseHistoryPage />
               </RequireOnboardingComplete>
             </RequireAuth>
           }

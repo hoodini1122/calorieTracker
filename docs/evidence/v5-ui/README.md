@@ -17,15 +17,15 @@
 | `s14` | Nutrition | Food details | `/products/prod-greek-yogurt?meal=SNACK` | Set serving 150 g | [s14-food-details.png](day/s14-food-details.png) | [s14-food-details.png](dark/s14-food-details.png) |
 | `s32` | Nutrition | Snack added | `/products/prod-greek-yogurt?meal=SNACK -> /diary` | Add 150 g Greek yogurt to Snacks (shows undo banner + 1354 kcal) | [s32-snack-added.png](day/s32-snack-added.png) | [s32-snack-added.png](dark/s32-snack-added.png) |
 | `s15` | Nutrition | Daily nutrients | `/nutrition/nutrients?date=2026-12-22` | None | [s15-daily-nutrients.png](day/s15-daily-nutrients.png) | [s15-daily-nutrients.png](dark/s15-daily-nutrients.png) |
-| `s1` | Training | Training | `/training` | None | [s01-training.png](day/s01-training.png) | [s01-training.png](dark/s01-training.png) |
-| `s2` | Training | Push day | `/training/session` | Top of active workout session | [s02-push-day.png](day/s02-push-day.png) | [s02-push-day.png](dark/s02-push-day.png) |
-| `s3` | Training | Log bench press | `/training/session` | Scrolled to Bench press set logging rows (shared route with s2) | [s03-log-bench-press.png](day/s03-log-bench-press.png) | [s03-log-bench-press.png](dark/s03-log-bench-press.png) |
-| `s4` | Training | New plan | `/training/plans/new` | None | [s04-new-plan.png](day/s04-new-plan.png) | [s04-new-plan.png](dark/s04-new-plan.png) |
-| `s5` | Training | Edit workout | `/training/plans/plan-1` | None | [s05-edit-workout.png](day/s05-edit-workout.png) | [s05-edit-workout.png](dark/s05-edit-workout.png) |
-| `s6` | Training | Add exercises | `/training/exercises` | None | [s06-add-exercises.png](day/s06-add-exercises.png) | [s06-add-exercises.png](dark/s06-add-exercises.png) |
-| `s16` | Training | Filter by muscle | `/training/exercises` | Click "Chest" muscle filter chip (inline chips, no modal) | [s16-filter-by-muscle.png](day/s16-filter-by-muscle.png) | [s16-filter-by-muscle.png](dark/s16-filter-by-muscle.png) |
-| `s7` | Training | Bench press details | `/training/exercises/bench-press` | Top: artwork, equipment chips, muscle map & legend | [s07-bench-press-details.png](day/s07-bench-press-details.png) | [s07-bench-press-details.png](dark/s07-bench-press-details.png) |
-| `s18` | Training | Bench press history | `/training/exercises/bench-press` | Scrolled to Personal best & history section (shared route with s7) | [s18-bench-press-history.png](day/s18-bench-press-history.png) | [s18-bench-press-history.png](dark/s18-bench-press-history.png) |
+| `s1` | Training | Training | `/training` | Pre-start state (no active session) | [s01-training.png](day/s01-training.png) | [s01-training.png](dark/s01-training.png) |
+| `s2` | Training | Push day | `/training/plans/plan-1/workouts/w-push` | Pre-session workout overview | [s02-push-day.png](day/s02-push-day.png) | [s02-push-day.png](dark/s02-push-day.png) |
+| `s3` | Training | Log bench press | `/training/session` | Active workout with live rest timer | [s03-log-bench-press.png](day/s03-log-bench-press.png) | [s03-log-bench-press.png](dark/s03-log-bench-press.png) |
+| `s4` | Training | New plan | `/training/plans/new` | Populated Strength split draft | [s04-new-plan.png](day/s04-new-plan.png) | [s04-new-plan.png](dark/s04-new-plan.png) |
+| `s5` | Training | Edit workout | `/training/plans/plan-1/workouts/w-push/edit` | Workout-level exercise editor | [s05-edit-workout.png](day/s05-edit-workout.png) | [s05-edit-workout.png](dark/s05-edit-workout.png) |
+| `s6` | Training | Add exercises | `/training/exercises?selected=bench-press,incline-dumbbell-press,shoulder-press,lateral-raise,triceps-pushdown` | 5 selected exercises | [s06-add-exercises.png](day/s06-add-exercises.png) | [s06-add-exercises.png](dark/s06-add-exercises.png) |
+| `s16` | Training | Filter by muscle | `/training/exercises?filter=muscle&muscle=CHEST&selected=bench-press,incline-dumbbell-press` | Dedicated muscle group filter view (Chest highlighted, 2 selected) | [s16-filter-by-muscle.png](day/s16-filter-by-muscle.png) | [s16-filter-by-muscle.png](dark/s16-filter-by-muscle.png) |
+| `s7` | Training | Bench press details | `/training/exercises/bench-press` | Artwork, muscle map, sets/reps/rest steppers | [s07-bench-press-details.png](day/s07-bench-press-details.png) | [s07-bench-press-details.png](dark/s07-bench-press-details.png) |
+| `s18` | Training | Bench press history | `/training/exercises/bench-press/history` | Dedicated exercise history & 6-point trend chart | [s18-bench-press-history.png](day/s18-bench-press-history.png) | [s18-bench-press-history.png](dark/s18-bench-press-history.png) |
 | `s8` | Training | Workout summary | `/training/summary/sess-push-1` | None | [s08-workout-summary.png](day/s08-workout-summary.png) | [s08-workout-summary.png](dark/s08-workout-summary.png) |
 | `s9` | Training | Workout history | `/training/history` | None | [s09-workout-history.png](day/s09-workout-history.png) | [s09-workout-history.png](dark/s09-workout-history.png) |
 | `s17` | Training | Weekly muscle coverage | `/training/coverage?weekStart=2026-12-21` | None | [s17-weekly-muscle-coverage.png](day/s17-weekly-muscle-coverage.png) | [s17-weekly-muscle-coverage.png](dark/s17-weekly-muscle-coverage.png) |
@@ -45,10 +45,9 @@
 | `s50` | Health | Respiratory rate | `/health/vitals/respiratory-rate?date=2026-12-22` | None | [s50-respiratory-rate.png](day/s50-respiratory-rate.png) | [s50-respiratory-rate.png](dark/s50-respiratory-rate.png) |
 | `s51` | Health | Temperature | `/health/vitals/temperature?date=2026-12-22` | None | [s51-temperature.png](day/s51-temperature.png) | [s51-temperature.png](dark/s51-temperature.png) |
 
-## Known route / state notes (baseline)
+## Notes
 
-- `s3` ("Log bench press") currently shares `/training/session` with `s2` ("Push day") — the active workout renders all exercises in one scrollable page rather than per-exercise screens.
-- `s16` ("Filter by muscle") currently uses inline filter chips on `/training/exercises` rather than a separate picker sheet.
-- `s18` ("Bench press history") currently shares `/training/exercises/bench-press` with `s7` ("Bench press details") — history & PB trend chart sit below the muscle map.
-- `s59` ("Movement during sleep") has no standalone PNG in `reference/day/` or `reference/dark/`, only in `spec/screens.json`.
-- Production screens keep real API wiring and honest empty states; mocks exist only in `capture-v5.mjs`.
+- Every one of the 34 in-scope v5 screens now has a dedicated route or state (including `s2` pre-session overview vs `s3` active logger, `s5` workout editor, `s16` muscle group filter view, and `s18` exercise history).
+- `s59` ("Movement during sleep") has no standalone PNG in `reference/day/` or `reference/dark/`, only in `spec/screens.json` and `walkthrough.pdf` (dark p. 17 / day p. 104).
+- Food cutouts for `s11`, `s13`, `s14`, `s32`, and `s58` are served strictly inside `capture-v5.mjs` as data URLs; zero mockup food PNGs are bundled in `frontend/dist`.
+- Production screens keep real API wiring and honest empty states.

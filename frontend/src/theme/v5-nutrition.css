@@ -936,9 +936,9 @@
   height: 18px;
 }
 
-.v5-meal-add-btn--solid {
-  background: var(--v5-nutrition-action);
-  color: var(--v5-nutrition-on-action);
+[data-theme='dark'] .v5-meal-add-btn--solid {
+  background: #235A42;
+  color: #E7FFF2;
 }
 
 .v5-food-list {
@@ -1269,8 +1269,8 @@
 }
 
 [data-theme='dark'] .v5-lookup-chip.is-active {
-  background: #296146;
-  color: #E7FFF2;
+  background: #75E3AA;
+  color: #0A2B1D;
 }
 
 .v5-lookup-chip svg {
