@@ -1,0 +1,2017 @@
+{
+  "version": 5,
+  "usage": "IDs denote example states. Page numbers start at 1. Prototype destinations exclude the theme button and reflect the walkthrough, including shortcuts. Component names are suggestions.",
+  "boards": [
+    {
+      "page": 1,
+      "title": "Sleep & vital overlays",
+      "leftToRight": [
+        "s41",
+        "s52",
+        "s57"
+      ]
+    },
+    {
+      "page": 2,
+      "title": "Nutrition",
+      "leftToRight": [
+        "s11",
+        "s13",
+        "s14"
+      ]
+    },
+    {
+      "page": 3,
+      "title": "Daily overview",
+      "leftToRight": [
+        "s10",
+        "s12",
+        "s42"
+      ]
+    },
+    {
+      "page": 4,
+      "title": "Overnight health",
+      "leftToRight": [
+        "s43",
+        "s44",
+        "s45"
+      ]
+    },
+    {
+      "page": 5,
+      "title": "Vital signs",
+      "leftToRight": [
+        "s46",
+        "s47",
+        "s48"
+      ]
+    },
+    {
+      "page": 6,
+      "title": "Oxygen, breathing & temperature",
+      "leftToRight": [
+        "s49",
+        "s50",
+        "s51"
+      ]
+    },
+    {
+      "page": 7,
+      "title": "Food & nutrients",
+      "leftToRight": [
+        "s58",
+        "s32",
+        "s15"
+      ]
+    },
+    {
+      "page": 8,
+      "title": "Training",
+      "leftToRight": [
+        "s1",
+        "s2",
+        "s3"
+      ]
+    },
+    {
+      "page": 9,
+      "title": "Workout planning",
+      "leftToRight": [
+        "s4",
+        "s5",
+        "s6"
+      ]
+    },
+    {
+      "page": 10,
+      "title": "Muscle targeting",
+      "leftToRight": [
+        "s16",
+        "s7",
+        "s17"
+      ]
+    },
+    {
+      "page": 11,
+      "title": "Workout progress",
+      "leftToRight": [
+        "s8",
+        "s9",
+        "s18"
+      ]
+    }
+  ],
+  "states": [
+    {
+      "id": "s41",
+      "title": "Sleep",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 1,
+        "day": 88
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s59",
+        "s45",
+        "s52",
+        "s53",
+        "s54",
+        "s55",
+        "s56",
+        "s44"
+      ],
+      "boardPage": 1,
+      "position": "left",
+      "images": {
+        "dark": "reference/dark/s41-sleep.png",
+        "day": "reference/day/s41-sleep.png"
+      }
+    },
+    {
+      "id": "s52",
+      "title": "Heart rate overlay at 03:21",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 2,
+        "day": 89
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s60",
+        "s61",
+        "s62",
+        "s63",
+        "s59",
+        "s45",
+        "s41",
+        "s53",
+        "s54",
+        "s55",
+        "s56",
+        "s44"
+      ],
+      "boardPage": 1,
+      "position": "middle",
+      "images": {
+        "dark": "reference/dark/s52-heart-rate-overlay-at-03-21.png",
+        "day": "reference/day/s52-heart-rate-overlay-at-03-21.png"
+      }
+    },
+    {
+      "id": "s57",
+      "title": "Sleep-stage breakdown",
+      "suggestedComponent": "sleepBreakdown",
+      "pdfPages": {
+        "dark": 3,
+        "day": 90
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s41",
+        "s45",
+        "s52",
+        "s53",
+        "s54",
+        "s55",
+        "s56"
+      ],
+      "boardPage": 1,
+      "position": "right",
+      "images": {
+        "dark": "reference/dark/s57-sleep-stage-breakdown.png",
+        "day": "reference/day/s57-sleep-stage-breakdown.png"
+      }
+    },
+    {
+      "id": "s11",
+      "title": "Nutrition",
+      "suggestedComponent": "nutrition",
+      "pdfPages": {
+        "dark": 4,
+        "day": 91
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s15",
+        "s13",
+        "s14",
+        "s10",
+        "s1",
+        "s12"
+      ],
+      "boardPage": 2,
+      "position": "left",
+      "images": {
+        "dark": "reference/dark/s11-nutrition.png",
+        "day": "reference/day/s11-nutrition.png"
+      }
+    },
+    {
+      "id": "s13",
+      "title": "Add food",
+      "suggestedComponent": "addFood",
+      "pdfPages": {
+        "dark": 5,
+        "day": 92
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s11",
+        "s58",
+        "s14"
+      ],
+      "boardPage": 2,
+      "position": "middle",
+      "images": {
+        "dark": "reference/dark/s13-add-food.png",
+        "day": "reference/day/s13-add-food.png"
+      }
+    },
+    {
+      "id": "s14",
+      "title": "Food details",
+      "suggestedComponent": "foodDetail",
+      "pdfPages": {
+        "dark": 6,
+        "day": 93
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s13",
+        "s15",
+        "s32"
+      ],
+      "boardPage": 2,
+      "position": "right",
+      "images": {
+        "dark": "reference/dark/s14-food-details.png",
+        "day": "reference/day/s14-food-details.png"
+      }
+    },
+    {
+      "id": "s12",
+      "title": "Health summary",
+      "suggestedComponent": "health",
+      "pdfPages": {
+        "dark": 7,
+        "day": 94
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s41",
+        "s42",
+        "s46",
+        "s47",
+        "s49",
+        "s48",
+        "s50",
+        "s51",
+        "s10",
+        "s11",
+        "s1"
+      ],
+      "boardPage": 3,
+      "position": "middle",
+      "images": {
+        "dark": "reference/dark/s12-health-summary.png",
+        "day": "reference/day/s12-health-summary.png"
+      }
+    },
+    {
+      "id": "s42",
+      "title": "Stress while awake",
+      "suggestedComponent": "stress",
+      "pdfPages": {
+        "dark": 8,
+        "day": 95
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s12",
+        "s44"
+      ],
+      "boardPage": 3,
+      "position": "right",
+      "images": {
+        "dark": "reference/dark/s42-stress-while-awake.png",
+        "day": "reference/day/s42-stress-while-awake.png"
+      }
+    },
+    {
+      "id": "s43",
+      "title": "Sleep debt",
+      "suggestedComponent": "sleepDebt",
+      "pdfPages": {
+        "dark": 9,
+        "day": 96
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s41"
+      ],
+      "boardPage": 4,
+      "position": "left",
+      "images": {
+        "dark": "reference/dark/s43-sleep-debt.png",
+        "day": "reference/day/s43-sleep-debt.png"
+      }
+    },
+    {
+      "id": "s44",
+      "title": "Sleep stress",
+      "suggestedComponent": "stress",
+      "pdfPages": {
+        "dark": 10,
+        "day": 97
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s41",
+        "s42"
+      ],
+      "boardPage": 4,
+      "position": "middle",
+      "images": {
+        "dark": "reference/dark/s44-sleep-stress.png",
+        "day": "reference/day/s44-sleep-stress.png"
+      }
+    },
+    {
+      "id": "s45",
+      "title": "Overnight vitals",
+      "suggestedComponent": "vitals",
+      "pdfPages": {
+        "dark": 11,
+        "day": 98
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s41",
+        "s46",
+        "s47",
+        "s80",
+        "s81",
+        "s82",
+        "s83",
+        "s52"
+      ],
+      "boardPage": 4,
+      "position": "right",
+      "images": {
+        "dark": "reference/dark/s45-overnight-vitals.png",
+        "day": "reference/day/s45-overnight-vitals.png"
+      }
+    },
+    {
+      "id": "s46",
+      "title": "Vitals",
+      "suggestedComponent": "vitals",
+      "pdfPages": {
+        "dark": 12,
+        "day": 99
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s12",
+        "s45",
+        "s47",
+        "s84",
+        "s85",
+        "s86",
+        "s87",
+        "s52"
+      ],
+      "boardPage": 5,
+      "position": "left",
+      "images": {
+        "dark": "reference/dark/s46-vitals.png",
+        "day": "reference/day/s46-vitals.png"
+      }
+    },
+    {
+      "id": "s53",
+      "title": "SpO₂ overlay at 03:21",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 13,
+        "day": 100
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s64",
+        "s65",
+        "s66",
+        "s67",
+        "s59",
+        "s45",
+        "s52",
+        "s41",
+        "s54",
+        "s55",
+        "s56",
+        "s44"
+      ]
+    },
+    {
+      "id": "s54",
+      "title": "HRV overlay at 03:21",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 14,
+        "day": 101
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s68",
+        "s69",
+        "s70",
+        "s71",
+        "s59",
+        "s45",
+        "s52",
+        "s53",
+        "s41",
+        "s55",
+        "s56",
+        "s44"
+      ]
+    },
+    {
+      "id": "s55",
+      "title": "Respiratory rate overlay at 03:21",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 15,
+        "day": 102
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s72",
+        "s73",
+        "s74",
+        "s75",
+        "s59",
+        "s45",
+        "s52",
+        "s53",
+        "s54",
+        "s41",
+        "s56",
+        "s44"
+      ]
+    },
+    {
+      "id": "s56",
+      "title": "Temperature overlay at 03:21",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 16,
+        "day": 103
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s76",
+        "s77",
+        "s78",
+        "s79",
+        "s59",
+        "s45",
+        "s52",
+        "s53",
+        "s54",
+        "s55",
+        "s41",
+        "s44"
+      ]
+    },
+    {
+      "id": "s59",
+      "title": "Movement during sleep",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 17,
+        "day": 104
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s41",
+        "s45",
+        "s52",
+        "s53",
+        "s54",
+        "s55",
+        "s56",
+        "s44"
+      ]
+    },
+    {
+      "id": "s47",
+      "title": "Heart rate",
+      "suggestedComponent": "vitalTrend",
+      "pdfPages": {
+        "dark": 18,
+        "day": 105
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s46",
+        "s45",
+        "s41"
+      ],
+      "boardPage": 5,
+      "position": "middle",
+      "images": {
+        "dark": "reference/dark/s47-heart-rate.png",
+        "day": "reference/day/s47-heart-rate.png"
+      }
+    },
+    {
+      "id": "s48",
+      "title": "Heart rate variability",
+      "suggestedComponent": "vitalTrend",
+      "pdfPages": {
+        "dark": 19,
+        "day": 106
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s85",
+        "s81",
+        "s41"
+      ],
+      "boardPage": 5,
+      "position": "right",
+      "images": {
+        "dark": "reference/dark/s48-heart-rate-variability.png",
+        "day": "reference/day/s48-heart-rate-variability.png"
+      }
+    },
+    {
+      "id": "s49",
+      "title": "Blood oxygen",
+      "suggestedComponent": "vitalTrend",
+      "pdfPages": {
+        "dark": 20,
+        "day": 107
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s84",
+        "s80",
+        "s41"
+      ],
+      "boardPage": 6,
+      "position": "left",
+      "images": {
+        "dark": "reference/dark/s49-blood-oxygen.png",
+        "day": "reference/day/s49-blood-oxygen.png"
+      }
+    },
+    {
+      "id": "s50",
+      "title": "Respiratory rate",
+      "suggestedComponent": "vitalTrend",
+      "pdfPages": {
+        "dark": 21,
+        "day": 108
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s86",
+        "s82",
+        "s41"
+      ],
+      "boardPage": 6,
+      "position": "middle",
+      "images": {
+        "dark": "reference/dark/s50-respiratory-rate.png",
+        "day": "reference/day/s50-respiratory-rate.png"
+      }
+    },
+    {
+      "id": "s51",
+      "title": "Temperature",
+      "suggestedComponent": "vitalTrend",
+      "pdfPages": {
+        "dark": 22,
+        "day": 109
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s87",
+        "s83",
+        "s41"
+      ],
+      "boardPage": 6,
+      "position": "right",
+      "images": {
+        "dark": "reference/dark/s51-temperature.png",
+        "day": "reference/day/s51-temperature.png"
+      }
+    },
+    {
+      "id": "s10",
+      "title": "Today",
+      "suggestedComponent": "today",
+      "pdfPages": {
+        "dark": 23,
+        "day": 110
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s11",
+        "s2",
+        "s12",
+        "s1"
+      ],
+      "boardPage": 3,
+      "position": "left",
+      "images": {
+        "dark": "reference/dark/s10-today.png",
+        "day": "reference/day/s10-today.png"
+      }
+    },
+    {
+      "id": "s58",
+      "title": "Food search",
+      "suggestedComponent": "foodSearch",
+      "pdfPages": {
+        "dark": 24,
+        "day": 111
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s13",
+        "s14"
+      ],
+      "boardPage": 7,
+      "position": "left",
+      "images": {
+        "dark": "reference/dark/s58-food-search.png",
+        "day": "reference/day/s58-food-search.png"
+      }
+    },
+    {
+      "id": "s32",
+      "title": "Snack added",
+      "suggestedComponent": "nutrition",
+      "pdfPages": {
+        "dark": 25,
+        "day": 112
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s15",
+        "s11",
+        "s13",
+        "s10",
+        "s1",
+        "s12"
+      ],
+      "boardPage": 7,
+      "position": "middle",
+      "images": {
+        "dark": "reference/dark/s32-snack-added.png",
+        "day": "reference/day/s32-snack-added.png"
+      }
+    },
+    {
+      "id": "s15",
+      "title": "Daily nutrients",
+      "suggestedComponent": "nutrients",
+      "pdfPages": {
+        "dark": 26,
+        "day": 113
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s11"
+      ],
+      "boardPage": 7,
+      "position": "right",
+      "images": {
+        "dark": "reference/dark/s15-daily-nutrients.png",
+        "day": "reference/day/s15-daily-nutrients.png"
+      }
+    },
+    {
+      "id": "s1",
+      "title": "Training",
+      "suggestedComponent": "training",
+      "pdfPages": {
+        "dark": 27,
+        "day": 114
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s9",
+        "s4",
+        "s2",
+        "s17",
+        "s10",
+        "s11",
+        "s12"
+      ],
+      "boardPage": 8,
+      "position": "left",
+      "images": {
+        "dark": "reference/dark/s01-training.png",
+        "day": "reference/day/s01-training.png"
+      }
+    },
+    {
+      "id": "s2",
+      "title": "Push day",
+      "suggestedComponent": "workout",
+      "pdfPages": {
+        "dark": 28,
+        "day": 115
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s1",
+        "s5",
+        "s7",
+        "s23",
+        "s24",
+        "s25",
+        "s26",
+        "s3"
+      ],
+      "boardPage": 8,
+      "position": "middle",
+      "images": {
+        "dark": "reference/dark/s02-push-day.png",
+        "day": "reference/day/s02-push-day.png"
+      }
+    },
+    {
+      "id": "s3",
+      "title": "Log bench press",
+      "suggestedComponent": "logSet",
+      "pdfPages": {
+        "dark": 29,
+        "day": 116
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s8",
+        "s35",
+        "s27",
+        "s19"
+      ],
+      "boardPage": 8,
+      "position": "right",
+      "images": {
+        "dark": "reference/dark/s03-log-bench-press.png",
+        "day": "reference/day/s03-log-bench-press.png"
+      }
+    },
+    {
+      "id": "s4",
+      "title": "New plan",
+      "suggestedComponent": "planEditor",
+      "pdfPages": {
+        "dark": 30,
+        "day": 117
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s1",
+        "s5",
+        "s17"
+      ],
+      "boardPage": 9,
+      "position": "left",
+      "images": {
+        "dark": "reference/dark/s04-new-plan.png",
+        "day": "reference/day/s04-new-plan.png"
+      }
+    },
+    {
+      "id": "s5",
+      "title": "Edit workout",
+      "suggestedComponent": "workoutEditor",
+      "pdfPages": {
+        "dark": 31,
+        "day": 118
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s4",
+        "s7",
+        "s23",
+        "s24",
+        "s25",
+        "s26",
+        "s6",
+        "s2"
+      ],
+      "boardPage": 9,
+      "position": "middle",
+      "images": {
+        "dark": "reference/dark/s05-edit-workout.png",
+        "day": "reference/day/s05-edit-workout.png"
+      }
+    },
+    {
+      "id": "s6",
+      "title": "Add exercises",
+      "suggestedComponent": "exercisePicker",
+      "pdfPages": {
+        "dark": 32,
+        "day": 119
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s5",
+        "s16",
+        "s7",
+        "s23",
+        "s24",
+        "s25",
+        "s26"
+      ],
+      "boardPage": 9,
+      "position": "right",
+      "images": {
+        "dark": "reference/dark/s06-add-exercises.png",
+        "day": "reference/day/s06-add-exercises.png"
+      }
+    },
+    {
+      "id": "s7",
+      "title": "Bench press details",
+      "suggestedComponent": "exerciseDetail",
+      "pdfPages": {
+        "dark": 33,
+        "day": 120
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s18",
+        "s5"
+      ],
+      "boardPage": 10,
+      "position": "middle",
+      "images": {
+        "dark": "reference/dark/s07-bench-press-details.png",
+        "day": "reference/day/s07-bench-press-details.png"
+      }
+    },
+    {
+      "id": "s8",
+      "title": "Workout summary",
+      "suggestedComponent": "workoutSummary",
+      "pdfPages": {
+        "dark": 34,
+        "day": 121
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s40",
+        "s18"
+      ],
+      "boardPage": 11,
+      "position": "left",
+      "images": {
+        "dark": "reference/dark/s08-workout-summary.png",
+        "day": "reference/day/s08-workout-summary.png"
+      }
+    },
+    {
+      "id": "s9",
+      "title": "Workout history",
+      "suggestedComponent": "workoutHistory",
+      "pdfPages": {
+        "dark": 35,
+        "day": 122
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s1",
+        "s8"
+      ],
+      "boardPage": 11,
+      "position": "middle",
+      "images": {
+        "dark": "reference/dark/s09-workout-history.png",
+        "day": "reference/day/s09-workout-history.png"
+      }
+    },
+    {
+      "id": "s16",
+      "title": "Filter by muscle",
+      "suggestedComponent": "musclePicker",
+      "pdfPages": {
+        "dark": 36,
+        "day": 123
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s6",
+        "s7",
+        "s23",
+        "s34"
+      ],
+      "boardPage": 10,
+      "position": "left",
+      "images": {
+        "dark": "reference/dark/s16-filter-by-muscle.png",
+        "day": "reference/day/s16-filter-by-muscle.png"
+      }
+    },
+    {
+      "id": "s17",
+      "title": "Weekly muscle coverage",
+      "suggestedComponent": "planCoverage",
+      "pdfPages": {
+        "dark": 37,
+        "day": 124
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s1",
+        "s33"
+      ],
+      "boardPage": 10,
+      "position": "right",
+      "images": {
+        "dark": "reference/dark/s17-weekly-muscle-coverage.png",
+        "day": "reference/day/s17-weekly-muscle-coverage.png"
+      }
+    },
+    {
+      "id": "s18",
+      "title": "Bench press history",
+      "suggestedComponent": "exerciseHistory",
+      "pdfPages": {
+        "dark": 38,
+        "day": 125
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s9",
+        "s7",
+        "s8"
+      ],
+      "boardPage": 11,
+      "position": "right",
+      "images": {
+        "dark": "reference/dark/s18-bench-press-history.png",
+        "day": "reference/day/s18-bench-press-history.png"
+      }
+    },
+    {
+      "id": "s19",
+      "title": "Log incline dumbbell press",
+      "suggestedComponent": "logSet",
+      "pdfPages": {
+        "dark": 39,
+        "day": 126
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s8",
+        "s36",
+        "s28",
+        "s20"
+      ]
+    },
+    {
+      "id": "s20",
+      "title": "Log shoulder press",
+      "suggestedComponent": "logSet",
+      "pdfPages": {
+        "dark": 40,
+        "day": 127
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s8",
+        "s37",
+        "s29",
+        "s21"
+      ]
+    },
+    {
+      "id": "s21",
+      "title": "Log lateral raise",
+      "suggestedComponent": "logSet",
+      "pdfPages": {
+        "dark": 41,
+        "day": 128
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s8",
+        "s38",
+        "s30",
+        "s22"
+      ]
+    },
+    {
+      "id": "s22",
+      "title": "Log triceps pushdown",
+      "suggestedComponent": "logSet",
+      "pdfPages": {
+        "dark": 42,
+        "day": 129
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s8",
+        "s39",
+        "s31"
+      ]
+    },
+    {
+      "id": "s23",
+      "title": "Incline dumbbell press",
+      "suggestedComponent": "exerciseDetail",
+      "pdfPages": {
+        "dark": 43,
+        "day": 130
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s5"
+      ]
+    },
+    {
+      "id": "s24",
+      "title": "Shoulder press",
+      "suggestedComponent": "exerciseDetail",
+      "pdfPages": {
+        "dark": 44,
+        "day": 131
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s5"
+      ]
+    },
+    {
+      "id": "s25",
+      "title": "Lateral raise",
+      "suggestedComponent": "exerciseDetail",
+      "pdfPages": {
+        "dark": 45,
+        "day": 132
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s5"
+      ]
+    },
+    {
+      "id": "s26",
+      "title": "Triceps pushdown",
+      "suggestedComponent": "exerciseDetail",
+      "pdfPages": {
+        "dark": 46,
+        "day": 133
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s5"
+      ]
+    },
+    {
+      "id": "s27",
+      "title": "Bench press complete",
+      "suggestedComponent": "logSet",
+      "pdfPages": {
+        "dark": 47,
+        "day": 134
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s8",
+        "s35",
+        "s3",
+        "s19"
+      ]
+    },
+    {
+      "id": "s28",
+      "title": "Incline dumbbell press complete",
+      "suggestedComponent": "logSet",
+      "pdfPages": {
+        "dark": 48,
+        "day": 135
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s8",
+        "s36",
+        "s19",
+        "s20"
+      ]
+    },
+    {
+      "id": "s29",
+      "title": "Shoulder press complete",
+      "suggestedComponent": "logSet",
+      "pdfPages": {
+        "dark": 49,
+        "day": 136
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s8",
+        "s37",
+        "s20",
+        "s21"
+      ]
+    },
+    {
+      "id": "s30",
+      "title": "Lateral raise complete",
+      "suggestedComponent": "logSet",
+      "pdfPages": {
+        "dark": 50,
+        "day": 137
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s8",
+        "s38",
+        "s21",
+        "s22"
+      ]
+    },
+    {
+      "id": "s31",
+      "title": "Triceps pushdown complete",
+      "suggestedComponent": "logSet",
+      "pdfPages": {
+        "dark": 51,
+        "day": 138
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s2",
+        "s8",
+        "s39",
+        "s22"
+      ]
+    },
+    {
+      "id": "s33",
+      "title": "Edit plan",
+      "suggestedComponent": "planEditor",
+      "pdfPages": {
+        "dark": 52,
+        "day": 139
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s17",
+        "s5"
+      ]
+    },
+    {
+      "id": "s34",
+      "title": "Chest filter applied",
+      "suggestedComponent": "exercisePicker",
+      "pdfPages": {
+        "dark": 53,
+        "day": 140
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s6",
+        "s7",
+        "s23",
+        "s24",
+        "s25",
+        "s26",
+        "s5"
+      ]
+    },
+    {
+      "id": "s35",
+      "title": "Bench press during workout",
+      "suggestedComponent": "exerciseDetail",
+      "pdfPages": {
+        "dark": 54,
+        "day": 141
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s3",
+        "s18"
+      ]
+    },
+    {
+      "id": "s36",
+      "title": "Incline dumbbell press during workout",
+      "suggestedComponent": "exerciseDetail",
+      "pdfPages": {
+        "dark": 55,
+        "day": 142
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s19"
+      ]
+    },
+    {
+      "id": "s37",
+      "title": "Shoulder press during workout",
+      "suggestedComponent": "exerciseDetail",
+      "pdfPages": {
+        "dark": 56,
+        "day": 143
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s20"
+      ]
+    },
+    {
+      "id": "s38",
+      "title": "Lateral raise during workout",
+      "suggestedComponent": "exerciseDetail",
+      "pdfPages": {
+        "dark": 57,
+        "day": 144
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s21"
+      ]
+    },
+    {
+      "id": "s39",
+      "title": "Triceps pushdown during workout",
+      "suggestedComponent": "exerciseDetail",
+      "pdfPages": {
+        "dark": 58,
+        "day": 145
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s22"
+      ]
+    },
+    {
+      "id": "s40",
+      "title": "Training after workout",
+      "suggestedComponent": "training",
+      "pdfPages": {
+        "dark": 59,
+        "day": 146
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s9",
+        "s4",
+        "s8",
+        "s17",
+        "s10",
+        "s11",
+        "s1",
+        "s12"
+      ]
+    },
+    {
+      "id": "s60",
+      "title": "Heart rate overlay at 23:38",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 60,
+        "day": 147
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s61",
+        "s52",
+        "s62",
+        "s63",
+        "s59",
+        "s45",
+        "s41",
+        "s64",
+        "s68",
+        "s72",
+        "s76",
+        "s44"
+      ]
+    },
+    {
+      "id": "s61",
+      "title": "Heart rate overlay at 01:13",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 61,
+        "day": 148
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s60",
+        "s52",
+        "s62",
+        "s63",
+        "s59",
+        "s45",
+        "s41",
+        "s65",
+        "s69",
+        "s73",
+        "s77",
+        "s44"
+      ]
+    },
+    {
+      "id": "s62",
+      "title": "Heart rate overlay at 04:25",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 62,
+        "day": 149
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s60",
+        "s61",
+        "s52",
+        "s63",
+        "s59",
+        "s45",
+        "s41",
+        "s66",
+        "s70",
+        "s74",
+        "s78",
+        "s44"
+      ]
+    },
+    {
+      "id": "s63",
+      "title": "Heart rate overlay at 06:00",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 63,
+        "day": 150
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s60",
+        "s61",
+        "s52",
+        "s62",
+        "s59",
+        "s45",
+        "s41",
+        "s67",
+        "s71",
+        "s75",
+        "s79",
+        "s44"
+      ]
+    },
+    {
+      "id": "s64",
+      "title": "SpO₂ overlay at 23:38",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 64,
+        "day": 151
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s65",
+        "s53",
+        "s66",
+        "s67",
+        "s59",
+        "s45",
+        "s60",
+        "s41",
+        "s68",
+        "s72",
+        "s76",
+        "s44"
+      ]
+    },
+    {
+      "id": "s65",
+      "title": "SpO₂ overlay at 01:13",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 65,
+        "day": 152
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s64",
+        "s53",
+        "s66",
+        "s67",
+        "s59",
+        "s45",
+        "s61",
+        "s41",
+        "s69",
+        "s73",
+        "s77",
+        "s44"
+      ]
+    },
+    {
+      "id": "s66",
+      "title": "SpO₂ overlay at 04:25",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 66,
+        "day": 153
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s64",
+        "s65",
+        "s53",
+        "s67",
+        "s59",
+        "s45",
+        "s62",
+        "s41",
+        "s70",
+        "s74",
+        "s78",
+        "s44"
+      ]
+    },
+    {
+      "id": "s67",
+      "title": "SpO₂ overlay at 06:00",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 67,
+        "day": 154
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s64",
+        "s65",
+        "s53",
+        "s66",
+        "s59",
+        "s45",
+        "s63",
+        "s41",
+        "s71",
+        "s75",
+        "s79",
+        "s44"
+      ]
+    },
+    {
+      "id": "s68",
+      "title": "HRV overlay at 23:38",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 68,
+        "day": 155
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s69",
+        "s54",
+        "s70",
+        "s71",
+        "s59",
+        "s45",
+        "s60",
+        "s64",
+        "s41",
+        "s72",
+        "s76",
+        "s44"
+      ]
+    },
+    {
+      "id": "s69",
+      "title": "HRV overlay at 01:13",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 69,
+        "day": 156
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s68",
+        "s54",
+        "s70",
+        "s71",
+        "s59",
+        "s45",
+        "s61",
+        "s65",
+        "s41",
+        "s73",
+        "s77",
+        "s44"
+      ]
+    },
+    {
+      "id": "s70",
+      "title": "HRV overlay at 04:25",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 70,
+        "day": 157
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s68",
+        "s69",
+        "s54",
+        "s71",
+        "s59",
+        "s45",
+        "s62",
+        "s66",
+        "s41",
+        "s74",
+        "s78",
+        "s44"
+      ]
+    },
+    {
+      "id": "s71",
+      "title": "HRV overlay at 06:00",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 71,
+        "day": 158
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s68",
+        "s69",
+        "s54",
+        "s70",
+        "s59",
+        "s45",
+        "s63",
+        "s67",
+        "s41",
+        "s75",
+        "s79",
+        "s44"
+      ]
+    },
+    {
+      "id": "s72",
+      "title": "Respiratory rate overlay at 23:38",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 72,
+        "day": 159
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s73",
+        "s55",
+        "s74",
+        "s75",
+        "s59",
+        "s45",
+        "s60",
+        "s64",
+        "s68",
+        "s41",
+        "s76",
+        "s44"
+      ]
+    },
+    {
+      "id": "s73",
+      "title": "Respiratory rate overlay at 01:13",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 73,
+        "day": 160
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s72",
+        "s55",
+        "s74",
+        "s75",
+        "s59",
+        "s45",
+        "s61",
+        "s65",
+        "s69",
+        "s41",
+        "s77",
+        "s44"
+      ]
+    },
+    {
+      "id": "s74",
+      "title": "Respiratory rate overlay at 04:25",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 74,
+        "day": 161
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s72",
+        "s73",
+        "s55",
+        "s75",
+        "s59",
+        "s45",
+        "s62",
+        "s66",
+        "s70",
+        "s41",
+        "s78",
+        "s44"
+      ]
+    },
+    {
+      "id": "s75",
+      "title": "Respiratory rate overlay at 06:00",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 75,
+        "day": 162
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s72",
+        "s73",
+        "s55",
+        "s74",
+        "s59",
+        "s45",
+        "s63",
+        "s67",
+        "s71",
+        "s41",
+        "s79",
+        "s44"
+      ]
+    },
+    {
+      "id": "s76",
+      "title": "Temperature overlay at 23:38",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 76,
+        "day": 163
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s77",
+        "s56",
+        "s78",
+        "s79",
+        "s59",
+        "s45",
+        "s60",
+        "s64",
+        "s68",
+        "s72",
+        "s41",
+        "s44"
+      ]
+    },
+    {
+      "id": "s77",
+      "title": "Temperature overlay at 01:13",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 77,
+        "day": 164
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s76",
+        "s56",
+        "s78",
+        "s79",
+        "s59",
+        "s45",
+        "s61",
+        "s65",
+        "s69",
+        "s73",
+        "s41",
+        "s44"
+      ]
+    },
+    {
+      "id": "s78",
+      "title": "Temperature overlay at 04:25",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 78,
+        "day": 165
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s76",
+        "s77",
+        "s56",
+        "s79",
+        "s59",
+        "s45",
+        "s62",
+        "s66",
+        "s70",
+        "s74",
+        "s41",
+        "s44"
+      ]
+    },
+    {
+      "id": "s79",
+      "title": "Temperature overlay at 06:00",
+      "suggestedComponent": "sleep",
+      "pdfPages": {
+        "dark": 79,
+        "day": 166
+      },
+      "hasThemeButton": true,
+      "prototypeDestinations": [
+        "s12",
+        "s43",
+        "s57",
+        "s76",
+        "s77",
+        "s56",
+        "s78",
+        "s59",
+        "s45",
+        "s63",
+        "s67",
+        "s71",
+        "s75",
+        "s41",
+        "s44"
+      ]
+    },
+    {
+      "id": "s80",
+      "title": "SpO₂ • Overnight",
+      "suggestedComponent": "vitals",
+      "pdfPages": {
+        "dark": 80,
+        "day": 167
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s41",
+        "s84",
+        "s45",
+        "s49",
+        "s81",
+        "s82",
+        "s83",
+        "s53"
+      ]
+    },
+    {
+      "id": "s81",
+      "title": "HRV • Overnight",
+      "suggestedComponent": "vitals",
+      "pdfPages": {
+        "dark": 81,
+        "day": 168
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s41",
+        "s85",
+        "s45",
+        "s80",
+        "s48",
+        "s82",
+        "s83",
+        "s54"
+      ]
+    },
+    {
+      "id": "s82",
+      "title": "Respiratory rate • Overnight",
+      "suggestedComponent": "vitals",
+      "pdfPages": {
+        "dark": 82,
+        "day": 169
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s41",
+        "s86",
+        "s45",
+        "s80",
+        "s81",
+        "s50",
+        "s83",
+        "s55"
+      ]
+    },
+    {
+      "id": "s83",
+      "title": "Temperature • Overnight",
+      "suggestedComponent": "vitals",
+      "pdfPages": {
+        "dark": 83,
+        "day": 170
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s41",
+        "s87",
+        "s45",
+        "s80",
+        "s81",
+        "s82",
+        "s51",
+        "s56"
+      ]
+    },
+    {
+      "id": "s84",
+      "title": "SpO₂ • Latest",
+      "suggestedComponent": "vitals",
+      "pdfPages": {
+        "dark": 84,
+        "day": 171
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s12",
+        "s80",
+        "s46",
+        "s49",
+        "s85",
+        "s86",
+        "s87",
+        "s53"
+      ]
+    },
+    {
+      "id": "s85",
+      "title": "HRV • Latest",
+      "suggestedComponent": "vitals",
+      "pdfPages": {
+        "dark": 85,
+        "day": 172
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s12",
+        "s81",
+        "s46",
+        "s84",
+        "s48",
+        "s86",
+        "s87",
+        "s54"
+      ]
+    },
+    {
+      "id": "s86",
+      "title": "Respiratory rate • Latest",
+      "suggestedComponent": "vitals",
+      "pdfPages": {
+        "dark": 86,
+        "day": 173
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s12",
+        "s82",
+        "s46",
+        "s84",
+        "s85",
+        "s50",
+        "s87",
+        "s55"
+      ]
+    },
+    {
+      "id": "s87",
+      "title": "Temperature • Latest",
+      "suggestedComponent": "vitals",
+      "pdfPages": {
+        "dark": 87,
+        "day": 174
+      },
+      "hasThemeButton": false,
+      "prototypeDestinations": [
+        "s12",
+        "s83",
+        "s46",
+        "s84",
+        "s85",
+        "s86",
+        "s51",
+        "s56"
+      ]
+    }
+  ]
+}

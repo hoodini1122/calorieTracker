@@ -1,0 +1,183 @@
+.dusk{background:linear-gradient(115deg,#eeebf7,#f3f1fa 50%,#ded7ee)}
+.dusk .mark i{background:#7956eb}
+.forest{background:linear-gradient(115deg,#e4f0e9,#eef5f0 60%,#dceae1)}
+.forest .mark i{background:#128357}
+.sleepUI{--bg:#f6f6f8;--panel:#fff;--muted:#62616e;--ink:#211f2a;--violet:#6649ce;--line:#e9e7ef;--accent:#7958de;--lav:#eeeaff;background:#f6f6f8;color:var(--ink)}
+.sleepUI .status svg{filter:none}
+.sleepUI .status:after{background:#0d0b14}
+.sleepUI .pip{background:#191a1b}
+.sleepUI .circle,.sleepUI .htop .chip{background:#ffffff!important;color:#211f2a}
+.sleepUI .card{background:var(--panel);box-shadow:0 1px 3px #10141908,0 0 0 1px #22252804}
+.sleepUI .htop{height:61px}
+.sleepUI .htop h1{font-size:30px}
+.sleepUI .screen-heading{font-size:18px;letter-spacing:-.6px}
+.sleepUI .clocknum{letter-spacing:-1.3px}
+.sleepUI .screen-heading svg{color:#6649ce}
+.sleepUI .data-metric+.data-metric{border-color:var(--line)}
+.sleepUI .clocknum small{color:#292633}
+.sleepUI .data-metric .clocknum{font-size:21px}
+.sleepUI .data-metric .clocknum small{font-size:12px}
+.sleepUI .sc-num small,.sleepUI .breakdown .range,.sleepUI .advisory{color:#63626f}
+.sleepUI .split-rule,.sleepUI .divider{background:var(--line)}
+.sleepUI .chart-text{fill:#66646e}
+.sleepUI .breakdown+.breakdown{border-color:var(--line)}
+.sleepUI .stress-note{background:#eeebfa;color:#514c69}
+.sleepUI .stress-note svg{stroke:#6649ce}
+.sleepUI .toggle{background:#eae9ee}
+.sleepUI .toggle a{color:var(--muted)}
+.sleepUI .toggle .selected{background:#fff;color:#5637b2}
+.sleepUI .icbox{color:#6752cc;background:#ede8ff!important}
+.sleepUI .sleep-link .icbox svg{stroke:#6141cc}
+.sleepUI .v-card .v-value small,.sleepUI .v-card .stamp{color:var(--muted)}
+.sleepUI .v-card .v-name{color:#231f31}
+.sleepUI .v-card{height:97px}
+.sleepUI .v-card .icbox svg{stroke:#6a4edc}
+.sleepUI .htop .chip{border:1px solid #ffffff08}
+.sleepUI .htop .circle{border:1px solid #ffffff08}
+.sleepUI .sl-summary{box-shadow:0 1px 3px #10141908,0 0 0 1px #22252804;padding:0;overflow:hidden;border-radius:22px;margin-top:9px;background:#ffffff}
+.sleepUI .sl-hero{position:relative;overflow:hidden;height:123px}
+.sleepUI .sl-hero>svg{position:absolute;inset:0;width:100%;height:auto;transform:translateY(-8px)}
+.sleepUI .sl-hero>div{position:relative;padding:16px 18px}
+.sleepUI .sl-hero .clocknum{font-size:36px;margin-top:9px;letter-spacing:-1.35px}
+.sleepUI .sl-hero .tiny{color:#4c4863;font-size:12.5px}
+.sleepUI .sl-hero .track{background:#dad5ee}
+.sl-statrow{display:flex;padding:15px 16px 16px}
+.sl-statrow>*{flex:1}
+.sl-statrow>*+*{border-left:1px solid #ebe9ef;padding-left:13px}
+.sl-statrow .statname{font-size:11.5px;color:#686674;font-weight:470;gap:4px;display:flex;align-items:center}
+.sl-statrow .clocknum{font-size:20px;margin-top:6px;letter-spacing:-.6px}
+.sl-statrow .clocknum small{font-size:12.5px;letter-spacing:-.4px}
+.sl-statrow>*:first-child{flex:1.04}
+.sl-statrow>*:last-child{flex:1.12}
+.sl-lite{color:#563cb3}
+.sl-action{font-size:12.5px;font-weight:550;display:flex;align-items:center;gap:3px;color:#6244c2}
+.sl-plot{position:relative;margin:14px 0 0}
+.sl-plot svg{display:block;overflow:visible}
+.sl-plot text{font:500 11.2px Inter;letter-spacing:-.18px;fill:#615f6b}
+.sl-touch{display:flex;position:absolute;top:0;bottom:0}
+.sl-touch a{flex:1;display:block}
+.sleepUI .sl-panel{padding:16px 16px 14px}
+.sleepUI .sl-plot-foot{height:36px;margin-top:12px}
+.sl-plot-foot .chip{font-weight:550;font-size:11.5px;background:#f1eff9;color:#584197;height:32px;border:1px solid #ebe6f9;gap:5px}
+.sl-plot-foot .chip.on{background:#684ac6;border-color:#6243c3;color:#fff}
+.sl-plot-foot .sl-readout{font-size:12px;letter-spacing:-.15px;font-weight:550;display:flex;gap:6px;align-items:center}
+.sl-plot-foot .sl-readout small{font-size:11px;color:#66646e}
+.sl-caption{margin-top:19px;margin-bottom:11px}
+.sl-caption .screen-heading{font-size:18px}
+.vrow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;align-items:stretch}
+.vtiny{display:flex;flex-direction:column;justify-content:center;align-items:center;position:relative;background:#fff;border-radius:17px;border:1.5px solid transparent;height:102px;box-shadow:0 1px 3px #12232108;line-height:1.1}
+.vtiny .vtn{font:725 20px/1 'DM Sans';letter-spacing:-.73px;margin:9px 0 4px}
+.vtiny .vtu{font:500 11px/1.1 Inter;letter-spacing:-.3px;color:#6b6d74}
+.vtiny .vti{color:var(--vc);margin-bottom:1px}
+.vtiny .vtl{font:520 10.5px/1 Inter;letter-spacing:-.22px;color:#62646b;margin-top:6px}
+.sleepUI .vtiny{background:#ffffff;border-color:#ffffff;height:99px}
+.sleepUI .vtiny .vti{color:#7551cf}
+.sleepUI .vtiny .vtu{color:#676570}
+.sleepUI .vtiny .vtl{color:#494751}
+.sleepUI .vtiny.selected{border-color:var(--vc);background:#fff}
+.sleepUI .vtiny.selected .vti,.sleepUI .vtiny.selected .vtl{color:var(--vc)}
+.sleepUI .vtiny.selected .vtn{color:var(--ink)}
+.vtiny .vcheck{color:var(--vc);position:absolute;top:7px;right:6px}
+.sleepUI .sl-stress-link{padding:16px;display:flex;align-items:center;gap:14px;min-height:77px}
+.sleepUI .sl-stress-link .screen-heading{font-size:16px}
+.sleepUI .sl-stress-link .tiny{color:#666370}
+.sleepUI .sl-stress-link .clocknum{font-size:24px;letter-spacing:-.7px}
+.sleepUI .sl-stress-link .clocknum small{font:500 12px Inter;letter-spacing:-.2px;color:#605e69}
+.sleepUI .sl-bar-track{height:11px;position:relative;border-radius:20px;background:#eeedf3}
+.sleepUI .sl-bar-track i{height:11px;display:block;border-radius:20px}
+.sleepUI .sl-bar-track em{position:absolute;height:17px;background:#3e3950;width:2px;box-shadow:0 0 0 1px #ffffffcc;border-radius:3px;top:-3px}
+.sleepUI .sl-stage-time{font-weight:630;letter-spacing:-.3px;font-size:14px}
+.sleepUI .sl-stage-time span{font-size:12.5px;color:#625f6e;font-weight:470}
+.sleepUI .vs-icon{display:inline-block;width:2px;height:13px;background:#3e3950;border-radius:2px}
+.sleepUI .sl-timeLabel{color:#5f5d6b;font-size:12px}
+#s12 .vtiny{height:106px}
+#s12 .sl-caption{margin-top:21px}
+#s12 .sl-action{color:#5d5f69}
+#s12 .overview-activity{margin-top:17px;padding:17px 16px}
+#s12 .overview-activity .mt14{margin-top:15px}
+#s12 .vtiny .vtn{font-size:21px}
+#s12 .night{height:148px}
+#s12 .vtiny .vti{color:var(--vc)}
+#s12 .overview-activity .track{background:#eff1f0}
+
+.sleepUI a.card.sl-stress-link{display:flex;padding:13px 15px;min-height:70px;margin-top:13px}
+.sleepUI .toggle a.selected{background:#fff;color:#5637b2}
+.sleepUI .chip.purple{background:#ede8ff!important;color:#6244c2}
+.sleepUI .sl-hero>div{padding-top:12px}
+.sleepUI .sl-hero .clocknum{margin-top:5px}
+.sleepUI .sl-hero .mt6{margin-top:4px}
+.sleepUI .sl-panel .sl-plot{margin-top:10px}
+.sleepUI .sl-panel{padding-top:15px}
+.sl-statrow{padding-top:13px;padding-bottom:14px}
+.sl-statrow .statname{font-size:12px}
+.sleepUI .sl-panel .sl-plot-foot{margin-top:8px}
+.sleepUI .sl-caption{margin-top:16px}
+.sleepUI .sl-caption .screen-heading{font-size:17px}
+.sleepUI .sl-bar-track{height:10px}
+.sleepUI .sl-bar-track i{height:10px}
+#s57 .mt18{margin-top:15px}
+.sleepUI .sl-plot-foot .chip{padding-left:9px;padding-right:9px}
+.sleepUI .sl-plot-foot .sl-readout{gap:5px;font-size:12px}
+#s12 .vtiny{height:110px}
+#s12 .overview-activity{margin-top:20px;padding:20px 16px}
+#s12 .card.mt12{padding-top:18px;padding-bottom:18px}
+#s12 .navitem.active .cent{background:#eeebff;color:#6645c5}
+#s12 .top .chip{background:#fff}
+
+
+
+.sleepUI .sl-hero,.hview .night{background:#f0eefc;color:#242134}
+.hview .night .small{color:#555168}
+.hview .night{box-shadow:0 1px 3px #10141908}
+.sleepUI .sl-hero .clocknum small{color:#332d4b}
+.sleepUI .vtiny.selected{background:color-mix(in srgb,var(--vc) 5%,white)}
+.sleepUI .sl-plot text{font-weight:550}
+.sleepUI .sl-statrow .statname{font-weight:500}
+.sleepUI .vtiny,.sleepUI .htop .circle,.sleepUI .htop .chip{box-shadow:0 1px 3px #10141908,0 0 0 1px #22252804}
+.greenUI{--accent:#0f8555;--burnt:#087348;--peach:#def4e5;--ink:#122a20;--muted:#58695f;--surface:#f2f7f3;--line:#e4ece6;background:linear-gradient(180deg,#e4f3e8 0%,#f2f7f3 30%,#f3f7f4);color:var(--ink)}
+.greenUI h1,.greenUI h2{color:#0e422d}
+.greenUI .nutritionTop{background:linear-gradient(118deg,#0d402d,#116042);color:#fff;box-shadow:0 6px 12px -10px #072f20a8}
+.greenUI .nutritionTop .numeric span,.greenUI .nutritionTop .sub{color:#cce5d6!important}
+.greenUI .nutritionTop .chip{background:#e2fae6;color:#105133}
+.greenUI .nutritionTop .track{background:#ffffff30}
+.greenUI .nutritionTop>.mt14 .track>i{background:#9df2b1!important}
+.greenUI .nutritionTop .bold{font-weight:620}
+.greenUI .btn,.greenUI .btn.black,.greenUI .tag.sel{background:#0d794d;color:#fff}
+.greenUI .navitem.active{color:#075938}
+.greenUI .navitem.active .cent{background:#ddf6e5;color:#0b7749}
+.greenUI .meal h3,.greenUI .section h3{color:#103d29}
+.greenUI .switch{background:#deede2}
+.greenUI .switch .selected{background:#0f744c;color:#fff;box-shadow:none}
+.greenUI .switch div:not(.selected){color:#395348}
+.greenUI .inputrow svg{stroke:#10754d}
+.greenUI .circle.light,.greenUI .tag:not(.sel),.greenUI .item .circle{background:#e3f3e7!important;color:#0d7149!important}
+.greenUI .pagebar>.tag{background:#fff!important}
+.greenUI .found .item{min-height:74px}
+.greenUI .tag{padding:0 13px}
+.greenUI .track{background:#e6efe7}
+.greenUI .food-input,.greenUI .pagebar .circle{color:#0e573b}
+.greenUI .cam{color:#0c724a}
+.greenUI .end.cta{border-top-color:#e3eee6}
+.greenUI .end.cta .btn{border-radius:16px}
+.greenUI .search{color:#65756b}
+.greenUI .search svg{stroke:#147c50}
+.greenUI .item .photo,.greenUI .photo{border-radius:40px}
+#s12 .data-metric .track{width:88%}
+#s12 .overview-activity .row.mt14{align-items:flex-start}
+
+
+.hview:not(.sleepUI) .vtiny.selected{border-color:var(--vc)}
+.hview .v-focus-actions{padding:0 16px}
+.v-focus-link{height:56px}
+.v-focus-link+.v-focus-link{border-top:1px solid var(--line)}
+.hview .v-focus .data-metric:first-child{flex:1.55}
+.hview .v-focus .data-metric+.data-metric{padding-left:12px}
+.hview .v-focus .clocknum small{font-size:11.5px;letter-spacing:-.25px}
+.v-focus .clocknum{white-space:nowrap}
+.sleepUI .sl-caption{margin-top:16px}
+
+.hview .v-focus-actions .v-focus-link{height:61px}
+.hview .v-focus .row.mt18{margin-top:22px}
+.hview .v-focus{padding-top:18px;padding-bottom:19px}
+#s58 .found .item{min-height:79px}
+#s45 .v-focus-actions{margin-top:18px}
