@@ -346,7 +346,7 @@ export default function ActiveWorkoutPage() {
       )}
 
       {/* Below the fold: add exercise picker + discard workout */}
-      <div style={{ marginTop: 96, display: 'grid', gap: 10 }}>
+      <div style={{ marginTop: 140, display: 'grid', gap: 10 }}>
         <button
           type="button"
           className="v5-tr-outline-btn"

@@ -260,6 +260,7 @@ function buildMockInitScript(theme, fixtures, options = {}) {
     addedYogurt: Boolean(options.addedYogurt),
     seedActiveSession: Boolean(options.seedActiveSession),
     seedPlanDraft: Boolean(options.seedPlanDraft),
+    s6PreviewOrder: Boolean(options.s6PreviewOrder),
   })
   return `(() => {
     const CFG = ${payload};
@@ -703,8 +704,8 @@ function buildMockInitScript(theme, fixtures, options = {}) {
         {
           id: 'w-legs-mon', dayOfWeek: 1, name: 'Legs', estimatedMin: 50, setCount: 12,
           exercises: [
-            { id: 'pl-1', exerciseId: 'barbell-squat', sets: 4, reps: 8, restSec: 120, targetKg: 80 },
-            { id: 'pl-2', exerciseId: 'dumbbell-row', sets: 4, reps: 10, restSec: 90, targetKg: 22 },
+            { id: 'pl-1', exerciseId: 'barbell-squat', sets: 4, reps: 8, restSec: 150, targetKg: 80 },
+            { id: 'pl-2', exerciseId: 'dumbbell-row', sets: 4, reps: 10, restSec: 120, targetKg: 22 },
             { id: 'pl-3', exerciseId: 'lateral-raise', sets: 4, reps: 12, restSec: 60, targetKg: 6 },
             { id: 'pl-4', exerciseId: 'biceps-curl', sets: 3, reps: 12, restSec: 60, targetKg: 12 },
           ],
@@ -1101,6 +1102,18 @@ function buildMockInitScript(theme, fixtures, options = {}) {
 
       // Training
       if (p === '/api/training/exercises') {
+        if (CFG.s6PreviewOrder) {
+          const order = [
+            'bench-press',
+            'incline-dumbbell-press',
+            'shoulder-press',
+            'lateral-raise',
+            'triceps-pushdown',
+            'push-up',
+            'dumbbell-row',
+          ];
+          return json(order.map((id) => EXERCISES.find((e) => e.id === id)).filter(Boolean));
+        }
         return json(EXERCISES);
       }
       if (p.startsWith('/api/training/exercises/') && p.endsWith('/history')) {
@@ -1149,10 +1162,10 @@ function buildMockInitScript(theme, fixtures, options = {}) {
       if (p === '/api/training/weeks') {
         const count = Number(u.searchParams.get('count') || 1);
         const allWeeks = [
-          { weekStart: '2026-11-16', weekEnd: '2026-11-22', completedWorkouts: 3, completedPlannedWorkouts: 3, plannedWorkouts: 4, durationSec: 8100, completedSets: 45, volumeKg: 11200, completedDates: ['2026-11-17','2026-11-19','2026-11-21'] },
-          { weekStart: '2026-11-23', weekEnd: '2026-11-29', completedWorkouts: 4, completedPlannedWorkouts: 4, plannedWorkouts: 4, durationSec: 10200, completedSets: 56, volumeKg: 14800, completedDates: ['2026-11-23','2026-11-24','2026-11-26','2026-11-28'] },
-          { weekStart: '2026-11-30', weekEnd: '2026-12-06', completedWorkouts: 3, completedPlannedWorkouts: 3, plannedWorkouts: 4, durationSec: 9000, completedSets: 48, volumeKg: 13100, completedDates: ['2026-12-01','2026-12-03','2026-12-05'] },
-          { weekStart: '2026-12-07', weekEnd: '2026-12-13', completedWorkouts: 4, completedPlannedWorkouts: 4, plannedWorkouts: 4, durationSec: 10800, completedSets: 60, volumeKg: 16900, completedDates: ['2026-12-07','2026-12-08','2026-12-10','2026-12-12'] },
+          { weekStart: '2026-11-16', weekEnd: '2026-11-22', completedWorkouts: 3, completedPlannedWorkouts: 3, plannedWorkouts: 4, durationSec: 8100, completedSets: 45, volumeKg: 10800, completedDates: ['2026-11-17','2026-11-19','2026-11-21'] },
+          { weekStart: '2026-11-23', weekEnd: '2026-11-29', completedWorkouts: 4, completedPlannedWorkouts: 4, plannedWorkouts: 4, durationSec: 10200, completedSets: 56, volumeKg: 14200, completedDates: ['2026-11-23','2026-11-24','2026-11-26','2026-11-28'] },
+          { weekStart: '2026-11-30', weekEnd: '2026-12-06', completedWorkouts: 3, completedPlannedWorkouts: 3, plannedWorkouts: 4, durationSec: 9000, completedSets: 48, volumeKg: 12900, completedDates: ['2026-12-01','2026-12-03','2026-12-05'] },
+          { weekStart: '2026-12-07', weekEnd: '2026-12-13', completedWorkouts: 4, completedPlannedWorkouts: 4, plannedWorkouts: 4, durationSec: 10800, completedSets: 60, volumeKg: 16200, completedDates: ['2026-12-07','2026-12-08','2026-12-10','2026-12-12'] },
           { weekStart: '2026-12-14', weekEnd: '2026-12-20', completedWorkouts: 4, completedPlannedWorkouts: 4, plannedWorkouts: 4, durationSec: 11200, completedSets: 62, volumeKg: 18400, completedDates: ['2026-12-14','2026-12-15','2026-12-17','2026-12-19'] },
           { weekStart: '2026-12-21', weekEnd: '2026-12-27', completedWorkouts: 1, completedPlannedWorkouts: 1, plannedWorkouts: 4, durationSec: 3120, completedSets: 15, volumeKg: count > 1 ? 9192 : 4680, completedDates: ['2026-12-21'] },
         ];
@@ -1205,7 +1218,7 @@ const SCREENS = [
   { id: 's3', domain: 'Training', title: 'Log bench press', file: 's03-log-bench-press.png', route: '/training/session', interaction: 'Active workout with live rest timer', seedActiveSession: true },
   { id: 's4', domain: 'Training', title: 'New plan', file: 's04-new-plan.png', route: '/training/plans/new', interaction: 'Populated Strength split draft', seedPlanDraft: true },
   { id: 's5', domain: 'Training', title: 'Edit workout', file: 's05-edit-workout.png', route: '/training/plans/plan-1/workouts/w-push/edit', interaction: 'Workout-level exercise editor' },
-  { id: 's6', domain: 'Training', title: 'Add exercises', file: 's06-add-exercises.png', route: '/training/exercises?selected=bench-press,incline-dumbbell-press,shoulder-press,lateral-raise,triceps-pushdown', interaction: '5 selected exercises' },
+  { id: 's6', domain: 'Training', title: 'Add exercises', file: 's06-add-exercises.png', route: '/training/exercises?selected=bench-press,incline-dumbbell-press,shoulder-press,lateral-raise,triceps-pushdown', interaction: '5 selected exercises', s6PreviewOrder: true },
   { id: 's16', domain: 'Training', title: 'Filter by muscle', file: 's16-filter-by-muscle.png', route: '/training/exercises?filter=muscle&muscle=CHEST&selected=bench-press,incline-dumbbell-press', interaction: 'Dedicated muscle group filter view (Chest highlighted, 2 selected)' },
   { id: 's7', domain: 'Training', title: 'Bench press details', file: 's07-bench-press-details.png', route: '/training/exercises/bench-press', interaction: 'Artwork, muscle map, sets/reps/rest steppers' },
   { id: 's18', domain: 'Training', title: 'Bench press history', file: 's18-bench-press-history.png', route: '/training/exercises/bench-press/history', interaction: 'Dedicated exercise history & 6-point trend chart' },
@@ -1486,6 +1499,7 @@ async function main() {
             foodImages,
             seedActiveSession: Boolean(s.seedActiveSession),
             seedPlanDraft: Boolean(s.seedPlanDraft),
+            s6PreviewOrder: Boolean(s.s6PreviewOrder),
           })
           await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: initScript }, sessionId)
 

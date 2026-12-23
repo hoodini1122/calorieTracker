@@ -129,11 +129,29 @@
 .v5-tr-large-title {
   margin: 4px 0 0;
   font-family: var(--v5-font-display);
-  font-size: 30px;
+  font-size: 35px;
+  font-weight: 750;
+  line-height: 1.06;
+  letter-spacing: -1.75px;
+  color: var(--v5-ink);
+}
+
+.v5-tr-stat-hero-val {
+  margin: 2px 0 0;
+  font-family: var(--v5-font-display);
+  font-size: 32px;
   font-weight: 750;
   line-height: 1.08;
   letter-spacing: -1.25px;
   color: var(--v5-ink);
+}
+
+.v5-tr-stat-hero-val span {
+  font-family: var(--v5-font-body);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--v5-secondary);
 }
 
 .v5-tr-meta-row {
@@ -198,6 +216,39 @@
   font-weight: 650;
   cursor: pointer;
   padding: 6px 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.v5-tr-text-btn svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+
+.v5-tr-pencil-icon {
+  color: var(--v5-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 10px;
+  flex: none;
+}
+
+.v5-tr-pencil-icon svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.v5-tr-name-block {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--v5-divider);
 }
 
 .v5-tr-finish-pill {
@@ -301,8 +352,8 @@
   padding: 22px 22px 20px;
   color: #FFFFFF;
   background-color: #000000;
-  background-size: auto 100%;
-  background-position: right center;
+  background-size: auto 93%;
+  background-position: right -6px bottom;
   background-repeat: no-repeat;
   display: flex;
   flex-direction: column;
@@ -331,10 +382,10 @@
 .v5-training-hero-title {
   margin: 0;
   font-family: var(--v5-font-display);
-  font-size: 31px;
+  font-size: 35px;
   font-weight: 750;
-  line-height: 1.05;
-  letter-spacing: -1.2px;
+  line-height: 1.04;
+  letter-spacing: -1.4px;
   color: #FFFFFF;
 }
 
@@ -508,8 +559,8 @@
 .v5-exercise-thumb {
   width: 51px;
   height: 51px;
-  border-radius: 12px;
-  background: #FFFFFF;
+  border-radius: 0;
+  background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -518,7 +569,7 @@
 }
 
 [data-theme='dark'] .v5-exercise-thumb {
-  background: #FFFFFF;
+  background: transparent;
 }
 
 .v5-exercise-thumb img {
@@ -532,9 +583,29 @@
   align-items: center;
   gap: 12px;
   min-height: 66px;
-  padding: 9px 0;
+  padding: 7px 0;
   text-decoration: none;
   color: var(--v5-ink);
+}
+
+.v5-tr-ex-row--edit {
+  min-height: 77px;
+  padding: 10px 0;
+}
+
+.v5-tr-ex-row--pick {
+  min-height: 68px;
+  padding: 8px 0;
+}
+
+.v5-tr-ex-row--muscle {
+  min-height: 70px;
+  padding: 8px 0;
+}
+
+.v5-tr-ex-row--hist {
+  min-height: 74px;
+  padding: 10px 0;
 }
 
 .v5-tr-ex-row + .v5-tr-ex-row {
@@ -582,12 +653,12 @@
    ============================================================ */
 .v5-tr-muscle-card {
   display: grid;
-  grid-template-columns: 112px 1fr;
+  grid-template-columns: 118px 1fr;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   background: var(--v5-card);
   border-radius: var(--v5-card-radius);
-  padding: 16px;
+  padding: 14px 16px;
   box-shadow: var(--v5-card-shadow);
 }
 
@@ -634,27 +705,32 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 4px 0;
+  gap: 8px;
+  padding: 0;
 }
 
 .v5-muscle-map-svg {
-  width: 96px;
-  height: auto;
+  height: 148px;
+  width: auto;
   display: block;
 }
 
+.v5-muscle-map-pair--large .v5-muscle-map-pair {
+  gap: 20px;
+}
+
 .v5-muscle-map-pair--large .v5-muscle-map-svg {
-  width: 112px;
+  height: 174px;
+  width: auto;
 }
 
 .v5-muscle-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 8px 16px;
   font-size: 12.5px;
   color: var(--v5-secondary);
-  margin-top: 8px;
+  margin-top: 12px;
   justify-content: center;
 }
 
@@ -679,8 +755,12 @@
 .v5-tr-progress-seg {
   height: 4px;
   border-radius: 999px;
-  background: var(--v5-track);
+  background: #DFDFE3;
   overflow: hidden;
+}
+
+[data-theme='dark'] .v5-tr-progress-seg {
+  background: #3A3B44;
 }
 
 .v5-tr-progress-seg.is-done {
@@ -726,15 +806,19 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 10px 0 12px;
+  padding: 8px 0 12px;
 }
 
 .v5-tr-hero-illus img {
-  width: 172px;
-  height: 172px;
+  width: 165px;
+  height: 152px;
   object-fit: contain;
-  border-radius: 18px;
-  background: #FFFFFF;
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-theme='dark'] .v5-tr-hero-illus img {
+  opacity: 0.94;
 }
 
 .v5-set-grid {
@@ -939,10 +1023,16 @@
   color: var(--v5-ink);
 }
 
-.v5-tr-form-label svg {
+.v5-tr-form-label > svg {
   width: 17px;
   height: 17px;
   color: var(--v5-secondary);
+}
+
+.v5-tr-form-label svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
 }
 
 .v5-tr-inline-input {
@@ -987,8 +1077,8 @@
 }
 
 [data-theme='dark'] .v5-weekday-circle.is-active {
-  background: var(--v5-training-action);
-  color: #21150F;
+  background: #F3F4F9;
+  color: #16161A;
 }
 
 .v5-tr-day-badge {
@@ -1109,6 +1199,55 @@
   font-weight: 700;
 }
 
+.v5-muscle-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  justify-content: center;
+  max-width: 316px;
+  margin: 14px auto 0;
+}
+
+.v5-muscle-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 0;
+  background: #F1F1F1;
+  color: var(--v5-ink);
+  font-family: var(--v5-font-body);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.v5-muscle-chip svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+[data-theme='dark'] .v5-muscle-chip {
+  background: #34353D;
+  color: var(--v5-ink);
+}
+
+.v5-muscle-chip.is-selected {
+  background: #FFEADF;
+  color: #B8380D;
+  font-weight: 700;
+}
+
+[data-theme='dark'] .v5-muscle-chip.is-selected {
+  background: #543021;
+  color: #FFAC86;
+}
+
 /* ============================================================
    s7 STEPPERS
    ============================================================ */
@@ -1173,7 +1312,7 @@
 }
 
 [data-theme='dark'] .v5-tr-summary-hero {
-  background: #24262C;
+  background: linear-gradient(125deg, #382720, #222124 82%);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
@@ -1213,10 +1352,10 @@
 .v5-tr-summary-name {
   margin: 2px 0 0;
   font-family: var(--v5-font-display);
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 750;
-  line-height: 1.08;
-  letter-spacing: -1px;
+  line-height: 1.06;
+  letter-spacing: -1.3px;
   color: #FFFFFF;
 }
 
@@ -1325,10 +1464,23 @@
   justify-content: flex-end;
 }
 
+.v5-tr-col-track {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 0;
+}
+
 .v5-tr-col-bar {
   width: 24px;
   border-radius: 6px;
-  background: var(--v5-track);
+  background: #DCDDDF;
+}
+
+[data-theme='dark'] .v5-tr-col-bar {
+  background: #50525C;
 }
 
 .v5-tr-col-bar.is-current {

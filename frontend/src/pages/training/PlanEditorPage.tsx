@@ -326,8 +326,8 @@ export default function PlanEditorPage() {
         {error && <p className="error" role="alert">{error}</p>}
 
         {/* Plan metadata card */}
-        <section className="v5-tr-card" style={{ padding: '12px 17px 6px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 10 }}>
+        <section className="v5-tr-card" style={{ padding: '14px 17px 6px' }}>
+          <div className="v5-tr-name-block">
             <div style={{ flex: 1, minWidth: 0 }}>
               <label htmlFor="plan-name" className="v5-tr-row-sub" style={{ display: 'block', marginBottom: 2 }}>
                 Plan name
@@ -343,7 +343,7 @@ export default function PlanEditorPage() {
                 }}
               />
             </div>
-            <span style={{ color: 'var(--v5-secondary)', display: 'inline-flex', paddingLeft: 10 }}>
+            <span className="v5-tr-pencil-icon" aria-hidden="true">
               <IconPencil />
             </span>
           </div>

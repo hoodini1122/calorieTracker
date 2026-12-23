@@ -123,9 +123,9 @@ export default function WorkoutHistoryPage() {
             </span>
           )}
         </div>
-        <p className="v5-tr-large-title" style={{ margin: '4px 0 6px', fontSize: 32 }}>
+        <p className="v5-tr-stat-hero-val" style={{ margin: '4px 0 6px' }}>
           {totalLabel.num}{' '}
-          <span style={{ fontSize: 15, fontWeight: 500, color: 'var(--v5-secondary)' }}>
+          <span>
             {totalLabel.unit}
           </span>
         </p>
@@ -138,10 +138,12 @@ export default function WorkoutHistoryPage() {
               const isCurrent = idx === weeks.length - 1
               return (
                 <div key={w.weekStart} className="v5-tr-col-wrap">
-                  <div
-                    className={`v5-tr-col-bar ${isCurrent ? 'is-current' : ''}`.trim()}
-                    style={{ height: `${hPct}%` }}
-                  />
+                  <div className="v5-tr-col-track">
+                    <div
+                      className={`v5-tr-col-bar ${isCurrent ? 'is-current' : ''}`.trim()}
+                      style={{ height: `${hPct}%` }}
+                    />
+                  </div>
                   <span className={`v5-tr-col-label ${isCurrent ? 'is-current' : ''}`.trim()}>
                     {formatWeekTick(w.weekStart)}
                   </span>
@@ -190,7 +192,7 @@ export default function WorkoutHistoryPage() {
                 <Link
                   key={item.id}
                   to={`/training/summary/${item.id}`}
-                  className="v5-tr-ex-row"
+                  className="v5-tr-ex-row v5-tr-ex-row--hist"
                 >
                   <span className="v5-exercise-thumb">
                     {thumb ? <img src={thumb} alt="" /> : <strong>{item.name.slice(0, 1)}</strong>}

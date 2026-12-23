@@ -92,8 +92,10 @@ export default function ExerciseDetailPage() {
                     <span className="v5-tr-dot" style={{ background: 'var(--v5-training-secondary-muscle)' }} />
                     Secondary
                   </span>
-                  <div style={{ fontWeight: 700, fontSize: 14, marginTop: 2, paddingLeft: 14, lineHeight: 1.4 }}>
-                    {ex.secondary.map((s) => s.label).join(', ')}
+                  <div style={{ fontWeight: 700, fontSize: 14, marginTop: 2, paddingLeft: 14, lineHeight: 1.45, display: 'grid', gap: 2 }}>
+                    {ex.secondary.map((s) => (
+                      <span key={s.group}>{s.label}</span>
+                    ))}
                   </div>
                 </div>
               )}

@@ -149,7 +149,7 @@ export default function WeeklyCoveragePage() {
                       gridTemplateColumns: '88px 1fr 24px',
                       alignItems: 'center',
                       gap: 10,
-                      minHeight: 34,
+                      minHeight: 30,
                       fontSize: 13.5,
                     }}
                   >

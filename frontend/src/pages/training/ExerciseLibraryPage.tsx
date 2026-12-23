@@ -118,7 +118,7 @@ export default function ExerciseLibraryPage() {
               ariaLabel={group ? `Highlighted muscle: ${MUSCLE_GROUP_META[group].label}` : 'All muscles'}
             />
           </div>
-          <div className="v5-chip-row v5-chip-row--center" role="group" aria-label="Muscle filter" style={{ marginTop: 12 }}>
+          <div className="v5-muscle-chips" role="group" aria-label="Muscle filter">
             {MUSCLE_SHEET_GROUPS.map((g) => {
               const active = group === g
               return (
@@ -126,7 +126,7 @@ export default function ExerciseLibraryPage() {
                   key={g}
                   type="button"
                   aria-pressed={active}
-                  className={`v5-filter-chip ${active ? 'is-selected' : ''}`.trim()}
+                  className={`v5-muscle-chip ${active ? 'is-selected' : ''}`.trim()}
                   onClick={() => setGroup(active ? null : g)}
                 >
                   {active && <IconCheck />}
@@ -149,7 +149,7 @@ export default function ExerciseLibraryPage() {
             const thumb = EXERCISE_ARTWORK[ex.id] ?? null
             const isSelected = selectedIds.has(ex.id)
             return (
-              <div key={ex.id} className="v5-tr-ex-row">
+              <div key={ex.id} className="v5-tr-ex-row v5-tr-ex-row--muscle">
                 <span className="v5-exercise-thumb">
                   {thumb ? <img src={thumb} alt="" /> : <strong>{ex.name.slice(0, 1)}</strong>}
                 </span>
@@ -269,7 +269,7 @@ export default function ExerciseLibraryPage() {
           const thumb = EXERCISE_ARTWORK[ex.id] ?? null
           const isSelected = selectedIds.has(ex.id)
           return (
-            <div key={ex.id} className="v5-tr-ex-row">
+            <div key={ex.id} className="v5-tr-ex-row v5-tr-ex-row--pick">
               <span className="v5-exercise-thumb">
                 {thumb ? <img src={thumb} alt="" /> : <strong>{ex.name.slice(0, 1)}</strong>}
               </span>

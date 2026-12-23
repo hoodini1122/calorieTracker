@@ -10,8 +10,9 @@ import {
 import {
   EXERCISE_ARTWORK,
   generateUuid,
-  weekdayLabel,
 } from '../../training/volume'
+
+const FULL_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 import {
   IconArrowLeft,
   IconCalendar,
@@ -123,8 +124,8 @@ export default function WorkoutEditorPage() {
 
       {error && <p className="error" role="alert">{error}</p>}
 
-      <section className="v5-tr-card" style={{ padding: '10px 17px 6px', marginTop: 6 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 10 }}>
+      <section className="v5-tr-card" style={{ padding: '14px 17px 6px', marginTop: 6 }}>
+        <div className="v5-tr-name-block">
           <div style={{ flex: 1, minWidth: 0 }}>
             <label htmlFor="wo-name" className="v5-tr-row-sub" style={{ display: 'block', marginBottom: 2 }}>
               Workout name
@@ -136,14 +137,14 @@ export default function WorkoutEditorPage() {
               onChange={(e) => setWorkoutName(e.target.value)}
             />
           </div>
-          <span style={{ color: 'var(--v5-secondary)', display: 'inline-flex', paddingLeft: 10 }}>
+          <span className="v5-tr-pencil-icon" aria-hidden="true">
             <IconPencil />
           </span>
         </div>
         <div className="v5-tr-form-row">
           <span className="v5-tr-form-label">
             <IconCalendar />
-            {sourceWorkout ? weekdayLabel(sourceWorkout.dayOfWeek) : 'Day'}
+            {sourceWorkout ? (FULL_WEEKDAYS[sourceWorkout.dayOfWeek - 1] ?? 'Day') : 'Day'}
           </span>
           <Link
             to={plan ? `/training/plans/${plan.id}` : '/training'}
@@ -167,7 +168,7 @@ export default function WorkoutEditorPage() {
           const meta = byId.get(ex.exerciseId)
           const thumb = EXERCISE_ARTWORK[ex.exerciseId] ?? null
           return (
-            <div key={ex.id} className="v5-tr-ex-row" style={{ flexWrap: 'wrap' }}>
+            <div key={ex.id} className="v5-tr-ex-row v5-tr-ex-row--edit" style={{ flexWrap: 'wrap' }}>
               <span className="v5-tr-grip" aria-hidden="true">
                 <IconGripVertical />
               </span>

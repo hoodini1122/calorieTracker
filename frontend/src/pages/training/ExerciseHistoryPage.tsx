@@ -59,7 +59,7 @@ function AreaTrendChart({
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
-      style={{ width: '100%', height: 'auto', display: 'block', marginTop: 10 }}
+      style={{ width: '100%', height: 'auto', display: 'block', marginTop: 20 }}
       role="img"
       aria-label="Heaviest set progression"
       data-testid="exercise-trend-chart"
@@ -204,9 +204,9 @@ export default function ExerciseHistoryPage() {
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
             <div>
               <span className="v5-tr-row-sub">Heaviest set</span>
-              <p className="v5-tr-large-title" style={{ margin: '2px 0 0', fontSize: 32 }}>
+              <p className="v5-tr-stat-hero-val">
                 {data.best.kg}{' '}
-                <span style={{ fontSize: 15, fontWeight: 500, color: 'var(--v5-secondary)' }}>kg</span>
+                <span>kg</span>
               </p>
             </div>
             {data.changeKg != null && (
