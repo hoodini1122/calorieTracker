@@ -806,12 +806,13 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 8px 0 12px;
+  padding: 0;
+  margin: -6px 0 2px;
 }
 
 .v5-tr-hero-illus img {
-  width: 165px;
-  height: 152px;
+  width: 194px;
+  height: 194px;
   object-fit: contain;
   border-radius: 0;
   background: transparent;
